@@ -112,3 +112,37 @@ kind = "page"
 getter = 0x1403bd3a0
 renderer = 0x140323060
 how = "last register call in register_pages; renderer has 'PHOENIX_SETTINGS_*' keys"
+
+# --- sidebar (built from the section table, not the tree) ---
+
+[settings.sidebar_sections]
+kind = "data"
+va = 0x15163ace0
+entries = 6
+stride = 0x40
+how = "6 x 0x40 records: +0x08 &str 'USER_SETTINGS_*_SECTION', +0x18 &str title, +0x30 &[u8] page slice; the sidebar render indexes it with `cmp rsi, 0x180`"
+
+[settings.sidebar_experience]
+kind = "data"
+va = 0x15163ad60
+how = "sidebar_sections entry whose title is 'Experience'; its page slice is at +0x30"
+
+[settings.sidebar_render]
+kind = "fn"
+va = 0x1402f45a7
+how = "the only caller of sidebar_row_builder; loops over sidebar_sections"
+
+[settings.sidebar_row_builder]
+kind = "fn"
+va = 0x14009842b
+how = "leas the vtable whose call slot is the row click closure (0x14010d430); boxes a 0x60-byte env, page at env+0x48"
+
+[settings.sidebar_visible]
+kind = "fn"
+va = 0x14037cef8
+how = "predicate called per page by the filtered iterator 0x14037db85, which sidebar_render reaches through 0x140340707"
+
+[settings.sidebar_key_to_page]
+kind = "fn"
+va = 0x148347113
+how = "linear search over the 24-byte (&str '*_sidebar_item', page) table at 0x154d63270; not used by the sidebar"

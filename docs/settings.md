@@ -37,7 +37,11 @@ tables keyed by the same `*_sidebar_item` strings (at `0x151d5dd80` and `0x154d6
 
 `dumps/settings-tree.py <exe> <node>` prints a subtree.
 
-## Adding a tab (plan, untested)
+## Adding to the tree (for search only)
+
+This was the first plan for adding a tab. The sidebar turned out to come from a separate section
+table (see "How the sidebar is built"), so a tree entry only matters for settings search and panel
+layout. Kept for when we want woycord's settings to be searchable.
 
 1. Build a new 12-entry child array: the 11 originals plus our sidebar item after `phoenix`.
 2. Our sidebar item is a copy of `phoenix_sidebar_item` with our own key, label and children
@@ -104,11 +108,17 @@ Code that uses the byte:
 - **Page → panel key**, `0x1402be243`: `movzx eax, byte [rbx+0x65c]` then the jump table at
   `0x151652e2c`. Each arm loads a `*_panel` key and length and calls `0x1402be16a(state, key, len, cx)`.
   The enum table above comes from here.
+- **Sidebar key → page**, `0x148347113(key, len) -> u8` (`0xff` if unknown): linear search of a
+  static table at `0x154d63270` (28 entries of 24 bytes: `&str` `*_sidebar_item` key, page byte).
+  This table fills the gaps above: `0` profile, `13` poggermode. Table start and size are code
+  constants (`lea`, `mov ebx, 0x2a0`), and the iterator constructor `0x14834715d` has them too.
+  **Live: neither runs when the sidebar is built or clicked**, even from process start. Probably
+  search or deep links.
 - **Panel key → page**, `0x1402bf805(out, state, key, len, cx)`: first a linear search of a small
   static table at `0x15163aba0` (24-byte entries: `&str` key, page byte; only `account_standing` → 6
   and `family_center` → 7), then a general lookup through the tree held by the state (`state+0x140`).
   On a hit it writes the page to `out[0]` and `-1` to `out+8`. Its caller `0x1402c04e9` stores the
-  page at `0x1402c05ae` unless it's `0xff` or unchanged.
+  page at `0x1402c05ae` unless it's `0xff` or unchanged. Live: not called on sidebar clicks either.
 - **Setter**, `0x1402bda41(state, page, ...)`: writes `+0x65c` and clears `+0x65b`.
 - **Section host match**, `0x1402c169e`, table `0x151652ed4` (31 entries, no bounds check).
 - About 59 instructions in the settings crate touch offset `0x65c`, some in other structs. A value
@@ -149,34 +159,101 @@ Page types have `std::any::type_name` strings in the binary
 (`discord_desktop_user_settings::nav::settings::messaging::MessagingPage` and so on), which makes
 renderers easy to name.
 
-## Adding a page body (revised plan)
+## How the sidebar is built (confirmed live, 2026-12-13)
 
-Borrow an existing page value rather than adding one, and keep code hooks at function entries:
+The sidebar is **not** built from the settings tree. The tree serves search and panel layout. The
+sidebar comes from a static section table, and every row is identified by its page value alone.
 
-1. **Tree:** data patch as above. Our sidebar item has its own key (`woycord_sidebar_item`,
-   `woycord_panel`).
-2. **Selection:** hook the entry of panel key → page (`0x1402bf805`). For `woycord_panel`, set a
-   core flag, write the borrowed page value to `out[0]` and `-1` to `out+8`, and return. For
-   anything else, clear the flag and call the original.
-3. **Body:** the borrowed page's arm fetches its getter from the TypeId registry and calls the
-   renderer the getter returns. Replace that registry value at runtime (a heap data patch, no code)
-   with a getter that returns our renderer. Ours draws woycord's page when the flag is set and
-   calls the original renderer otherwise.
-4. **Page → key** (`0x1402be243`) will report the borrowed page's panel key, which may move the
-   sidebar highlight back to that page. If so, hook its entry too: when our flag is set, call
-   `0x1402be16a` with `woycord_panel` instead.
+- **Section table** `0x15163ace0`: 6 entries of `0x40` bytes. `+0x08` translation key `&str`,
+  `+0x18` English title `&str`, `+0x30` `&[Page]` slice (pointer + length).
 
-Borrow a simple page with no extra handling in the host, probably `language_and_time` (15). This
-needs a live test.
+  | entry | section | pages |
+  |-------|---------|-------|
+  | `0x15163ace0` | General | 1, 2, 3, 8 |
+  | `0x15163ad20` | Billing | 26, 27, 28, 29, 30 |
+  | `0x15163ad60` | Experience | 10, 11, 12, 13, 14, 15, 16 |
+  | `0x15163ada0` | Games & Apps | 20, 18, 9, 21, 19 |
+  | `0x15163ade0` | Staff Only | 22, 23, 24 |
+  | `0x15163ae20` | Other | 17, 25 |
+
+- **Sidebar render** `0x1402f45a7` (about 15 KB) loops over the 6 sections (`cmp rsi, 0x180`). For
+  each it collects visible pages with `0x140340707` (`pages.iter().filter(visible).collect()`; the
+  check is `0x14037cef8(env, &page) -> bool`, called once per page), then loops over the result
+  (`byte [rbp+0x19d1]` is the current page). A table at `0x151652638` (2 bytes per page) is read
+  per row, probably icon or label data.
+- **Rows** are built by `0x14009842b`, which boxes a 0x60-byte click closure environment. The page
+  is stored at env `+0x48`. Rows and closures are rebuilt on every render.
+- **Click**: closure `0x14010d430` (GPUI `entity.update` on `HostState`) runs `0x1400f7910`, which
+  reads the captured page, asks `0x1402c0196(state, page, cx)` whether to switch (returns 2 for
+  yes), then calls `set_page`. Afterwards page → key (`0x1402be16a`) reports the panel key.
+
+Live results with frida (`tools/live/`):
+
+- The page enum table above is correct: clicks produced 2, 8, 10, 12, 15, 16, 18 and 28 with the
+  expected panel keys.
+- **Reordering works as a pure data patch.** Pointing Experience's slice at a copy starting with
+  16 moved Phoenix to the top of the section (`tools/live/reorder-section.js`).
+- Page 13 (poggermode) is in the Experience slice but filtered out by the visibility check.
+- Making the key → page lookups return another page changed nothing, since the sidebar never
+  calls them.
+
+## The enum problem, and the plan
+
+A row's identity is its page value. Selection, highlight, label, panel key and body are all keyed
+by that one byte through compiled `match`es with unchecked jump tables, so:
+
+- a new value (31 and up) would index past the end of every per-page table and jump table;
+- borrowing a visible page's value gives two rows that select and highlight together.
+
+What's left is to **claim a page that exists but stays hidden for normal users**. Poggermode (13)
+fits. It has a registry-backed body (section-host arm 13 goes through `get::<P>` for slot TypeId
+`0x1515ffff0`), no panel key, and the visibility check filters it out. Candidates if 13 ever becomes
+visible: 25 (in "Other", hidden, no panel) or the Staff Only pages for non-staff accounts. Only one
+page can be claimed this way, so woycord gets a single page, with plugin sections inside it.
+
+Steps:
+
+1. **Placement (data):** point the Experience slice at our copy `[10, 11, 12, 14, 15, 16, 13]`
+   (13 moved after Phoenix).
+2. **Visibility (hook):** at the entry of `0x14037cef8`, return true for page 13.
+3. **Label and icon:** find what turns a page into its row label (likely through `0x151652638` or a
+   translation lookup in the render) and return "Woycord" for 13.
+4. **Body (data):** swap page 13's getter in the TypeId registry for one that returns our renderer.
+5. **Panel key:** page → key returns no key for 13. Check whether that breaks scrolling or
+   search, and if so hook `0x1402be243` for 13.
+6. **Settings tree:** optional. Only needed if woycord's settings should show up in settings search.
+
+Steps 1 and 2 are confirmed live (`tools/live/claim-page.js`): the visibility check returns 0 for
+page 13, forcing it to 1 shows the row after Phoenix, and clicking it calls `set_page 13` and draws
+Discord's Poggermode page (a "power mode" easter egg: screen shake and combos while typing). The
+hidden page's body renders normally, so swapping its getter (step 4) should be enough for the body.
+
+### Rejected along the way
+
+- Adding a child to `app_section` in the tree: the tree doesn't drive the sidebar.
+- Hooking key → page (`0x1402bf805`, `0x148347113`): not on the click path.
+- A detour at the section host match (`0x1402c169e`): page 13's arm already calls a replaceable
+  getter, so no mid-function patch is needed.
+- Replacing the table iterator `0x14834715d` with a NativeCallback: never called, and the run
+  ended with Discord crashing. Three frida sessions overlapped then, which is the likelier cause.
 
 Still unknown: the renderer signature (`rcx` out element, `rdx` settings context, `r8`/`r9`, a stack
 argument). Phoenix is built with Control Flow Guard and calls our renderer indirectly, so it must
 be a valid CFG target. A DLL built without CFG, or memory from `VirtualAlloc`, is.
+
+## Live tools
+
+`tools/live/` is a uv project with frida (`uv run --project tools/live tools/live/run.py <script>`).
+It attaches to the running Discord by default; `--spawn <exe>` starts it suspended so hooks see
+startup (quit Discord first). Only one session runs at a time (`.session.lock`). Discord logs to
+stdout under `--spawn`, including its build identity (`build=<git sha>`, `client_build_number`,
+`native_build_number`), which can key the build maps.
 
 ## Open questions
 - What do the `+0x00` and `+0x50` fields mean, and what do leaves need so that our own controls
   (toggles) read and write woycord state instead of Discord's settings store?
 - Is the tree read directly every time, or copied or indexed at startup? `settings_search/index.rs`
   builds a search index from it at least.
-- What does the general key → page lookup in `0x1402bf805` read from the tree? If the page byte
-  comes from a field of our node, step 2 above becomes a data patch.
+- What does the visibility check `0x14037cef8` test for page 13: an experiment, a platform check, a
+  user flag? If it reads a flag we can set, step 2 becomes a data patch.
+- Is page 13's body drawable while hidden, and what does `0x1402c0196` (switch allowed?) say for it?

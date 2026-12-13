@@ -70,7 +70,7 @@ todo.md          task list, kept current
 docs/design.md   architecture and decisions
 docs/settings.md the settings tree and page system, first UI target
 builds/          <version>.toml address maps, each entry with a `how` recipe for re-finding it
-tools/           Zig analysis tools: anchor-scan, fn-refs, shared pe.zig
+tools/           Zig analysis tools: anchor-scan, fn-refs, shared pe.zig; tools/live: frida scripts
 lab/             Rust built with Phoenix's exact compiler, for layouts and codegen comparison
 extracted/       binary-derived dumps. gitignored, never uploaded
 ```
@@ -135,6 +135,11 @@ ported plugin:
   `-Zprint-type-sizes`, and `lab/asm.sh [symbol]` dumps asm and LLVM IR of `lab/probe`, all with
   the pinned compiler. Nothing is linked: there's no MSVC linker on this machine, and in Git Bash
   `link` is coreutils' `link`, not MSVC's.
+- **Live experiments** go through `tools/live/` (uv project with frida; Python is always uv, never
+  pip): `uv run --project tools/live tools/live/run.py <script.js>` attaches to the running Discord,
+  `--spawn <exe>` starts it suspended. One session at a time: overlapping sessions crashed Discord
+  once. Scripts must undo their data patches in `rpc.exports.dispose`. The user clicks; ask them
+  what they see, since the scripts only see the hooks.
 - `std::any::type_name` strings are in the binary (`discord_desktop_user_settings::nav::...::MessagingPage`).
   Search for a crate path prefix to list a crate's named types.
 - Python on this machine defaults to cp1252. Use `open(p, encoding="utf-8")` or `PYTHONUTF8=1`. A
