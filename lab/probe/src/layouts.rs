@@ -41,3 +41,28 @@ pub fn measure(m: Measured) -> usize {
     std::hint::black_box(&m);
     std::mem::size_of_val(&m)
 }
+
+/// AccessKit 0.25.2, used unmodified by Phoenix. Every frame GPUI builds a
+/// TreeUpdate and hands it to the (vendored) Windows adapter.
+pub struct AccessKitMeasured {
+    pub update: accesskit::TreeUpdate,
+    pub node: accesskit::Node,
+    pub node_id: accesskit::NodeId,
+    pub tree: accesskit::TreeInfo,
+    pub role: accesskit::Role,
+    pub rect: accesskit::Rect,
+}
+
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub fn measure_accesskit(m: AccessKitMeasured) -> usize {
+    std::hint::black_box(&m);
+    std::mem::size_of_val(&m)
+}
+
+/// How `TreeUpdate.tree == None` is encoded (niche value in the first word).
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub fn accesskit_tree_is_none(u: &accesskit::TreeUpdate) -> bool {
+    u.tree.is_none()
+}

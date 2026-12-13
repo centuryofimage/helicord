@@ -3,7 +3,10 @@ name = "woycord-live"
 version = "0.0.0"
 description = "Frida scripts for exploring a running Phoenix during development"
 requires-python = ">=3.12"
-dependencies = ["frida>=17"]
+dependencies = [
+    "frida>=17",
+    "uiautomation>=2.0.29",
+]
 
 [tool.uv]
 package = false

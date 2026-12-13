@@ -22,4 +22,20 @@ pub fn build(b: *std.Build) void {
         run.addPassthruArgs();
         b.step(name, "Run " ++ name).dependOn(&run.step);
     }
+
+    // The core, loaded into Phoenix. No libc: it allocates with Zig's own allocator.
+    const core_module = b.createModule(.{
+        .root_source_file = b.path("core/main.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const core = b.addLibrary(.{
+        .name = "woycord",
+        .linkage = .dynamic,
+        .root_module = core_module,
+    });
+    b.installArtifact(core);
+
+    const core_tests = b.addTest(.{ .root_module = core_module });
+    b.step("test", "Run core tests").dependOn(&b.addRunArtifact(core_tests).step);
 }

@@ -8,6 +8,8 @@ publish = false
 crate-type = ["rlib"]
 
 [dependencies]
+# Same version Phoenix uses (unmodified from crates.io), so layouts match.
+accesskit = "=0.25.2"
 
 # Phoenix release code uses `push imm8; pop reg` for small constants, which
 # LLVM only emits for minsize functions. That points at opt-level "z" (or

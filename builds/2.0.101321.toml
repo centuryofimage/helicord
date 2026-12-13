@@ -146,3 +146,32 @@ how = "predicate called per page by the filtered iterator 0x14037db85, which sid
 kind = "fn"
 va = 0x148347113
 how = "linear search over the 24-byte (&str '*_sidebar_item', page) table at 0x154d63270; not used by the sidebar"
+
+# Element tree (docs/observers.md). accesskit 0.25.2 layouts are in core/a11y.zig.
+
+[a11y.send_update]
+kind = "fn"
+va = 0x14d3cd6c0
+how = "in the vendored accesskit_windows adapter.rs; third argument is &TreeUpdate (nodes Vec at +0, first entry (NodeId, Node) of 136 bytes). Found by tools/live/find-tree-update.js, which tests every adapter.rs and consumer tree.rs function for that shape"
+
+[a11y.consumer_update]
+kind = "fn"
+va = 0x14fad5a8f
+how = "accesskit_consumer tree.rs; receives the same TreeUpdate as its second argument, called after send_update"
+
+# Gateway events (docs/observers.md).
+
+[events.dispatch_apply]
+kind = "fn"
+va = 0x14b514350
+how = "only user of the tracing callsite 0x15c7b2a98 (target 'libdiscord::client::dispatch', field 'event', client/dispatch.rs:537); references 'panic while applying event', 'dispatch didn't apply', READY_SUPPLEMENTAL, PASSIVE_UPDATE_V2"
+
+[events.record]
+kind = "field"
+va = 0
+how = "dispatch_apply arg1+0x08 -> record: +0x08 u64 sequence, +0x10 String name (cap, ptr, len), +0x38 ptr / +0x40 len raw JSON payload. Checked live with tools/live/events.js"
+
+[events.observers]
+kind = "fn"
+va = 0x14b518120
+how = "called from dispatch_apply; 'dispatch observer panicked on a local state event'. Calls fixed observer functions directly, no list to append to"

@@ -59,7 +59,14 @@ def main() -> None:
     ap.add_argument("--pid", type=int)
     ap.add_argument("--spawn", metavar="EXE", help="start this exe suspended instead of attaching")
     ap.add_argument("--seconds", type=float, default=60, help="how long to stay attached")
+    ap.add_argument(
+        "--param", action="append", default=[], metavar="KEY=VALUE",
+        help="passed to the script's rpc.exports.init(params), if it has one",
+    )
     args = ap.parse_args()
+    # Element labels are user content: emoji, CJK, anything.
+    sys.stdout.reconfigure(encoding="utf-8")
+    params = dict(p.split("=", 1) for p in args.param)
 
     take_lock()
     device = frida.get_local_device()
@@ -79,6 +86,8 @@ def main() -> None:
 
     script.on("message", on_message)
     script.load()
+    if "init" in script.list_exports_sync():
+        script.exports_sync.init(params)
     if args.spawn:
         device.resume(pid)
     print(f"attached to {pid}, listening for {args.seconds:g}s", file=sys.stderr, flush=True)
@@ -88,6 +97,10 @@ def main() -> None:
         pass
     finally:
         try:
+            # Messages sent from dispose() are lost in the unload, so scripts
+            # put their summaries in finish(), which returns text.
+            if "finish" in script.list_exports_sync():
+                print(script.exports_sync.finish(), flush=True)
             script.unload()
             session.detach()
         except frida.InvalidOperationError:

@@ -69,6 +69,8 @@ AGENTS.md        this file (CLAUDE.md just includes it)
 todo.md          task list, kept current
 docs/design.md   architecture and decisions
 docs/settings.md the settings tree and page system, first UI target
+docs/observers.md element tree (accesskit) and gateway event stream: how plugins watch Phoenix
+core/            the injected library (Zig): a11y tree mirror so far, `zig build test`
 builds/          <version>.toml address maps, each entry with a `how` recipe for re-finding it
 tools/           Zig analysis tools: anchor-scan, fn-refs, shared pe.zig; tools/live: frida scripts
 lab/             Rust built with Phoenix's exact compiler, for layouts and codegen comparison
@@ -79,7 +81,6 @@ Planned, created as each part starts:
 
 ```
 loader/          starts Discord.exe and injects the core
-core/            the injected library: build lookup, resolver, hooks, slots, stores
 api/woycord.h    the stable C ABI that plugins build against
 plugins/<name>/  plugin.* (behavior) and patches.toml (build-specific parts)
 ```
@@ -139,7 +140,14 @@ ported plugin:
   pip): `uv run --project tools/live tools/live/run.py <script.js>` attaches to the running Discord,
   `--spawn <exe>` starts it suspended. One session at a time: overlapping sessions crashed Discord
   once. Scripts must undo their data patches in `rpc.exports.dispose`. The user clicks; ask them
-  what they see, since the scripts only see the hooks.
+  what they see, since the scripts only see the hooks. `--param k=v` reaches `rpc.exports.init`;
+  return summaries from `rpc.exports.finish()`, because messages sent from `dispose` get lost.
+- **Before hunting for a function, check the observers** (`docs/observers.md`). `events.js` shows
+  which gateway event a feature reacts to. `a11y-tree.js` or `uia-dump.py` shows the element IDs
+  Discord gave a view. Both are cheaper than tracing render code.
+- When a Rust layout question comes up (enum niches, field order), ask the lab rather than guessing.
+  This compiler puts niches *below* the valid range: `Option<String>::None` stores -1 in the
+  capacity word, not `0x8000…`.
 - `std::any::type_name` strings are in the binary (`discord_desktop_user_settings::nav::...::MessagingPage`).
   Search for a crate path prefix to list a crate's named types.
 - Python on this machine defaults to cp1252. Use `open(p, encoding="utf-8")` or `PYTHONUTF8=1`. A
