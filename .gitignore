@@ -1,0 +1,19 @@
+# Binary-derived material. Never commit, never upload.
+extracted/
+dumps/
+*.exe
+*.pdb
+*.r2
+*.gzf
+*.rep/
+
+# build output
+zig-out/
+.zig-cache/
+build/
+*.obj
+*.lib
+*.dll
+
+# public reference repos (zed/gpui, equicord, vencord)
+ref/

@@ -1,0 +1,17 @@
+[package]
+name = "probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+
+# Phoenix release code uses `push imm8; pop reg` for small constants, which
+# LLVM only emits for minsize functions. That points at opt-level "z" (or
+# "s"), so keep the lab close to it when comparing asm.
+[profile.release]
+opt-level = "z"
+codegen-units = 1

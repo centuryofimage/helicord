@@ -1,0 +1,8 @@
+# The exact compiler Phoenix 2.0.101321 was built with: the binary embeds
+# rustc commit 739adecd444342128b4ef32cbbd8352856cb1651, which is this nightly.
+# Struct layout, niche choices and codegen all depend on the compiler, so
+# layouts measured here only hold for builds made with the same one.
+# When Discord moves compilers, add a new pin here and re-measure.
+[toolchain]
+channel = "nightly-2026-11-25"
+components = ["rust-src", "llvm-tools"]

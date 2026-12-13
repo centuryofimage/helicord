@@ -1,0 +1,12 @@
+.{
+    .name = .woycord,
+    .version = "0.0.0",
+    .fingerprint = 0x840d642f54c5f68a,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "tools",
+    },
+}

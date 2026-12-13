@@ -1,0 +1,114 @@
+# Addresses for Discord Phoenix 2.0.101321 (Discord.exe, image base 0x140000000).
+#
+# Hand-written for now; tools/ will generate this file. Every entry has `how`:
+# the steps that find it again on a new build, using anchors that survive
+# rebuilds (strings, type names, source paths, data shapes), never the old
+# address. When a step stops working, fix `how` as well as the address.
+#
+# kind: data (static memory), fn (function entry), site (an instruction),
+#       table (jump table), field (offset into a runtime struct).
+
+[build]
+version = "2.0.101321"
+rustc = "739adecd444342128b4ef32cbbd8352856cb1651" # nightly-2026-11-25, see lab/rust-toolchain.toml
+
+# --- settings tree (docs/settings.md) ---
+
+[settings.node_size]
+kind = "field"
+value = 0xc8
+how = "stride between language_and_time_sidebar_item and phoenix_sidebar_item nodes"
+
+[settings.app_section]
+kind = "data"
+va = 0x155ed0970
+how = "node whose +0x40 &str is 'app_section' and +0xc0 kind is a section"
+
+[settings.app_section_children]
+kind = "data"
+va = 0x155ed09d0
+how = "app_section + 0x60: (ptr, len) of the sidebar item array"
+
+[settings.phoenix_sidebar_item]
+kind = "data"
+va = 0x155ec35d0
+how = "node in app_section's children with key 'phoenix_sidebar_item'"
+
+# --- page enum (HostState) ---
+
+[settings.page_field]
+kind = "field"
+value = 0x65c
+how = "operand of `movzx eax, byte [reg+X]` right before the jump in settings.page_to_key"
+
+[settings.page_to_key]
+kind = "fn"
+va = 0x1402be243
+how = "the one function in discord-desktop-user-settings that leas both 'language_and_time_panel' and 'phoenix_panel' (anchor-scan); the other hit is in another crate"
+
+[settings.page_to_key_table]
+kind = "table"
+va = 0x151652e2c
+entries = 31
+how = "jump table in settings.page_to_key; each arm leas a '*_panel' key, which names that enum value"
+
+[settings.key_to_page]
+kind = "fn"
+va = 0x1402bf805
+how = "starts with a lea of the static table settings.key_to_page_overrides and a 0x30-byte loop over 24-byte entries"
+
+[settings.key_to_page_overrides]
+kind = "data"
+va = 0x15163aba0
+how = "24-byte entries (&str, u8 page): 'account_standing_panel', 'family_center_panel'"
+
+[settings.page_setter]
+kind = "fn"
+va = 0x1402bda41
+how = "short function storing dl to [rcx+page_field] then 0 to [rcx+page_field-1]"
+
+# --- section host and page registry ---
+
+[settings.section_host]
+kind = "fn"
+va = 0x1402c12f7
+how = "function referencing the Location for '...user/host/section.rs' (anchor-scan)"
+
+[settings.section_match]
+kind = "site"
+va = 0x1402c169e
+how = "in section_host: movzx eax, byte [r15+page_field]; lea rcx, [table]; movsxd; add; jmp rax"
+
+[settings.section_table]
+kind = "table"
+va = 0x151652ed4
+entries = 31
+
+[settings.section_join]
+kind = "site"
+va = 0x1402c171e
+how = "common target every arm jumps to after rendering"
+
+[settings.pages_slot_name]
+kind = "data"
+va = 0x151639868
+how = "&str 'user_settings_pages_hooks'"
+
+[settings.register_pages]
+kind = "fn"
+va = 0x1402b8df6
+how = "function referencing the Location 'discord-desktop-user-settings/src/lib.rs' line 387"
+
+[settings.page_language_and_time]
+kind = "page"
+get = 0x14003fa49
+slot_type_id = 0x1515fffd0
+getter = 0x1403bd2f0
+renderer = 0x14032f5b0
+how = "renderer: fn-refs shows 'language_select_setting'; getter: returns it; get: movdqu of slot_type_id; arm: page 15 of section_table"
+
+[settings.page_phoenix]
+kind = "page"
+getter = 0x1403bd3a0
+renderer = 0x140323060
+how = "last register call in register_pages; renderer has 'PHOENIX_SETTINGS_*' keys"
