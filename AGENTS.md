@@ -69,6 +69,7 @@ AGENTS.md        this file (CLAUDE.md just includes it)
 todo.md          task list, kept current
 docs/design.md   architecture and decisions
 docs/settings.md the settings tree and page system, first UI target
+docs/ui-components.md Discord's UI builders we call, with calling convention and sizes
 docs/observers.md element tree (accesskit) and gateway event stream: how plugins watch Phoenix
 core/            the injected library (Zig): a11y tree mirror so far, `zig build test`
 builds/          <version>.toml address maps, each entry with a `how` recipe for re-finding it

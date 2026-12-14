@@ -202,3 +202,15 @@ how = "Interactivity +0xd0 is aria.author_id, Option<SharedString> (same offset 
 kind = "fn"
 va = 0x149bdd0e0
 how = "AnyView layout by entity id, pushes onto the window's view stack at window+0x2c98; builds a 0x278-byte Style and calls 0x149aa5c30. Not Div. The view element vtable is 0x1552c03e8 (size 0x410; 51 vtables share that size)"
+
+# Settings page claim, UI side (docs/ui-components.md, tools/live/woy-page.js).
+
+[settings.page_label]
+kind = "fn"
+va = 0x1483260a5
+how = "label(out *SharedString, page u8): jump table at 0x154d85ee8, one arm per page with an English fallback &str and a translation key ('Party Mode' / POGGERMODE for 13), joined at 0x14832686d. Found with anchor-scan 'Party Mode' (the exact lea). Replacing it for page 13 renames the sidebar row"
+
+[settings.page13_renderer]
+kind = "fn"
+va = 0x1403217a0
+how = "returned by page 13's getter 0x1403bd320 (lea rax; ret); a jmp to the Poggermode body. fn(out *AnyElement, rdx, r8, r9) like the Phoenix body 0x140323060. Replacing it swaps the page body"

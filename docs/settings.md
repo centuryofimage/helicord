@@ -223,6 +223,10 @@ Steps:
    search, and if so hook `0x1402be243` for 13.
 6. **Settings tree:** optional. Only needed if woycord's settings should show up in settings search.
 
+Step 3 is done with a hook on the page → label function `0x1483260a5`, and step 4 by replacing
+page 13's renderer `0x1403217a0` instead of the getter: both live in `tools/live/woy-page.js`, which
+draws a Woycord page from Discord's own components (`docs/ui-components.md`).
+
 Steps 1 and 2 are confirmed live (`tools/live/claim-page.js`): the visibility check returns 0 for
 page 13, forcing it to 1 shows the row after Phoenix, and clicking it calls `set_page 13` and draws
 Discord's Poggermode page (a "power mode" easter egg: screen shake and combos while typing). The
