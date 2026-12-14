@@ -136,6 +136,16 @@ ported plugin:
   `-Zprint-type-sizes`, and `lab/asm.sh [symbol]` dumps asm and LLVM IR of `lab/probe`, all with
   the pinned compiler. Nothing is linked: there's no MSVC linker on this machine, and in Git Bash
   `link` is coreutils' `link`, not MSVC's.
+- **GPUI reference build:** `lab/gpui-ref/assemble.py` copies gpui and its path deps out of `ref/zed`,
+  `lab/gpui-ref/build-types.sh` writes every type layout to `out/gpui-types.txt` using the
+  `x86_64-pc-windows-gnu` host toolchain and MSYS2's `/c/msys64/ucrt64/bin` binutils (no MSVC needed).
+  `lab/offsets.py <types.txt> <Type> <field.path>` gives an offset. Discord's fork differs in places,
+  so confirm live.
+- `tools/vtables.zig` lists Rust trait-object vtables by the size of the type behind them.
+- kuna decompiles one known address in about 25 s: `kuna decompile <exe> 0xADDR --addr > dumps/kuna/ADDR.c`.
+- **Keep frida hooks on hot paths cheap.** Layout runs thousands of times a second on the UI thread;
+  a probe doing thousands of guarded reads per call made Discord stall. Sample, and read only what
+  you need.
 - **Live experiments** go through `tools/live/` (uv project with frida; Python is always uv, never
   pip): `uv run --project tools/live tools/live/run.py <script.js>` attaches to the running Discord,
   `--spawn <exe>` starts it suspended. One session at a time: overlapping sessions crashed Discord

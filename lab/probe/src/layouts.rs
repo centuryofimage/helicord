@@ -66,3 +66,22 @@ pub fn measure_accesskit(m: AccessKitMeasured) -> usize {
 pub fn accesskit_tree_is_none(u: &accesskit::TreeUpdate) -> bool {
     u.tree.is_none()
 }
+
+// SharedString is a SmolStr. Its first byte is the inline length (0..=23) and
+// the Static, Heap and Option::None cases live in niches of that byte. Read the
+// asm of these to see which values this compiler picked.
+pub fn smol_none() -> Option<smol_str::SmolStr> {
+    None
+}
+
+pub fn smol_static() -> Option<smol_str::SmolStr> {
+    Some(smol_str::SmolStr::new_static("static-but-longer-than-23-bytes"))
+}
+
+pub fn smol_is_heap(s: &smol_str::SmolStr) -> bool {
+    s.is_heap_allocated()
+}
+
+pub fn smol_opt_is_none(s: &Option<smol_str::SmolStr>) -> bool {
+    s.is_none()
+}

@@ -10,6 +10,8 @@ crate-type = ["rlib"]
 [dependencies]
 # Same version Phoenix uses (unmodified from crates.io), so layouts match.
 accesskit = "=0.25.2"
+# gpui's SharedString wraps SmolStr; version from lab/gpui-ref/Cargo.lock.
+smol_str = "=0.3.6"
 
 # Phoenix release code uses `push imm8; pop reg` for small constants, which
 # LLVM only emits for minsize functions. That points at opt-level "z" (or

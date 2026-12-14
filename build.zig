@@ -1,7 +1,7 @@
 const std = @import("std");
 
 /// Command-line tools under tools/. Each gets an exe and a `zig build <name>` run step.
-const tools = [_][]const u8{ "anchor-scan", "fn-refs" };
+const tools = [_][]const u8{ "anchor-scan", "fn-refs", "vtables" };
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});

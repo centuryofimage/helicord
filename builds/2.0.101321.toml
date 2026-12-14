@@ -175,3 +175,30 @@ how = "dispatch_apply arg1+0x08 -> record: +0x08 u64 sequence, +0x10 String name
 kind = "fn"
 va = 0x14b518120
 how = "called from dispatch_apply; 'dispatch observer panicked on a local state event'. Calls fixed observer functions directly, no list to append to"
+
+# GPUI layout (element-tree injection). Upstream layouts: lab/gpui-ref, lab/offsets.py.
+
+[gpui.window_request_layout]
+kind = "fn"
+va = 0x149aa5e10
+how = "Window::request_layout monomorphized for a slice of LayoutIds; copies at 0x149aa5ad0 and 0x149aa5c30 take other child iterators. All three call the taffy node function 0x149d84770 (about 6,000 calls/s while scrolling)"
+
+[gpui.div_layout_closure]
+kind = "fn"
+va = 0x149b06ce0
+how = "the closure inside Div::request_layout: lays out each child (32-byte items, SmallVec inline 2), stores the ids, memcpys the 0x278-byte Style and calls gpui.window_request_layout. Busiest caller of it (tools/live run counting return addresses while scrolling). Env: Style at +0, &mut child_layout_ids at +0x278, &mut Div.children at +0x280. Called from 0x149aa7c27 and 0x149aa7cb0"
+
+[gpui.div_interactivity]
+kind = "field"
+va = 0
+how = "the InteractivityBox's Interactivity pointer is 0x38 below &Div.children. Found by scanning below the children pointer for element ids (tools/live/find-author-id.js); about 15% of closure calls hold something else there, so validate what you read"
+
+[gpui.author_id]
+kind = "field"
+va = 0
+how = "Interactivity +0xd0 is aria.author_id, Option<SharedString> (same offset as upstream). SharedString is SmolStr; first byte 0..=23 inline length with text at +1, 24 Static (&str at +8), 25 Heap (Arc<str> at +8, text 16 bytes in), 0xff None (lab/probe smol_*). element_id (Option<ElementId>) holds its strings around +0x3a0. Checked live with tools/live/div-ids.js: user-panels, user-panel-mute, win-close, sidebar-channel, chat-messages-<id>-<id>"
+
+[gpui.view_layout]
+kind = "fn"
+va = 0x149bdd0e0
+how = "AnyView layout by entity id, pushes onto the window's view stack at window+0x2c98; builds a 0x278-byte Style and calls 0x149aa5c30. Not Div. The view element vtable is 0x1552c03e8 (size 0x410; 51 vtables share that size)"
