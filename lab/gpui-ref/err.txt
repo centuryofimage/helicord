@@ -1,5 +1,0 @@
-error: invalid key-value pair, expected key
-  --> Cargo.toml:19:2
-   |
-19 |  }
-   |  ^
