@@ -148,7 +148,7 @@ fn addSetupWindow(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std
         .link_libc = true,
         .imports = imports,
     });
-    const wx_flags = [_][]const u8{ "-std=c++17", "-D__WXMSW__", "-D_UNICODE", "-DUNICODE", "-DNDEBUG", "-D_CRT_SECURE_NO_WARNINGS" };
+    const wx_flags = [_][]const u8{ "-std=c++17", "-D__WXMSW__", "-D_UNICODE", "-DUNICODE", "-DNDEBUG", "-DwxDEBUG_LEVEL=0", "-D_CRT_SECURE_NO_WARNINGS" };
     module.addCSourceFile(.{ .file = b.path("install/gui/main.cpp"), .flags = &wx_flags });
     module.addWin32ResourceFile(.{
         .file = b.path("install/gui/setup.rc"),

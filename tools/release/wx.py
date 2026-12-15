@@ -36,6 +36,8 @@ DEST = ROOT / "deps" / "wxwidgets"
 OPTIONS = {
     "CMAKE_BUILD_TYPE": "MinSizeRel",
     "wxBUILD_SHARED": "OFF",
+    # No asserts in what we ship.
+    "wxBUILD_DEBUG_LEVEL": "0",
     "wxBUILD_MONOLITHIC": "ON",
     "wxBUILD_USE_STATIC_RUNTIME": "ON",
     "wxBUILD_PRECOMP": "OFF",
@@ -67,9 +69,13 @@ OPTIONS = {
     "wxUSE_SVG": "OFF", # needs PNG
 }
 
+TRIM = "/d1trimfile:"
+PREFIX = "C:/wxwidgets"
+
 
 def stamp() -> str:
-    return json.dumps({"version": VERSION, "sha256": SHA256, "options": OPTIONS}, indent=1)
+    """What the library in deps/ was built from; a change means a rebuild."""
+    return json.dumps({"version": VERSION, "sha256": SHA256, "options": OPTIONS, "flags": [TRIM, PREFIX]}, indent=1)
 
 
 def ready() -> bool:
@@ -131,18 +137,24 @@ def main() -> None:
 
     vs = visual_studio()
     env = vs_env(vs)
+    # Log calls embed __FILE__, and with it the user name in this folder's
+    # path. cl.exe reads extra flags from CL; this one cuts the prefix off.
+    env["CL"] = f'{TRIM}"{src}"'
     tools = vs / "Common7/IDE/CommonExtensions/Microsoft/CMake"
     cmake = tools / "CMake/bin/cmake.exe"
     subprocess.run(
         [cmake, "-S", src, "-B", build, "-G", "Ninja",
          f"-DCMAKE_MAKE_PROGRAM={tools / 'Ninja/ninja.exe'}",
-         f"-DCMAKE_INSTALL_PREFIX={DEST}",
+         # Baked into the library, so not a path from this machine. The real
+         # one is given to --install below.
+         f"-DCMAKE_INSTALL_PREFIX={PREFIX}",
          # cl.exe by name: MSYS2's gcc is often first on PATH.
          "-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl",
          *(f"-D{k}={v}" for k, v in OPTIONS.items())],
         env=env, check=True,
     )
-    subprocess.run([cmake, "--build", build, "--target", "install"], env=env, check=True)
+    subprocess.run([cmake, "--build", build], env=env, check=True)
+    subprocess.run([cmake, "--install", build, "--prefix", DEST], env=env, check=True)
     shutil.copy(src / "docs" / "licence.txt", DEST / "licence.txt")
 
     # The source and objects take over 500 MB; the archive is enough to redo it.
