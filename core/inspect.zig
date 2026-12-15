@@ -1,0 +1,239 @@
+//! Dev-mode element inspector: Ctrl+Shift+click anywhere in Discord, move
+//! the mouse a little, and the log lists every Div under the cursor as a
+//! watcher selector (`#id > N > N`), innermost first. Only with WOYCORD_DEV.
+//!
+//! How: the click asks for an uncached frame (Window::refresh). During it,
+//! the watcher's Div hook reports each Div's id and place in the tree, and
+//! its return value, the Div's LayoutId; a hook on Window::layout_bounds,
+//! which every Div's prepaint calls, gives each layout's bounds with scroll
+//! offsets applied. Recording stops at the first gap in layout calls, the end
+//! of that frame (a later small redraw, like a tooltip, would otherwise
+//! replace it). The next mouse event after that looks up the cursor.
+//!
+//! Release builds of GPUI don't keep the source location that created an
+//! element, so ids and child indices are what we get; they're also what the
+//! watcher matches on.
+
+const std = @import("std");
+const builds = @import("builds.zig");
+const hook = @import("hook.zig");
+const log = @import("log.zig");
+const element = @import("element.zig");
+
+extern "kernel32" fn QueryPerformanceCounter(count: *i64) callconv(.winapi) std.os.windows.BOOL;
+extern "kernel32" fn QueryPerformanceFrequency(freq: *i64) callconv(.winapi) std.os.windows.BOOL;
+
+const none = std.math.maxInt(u32);
+
+const Rec = struct {
+    parent: u32,
+    /// Index among the parent's Div children.
+    index: u32,
+    depth: u16,
+    id_len: u8,
+    id: [61]u8,
+    layout: u64 = 0,
+};
+
+const max_recs = 1 << 15;
+var recs: [max_recs]Rec = undefined;
+var rec_count: u32 = 0;
+
+const Placed = struct { layout: u64, bounds: element.Bounds };
+var placed: [max_recs]Placed = undefined;
+var placed_count: u32 = 0;
+
+/// Records are taken while armed (from the click until the report)...
+var armed = false;
+/// ...and not after the recorded frame ended.
+var frozen = false;
+/// The record of each Div being laid out, innermost last.
+var open: [256]u32 = undefined;
+var open_depth: usize = 0;
+var last_call: i64 = 0;
+var ticks_per_ms: i64 = 10_000;
+
+var enabled = false;
+
+pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void {
+    if (!log.dev()) return;
+    var f: i64 = 0;
+    if (QueryPerformanceFrequency(&f) != .FALSE) ticks_per_ms = @max(1, @divTrunc(f, 1000));
+    try hook.attach(at(b.gpui.layout_bounds.va), BoundsHook);
+    enabled = true;
+    log.info("inspect: Ctrl+Shift+click, then move the mouse, to list the Divs under the cursor", .{});
+}
+
+fn now() i64 {
+    var t: i64 = 0;
+    _ = QueryPerformanceCounter(&t);
+    return t;
+}
+
+/// Called by every layout-time hook; false once the recorded frame is over.
+/// A gap of more than 3 ms since the last call means a new frame.
+fn tick() bool {
+    if (frozen) return false;
+    const t = now();
+    if (t - last_call > 3 * ticks_per_ms and placed_count > 0) {
+        frozen = true;
+        return false;
+    }
+    last_call = t;
+    return true;
+}
+
+/// From the watcher, as a Div starts laying out.
+pub fn divEnter(id: ?[]const u8, index: u32) void {
+    if (!armed or !tick()) return;
+    if (open_depth == open.len) {
+        open_depth += 1;
+        return;
+    }
+    const parent = if (open_depth > 0) open[open_depth - 1] else none;
+    var r: Rec = .{ .parent = parent, .index = index, .depth = @intCast(open_depth), .id_len = 0, .id = undefined };
+    if (id) |s| {
+        r.id_len = @intCast(@min(s.len, r.id.len));
+        @memcpy(r.id[0..r.id_len], s[0..r.id_len]);
+    }
+    const i = rec_count;
+    if (i < max_recs) {
+        recs[i] = r;
+        rec_count += 1;
+    }
+    open[open_depth] = if (i < max_recs) i else none;
+    open_depth += 1;
+}
+
+/// From the watcher, as that Div returns its LayoutId.
+pub fn divLeave(layout: u64) void {
+    if (!armed or frozen or open_depth == 0) return;
+    open_depth -= 1;
+    if (open_depth >= open.len) return;
+    const i = open[open_depth];
+    if (i != none) recs[i].layout = layout;
+}
+
+threadlocal var bounds_out: usize = 0;
+threadlocal var bounds_layout: u64 = 0;
+
+const BoundsHook = struct {
+    pub fn enter(c: hook.Context) void {
+        if (!armed or frozen) return;
+        bounds_out = c.arg(0);
+        bounds_layout = c.arg(2);
+    }
+
+    pub fn leave(_: hook.Context) void {
+        if (!armed or bounds_out == 0) return;
+        defer bounds_out = 0;
+        if (!tick()) return;
+        if (placed_count < max_recs) {
+            placed[placed_count] = .{ .layout = bounds_layout, .bounds = @as(*const element.Bounds, @ptrFromInt(bounds_out)).* };
+            placed_count += 1;
+        }
+    }
+};
+
+/// Ctrl+Shift+click: start recording. True if the window should refresh.
+pub fn arm() bool {
+    if (!enabled) return false;
+    armed = true;
+    frozen = false;
+    rec_count = 0;
+    placed_count = 0;
+    open_depth = 0;
+    last_call = now();
+    log.info("inspect: recording the next frame", .{});
+    return true;
+}
+
+/// On every mouse event: once a frame has been recorded and finished, list
+/// what's under `at`.
+pub fn poll(at: [2]f32) void {
+    if (!armed or placed_count == 0) return;
+    if (!frozen and now() - last_call < 30 * ticks_per_ms) return;
+    armed = false;
+    report(at);
+}
+
+/// layout -> index in `placed`, open addressing; later records win.
+var table: [1 << 16]u32 = undefined;
+
+fn slot(layout: u64) usize {
+    return @intCast((layout *% 0x9e3779b97f4a7c15) >> 48);
+}
+
+fn buildTable() void {
+    @memset(&table, none);
+    for (placed[0..placed_count], 0..) |p, j| {
+        var s = slot(p.layout);
+        while (table[s] != none and placed[table[s]].layout != p.layout) s = (s + 1) % table.len;
+        table[s] = @intCast(j);
+    }
+}
+
+fn report(at: [2]f32) void {
+    buildTable();
+    log.info("inspect: {d} Divs, {d} bounds; under {d:.0},{d:.0}, innermost first:", .{ rec_count, placed_count, at[0], at[1] });
+    var shown: usize = 0;
+    var innermost: ?u32 = null;
+    var i = rec_count;
+    while (i > 0 and shown < 60) {
+        i -= 1;
+        const r = &recs[i];
+        const b = boundsOf(r.layout) orelse continue;
+        if (at[0] < b.x or at[0] >= b.x + b.w or at[1] < b.y or at[1] >= b.y + b.h) continue;
+        if (innermost == null or r.depth > recs[innermost.?].depth) innermost = i;
+        var buf: [256]u8 = undefined;
+        log.info("inspect:   {s}  ({d:.0},{d:.0} {d:.0}x{d:.0})", .{ selector(i, &buf), b.x, b.y, b.w, b.h });
+        shown += 1;
+    }
+    if (shown == 0) log.info("inspect:   nothing recorded there", .{});
+    // The innermost Div's own Div children, to show what's around the spot.
+    const top = innermost orelse return;
+    var buf: [256]u8 = undefined;
+    log.info("inspect: children of {s}:", .{selector(top, &buf)});
+    var n: usize = 0;
+    for (recs[top + 1 .. rec_count], top + 1..) |c, j| {
+        if (c.parent != top or n >= 24) continue;
+        n += 1;
+        const b = boundsOf(c.layout) orelse element.Bounds{};
+        log.info("inspect:   > {d} {s}  ({d:.0},{d:.0} {d:.0}x{d:.0})", .{ c.index, if (c.id_len > 0) recs[j].id[0..c.id_len] else "", b.x, b.y, b.w, b.h });
+    }
+    if (n == 0) log.info("inspect:   none (its content isn't Divs)", .{});
+}
+
+/// The latest bounds recorded for a layout.
+fn boundsOf(layout: u64) ?element.Bounds {
+    if (layout == 0) return null;
+    var s = slot(layout);
+    while (table[s] != none) : (s = (s + 1) % table.len) {
+        if (placed[table[s]].layout == layout) return placed[table[s]].bounds;
+    }
+    return null;
+}
+
+/// `#id > a > b` from the nearest ancestor with an id, or `(root) > ...`.
+fn selector(i: u32, buf: []u8) []const u8 {
+    var path: [32]u32 = undefined;
+    var n: usize = 0;
+    var cur = i;
+    while (cur != none and n < path.len) {
+        const r = &recs[cur];
+        if (r.id_len > 0) break;
+        path[n] = r.index;
+        n += 1;
+        cur = r.parent;
+    }
+    var w = std.Io.Writer.fixed(buf);
+    if (cur != none and n < path.len) {
+        const r = &recs[cur];
+        w.print("#{s}", .{r.id[0..r.id_len]}) catch {};
+    } else w.writeAll("(no id above)") catch {};
+    while (n > 0) {
+        n -= 1;
+        w.print(" > {d}", .{path[n]}) catch {};
+    }
+    return w.buffered();
+}

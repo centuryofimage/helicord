@@ -66,6 +66,11 @@ pub fn open() void {
     }
 }
 
+/// WOYCORD_DEV is set: dev-only features (inspect.zig) turn on.
+pub fn dev() bool {
+    return mirror != null;
+}
+
 pub fn close() void {
     if (file) |f| _ = CloseHandle(f);
     file = null;

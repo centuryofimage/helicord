@@ -17,6 +17,7 @@ const build_id = @import("build_id");
 const watch = @import("watch.zig");
 const element = @import("element.zig");
 const panel = @import("panel.zig");
+const inspect = @import("inspect.zig");
 const settings_page = @import("settings_page.zig");
 const input = @import("input.zig");
 
@@ -68,6 +69,7 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
     if (input.start(b, &at)) {
         input.listen(panel.listener);
     } else |err| log.info("input: no mouse input ({t}), the Woycord page won't respond", .{err});
+    inspect.start(b, &at) catch log.info("inspect: could not hook gpui.layout_bounds", .{});
     return 0;
 }
 
@@ -150,6 +152,7 @@ test {
     _ = element;
     _ = panel;
     _ = @import("ui.zig");
+    _ = inspect;
     _ = settings_page;
     _ = input;
 }

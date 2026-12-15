@@ -20,10 +20,14 @@ const std = @import("std");
 const builds = @import("builds.zig");
 const hook = @import("hook.zig");
 const log = @import("log.zig");
+const inspect = @import("inspect.zig");
 
 const pos_move = 4;
 const pos_button = 8;
 const button_off = 0x18;
+/// MouseDownEvent.modifiers: control, alt, shift, platform, function.
+const control_off = 0x19;
+const shift_off = 0x1b;
 /// MouseButton is niche-packed around Navigate(Back | Forward) = 0, 1.
 const button_left = 2;
 
@@ -108,7 +112,7 @@ fn readPos(event: usize, off: usize) [2]f32 {
 
 /// The event being dispatched, read on entry (UI thread only; dispatch_event
 /// doesn't nest for mouse events).
-var current: struct { kind: ?Kind = null, at: [2]f32 = .{ 0, 0 } } = .{};
+var current: struct { kind: ?Kind = null, at: [2]f32 = .{ 0, 0 }, inspect: bool = false } = .{};
 
 const Hooks = struct {
     pub fn enter(c: hook.Context) void {
@@ -121,6 +125,10 @@ const Hooks = struct {
         } else if (tag == tag_down or tag == tag_up) {
             if (@as(*const u8, @ptrFromInt(event + button_off)).* != button_left) return;
             current = .{ .kind = if (tag == tag_down) .down else .up, .at = readPos(event, pos_button) };
+            if (tag == tag_down) {
+                const m: [*]const u8 = @ptrFromInt(event);
+                current.inspect = m[control_off] != 0 and m[shift_off] != 0;
+            }
         }
     }
 
@@ -129,7 +137,8 @@ const Hooks = struct {
         current = .{};
         const kind = e.kind orelse return;
         mouse = e.at;
-        var changed = false;
+        inspect.poll(e.at);
+        var changed = e.inspect and inspect.arm();
         for (listeners[0..listener_count]) |l| changed = l.mouse(kind, e.at) or changed;
         // The event is handled and no frame is being drawn.
         if (changed) refresh_fn(window);

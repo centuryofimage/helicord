@@ -18,6 +18,7 @@ const log = @import("log.zig");
 const mem = @import("mem.zig");
 const rust = @import("rust.zig");
 const element = @import("element.zig");
+const inspect = @import("inspect.zig");
 
 pub const Selector = struct {
     id: []const u8,
@@ -114,6 +115,7 @@ const Hooks = struct {
         } else 0;
         stack[depth] = .{ .id = id };
         depth += 1;
+        inspect.divEnter(id, index);
 
         if (children == 0) return;
         for (rules) |*r| {
@@ -122,12 +124,14 @@ const Hooks = struct {
         }
     }
 
-    pub fn leave(_: hook.Context) void {
+    pub fn leave(c: hook.Context) void {
         if (overflow > 0) {
             overflow -= 1;
             return;
         }
         if (depth > 0) depth -= 1;
+        // The closure returns the Div's LayoutId.
+        inspect.divLeave(c.cpu().rax);
     }
 };
 

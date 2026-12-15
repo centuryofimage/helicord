@@ -219,3 +219,7 @@ ported plugin:
 - **Build files are compiled in:** `build.zig` embeds every `builds/*.toml` and `core/builds.zig`
   parses them at compile time against the `Build` schema, so a missing entry fails the build.
   To make the core use a new entry, add it to `Build`, then to every build file.
+- **Finding where to add UI: the inspector** (`core/inspect.zig`, dev runs only). Ctrl+Shift+click
+  in Discord, then move the mouse; the log lists every Div under the cursor as a watcher selector
+  (`#id > N`), innermost first, with bounds, and the innermost Div's children. Ids and positions
+  only, no text. Try it before reading render code.
