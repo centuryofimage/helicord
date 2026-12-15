@@ -81,9 +81,15 @@ What it doesn't cover yet:
   `client/diagnostics/stores.rs` are the leads. For many plugins the event
   stream plus their own cache is enough, the way many Vencord plugins only
   listen to Flux.
-- **Changing or dropping events** before reducers see them. dispatch_apply is
-  where it would happen. Rewriting the JSON is possible but needs the
-  ownership rules of the record understood first.
+- **Changing events** works when the length stays the same: plugins' `edit_event`
+  gets the raw JSON in place, on Discord's worker threads, before dispatch_apply.
+  Dropping one isn't possible, but pointing it at an id that doesn't exist should
+  have the same effect (MessageLogger, not tested with a real deletion). Longer
+  JSON would need the record's ownership rules.
+- **The user's own id.** Not in READY_SUPPLEMENTAL's merged_members. State (from
+  `user_settings.state_read`) holds user ids at +0x2588 and +0x3778 on
+  2.0.101321, unidentified: compare them with CallTimer's `me` after joining a
+  voice channel.
 
 ## What a plugin looks like on top of this
 

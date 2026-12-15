@@ -11,12 +11,12 @@ each port. Vencord commit: `7d6d15f2`, checked out in `ref/vencord`.
 | GameActivityToggle | Equicord | button, icon states, click, tooltip | right-click Spotify menu, old icon option, location in the Toolbox | used by hand |
 | CallTimer | Vencord | timer in the voice panel, both formats | other people's time in their hover card | unit tests only: **needs someone in a voice channel** to check the place (`voice_panel` slot) |
 | MemberCount | Vencord | online, total and voice counts above the member list, tooltips | counts in the server tooltip | seen live, unit tests |
-| MessageLatency | Vencord | icon and tooltip on late messages, clock ahead, old Android clients | `ignoreSelf` | unit tests |
+| MessageLatency | Vencord | icon and tooltip on late messages, clock ahead, old Android clients | `ignoreSelf`; the icon is left of the text, not before the name | icon seen live by the user, unit tests |
 | MessageLogger | Vencord | deleted messages stay, with a red overlay; `ignoreBots` for messages seen since login | edits, deleted attachments, red text style, collapsing, the other ignore options, menu items to clear the log | overlay seen live; hiding a deletion only in unit tests. **Paused** until someone can delete test messages |
 | PlatformIndicators | Vencord | icons in the member list and (ours) the DM list, in status colors, tooltips | profile badges, icons in messages, your own sessions, `colorMobileIndicator` | seen live, unit tests |
 | ServerListIndicators | Vencord | online friends, servers, or both under the home button | servers you've asked to join; a new mode needs a resize or restart to lay out | seen live, unit tests |
 | TypingIndicator | Vencord | dots on a channel's row, tooltip with names | avatars, `includeMutedChannels`, blocked and ignored users, threads | unit tests only |
-| UserVoiceShow | Vencord | speaker, muted and deafened icons in the member and DM lists | messages, profiles, friends list, tooltip, click to open or join, locked speaker. People in channels you can't see get an icon too; Vencord hides those | seen live in DMs, unit tests |
+| UserVoiceShow | Vencord | speaker, muted and deafened icons in the member and DM lists | messages, profiles, friends list, tooltip, click to open or join, locked speaker. People in channels you can't see get an icon too; Vencord hides those | seen live in both lists, unit tests |
 
 ## What's missing in the core
 
