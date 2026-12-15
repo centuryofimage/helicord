@@ -167,6 +167,11 @@ how = "accesskit_consumer tree.rs; receives the same TreeUpdate as its second ar
 
 # Gateway events (docs/observers.md).
 
+[client.typed]
+kind = "fn"
+va = 0x14b844330
+how = "typed(&client, _, channel id, text ptr, text len, _): you typed in a channel; checks the throttle and schedules the request. The only function with all of the panic locations client/src\\ops\\typing.rs:207, :67 and :84 (anchor-scan 'src\\ops\\typing.rs'). Called from the composer (0x146df7eb0)"
+
 [events.dispatch_apply]
 kind = "fn"
 va = 0x14b514350
@@ -488,6 +493,11 @@ how = "a message's outermost Div: author_id chat-messages-<channel>-<message>, e
 selector = "#message-content-*"
 at = "first"
 how = "the Div around a message's text, inside #chat-messages-*; author_id message-content-<message>: `tools/live/inspect.sh 'chat-messages-**'`"
+
+[slots.composer_buttons]
+selector = "#composer-scroller > 0 > 2"
+at = "first"
+how = "the row right of #composer-field holding #gif-favorited-tip, #sticker, #emoji-tooltip, #apps and #send, 32x32 with 8 between: `tools/live/inspect.sh composer-area`"
 
 [slots.window]
 selector = "#root"

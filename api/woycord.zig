@@ -205,6 +205,11 @@ pub const Api = struct {
         return a.raw.option_int.?(key) != 0;
     }
 
+    /// Change one of the plugin's own options.
+    pub fn setOptionBool(a: Api, key: [*:0]const u8, value: bool) void {
+        a.raw.set_option_int.?(key, @intFromBool(value));
+    }
+
     pub fn optionInt(a: Api, key: [*:0]const u8) c_int {
         return a.raw.option_int.?(key);
     }

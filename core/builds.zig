@@ -118,6 +118,9 @@ pub const Build = struct {
         /// Setting name (as plugins ask for it) to the kind byte.
         kinds: Names = .{},
     } = .{},
+    client: struct {
+        typed: Addr = .{},
+    } = .{},
     events: struct {
         dispatch_apply: Addr = .{},
         decode: Addr = .{},
@@ -147,6 +150,8 @@ pub const Build = struct {
         message: Slot = .{},
         /// Above a message's text, under its author.
         message_text: Slot = .{},
+        /// The buttons right of the message box: gift, GIF, stickers.
+        composer_buttons: Slot = .{},
         /// Under the channel's name in the panel shown while in voice.
         voice_panel: Slot = .{},
         /// The whole window, over everything in it.
@@ -316,6 +321,8 @@ test "parse a build file" {
         \\value = 7
         \\[gpui.element_id_numbered]
         \\value = 5
+        \\[client.typed]
+        \\va = 24
         \\[events.decode]
         \\va = 23
         \\[events.dispatch_apply]
@@ -351,6 +358,9 @@ test "parse a build file" {
         \\at = "last"
         \\[slots.message_text]
         \\selector = "#a-*"
+        \\at = "first"
+        \\[slots.composer_buttons]
+        \\selector = "#a > 0"
         \\at = "first"
         \\[slots.voice_panel]
         \\selector = "#a"

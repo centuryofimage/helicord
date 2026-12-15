@@ -136,6 +136,7 @@ struct WoyApi {
      *     "server_list"      above the server list
      *     "message"          a message in the chat; key: message id
      *     "message_text"     above a message's text; key: message id
+     *     "composer_buttons" the buttons right of the message box, 32 by 32
      *
      * Slots are mapped per Discord build, so prefer them. `where` can also be
      * a raw watcher selector for trying things out: a chain of `#id` and child
@@ -206,6 +207,10 @@ struct WoyApi {
 
     /* The logged-in user's id, or 0 while it isn't known yet. */
     uint64_t (*current_user)(void);
+
+    /* Change one of the plugin's own BOOL, INT or SELECT options, as if on its
+     * page. Saved right away. Not from measure or draw. */
+    void (*set_option_int)(const char *key, int value);
 };
 
 /* An author, as Equicord lists them (Devs in src/utils/constants.ts). */
@@ -247,6 +252,9 @@ typedef struct WoyPlugin {
      * quick, share state only through atomics, and don't call the API. Neither
      * string is NUL-terminated. Only while the plugin is on. */
     void (*edit_event)(const char *name, size_t name_len, char *json, size_t json_len);
+    /* You're typing in a channel. Return nonzero to keep Discord from telling
+     * the others. Called for every change to the text. */
+    int (*typing)(const WoyApi *api, uint64_t channel);
 } WoyPlugin;
 
 #ifdef _WIN32

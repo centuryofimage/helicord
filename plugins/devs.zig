@@ -16,6 +16,7 @@ pub const kemo: Author = .{ .name = "kemo", .discord_id = 715746190813298788 };
 pub const TheSun: Author = .{ .name = "sunnie", .discord_id = 406028027768733696 };
 pub const LordElias: Author = .{ .name = "LordElias", .discord_id = 319460781567639554 };
 pub const Rini: Author = .{ .name = "rini", .discord_id = 0 };
+pub const ImBanana: Author = .{ .name = "Im_Banana", .discord_id = 635250116688871425 };
 pub const rushii: Author = .{ .name = "rushii", .discord_id = 295190422244950017 };
 pub const AutumnVN: Author = .{ .name = "AutumnVN", .discord_id = 393694671383166998 };
 pub const Nickyux: Author = .{ .name = "Nickyux", .discord_id = 427146305651998721 };

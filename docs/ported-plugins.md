@@ -15,6 +15,7 @@ each port. Vencord commit: `7d6d15f2`, checked out in `ref/vencord`.
 | MessageLogger | Vencord | deleted messages stay, with a red overlay; earlier versions of edited messages above the text; `logDeletes`, `logEdits`, `ignoreBots`, `ignoreSelf` | deleted attachments, red text style, collapsing, the history window and edit times, markdown in old versions, the other ignore options, menu items to clear the log. Edits only for messages that arrived while Discord was running: others have no known earlier text. Your own deletions always go: the client removes them itself | single and bulk deletions and edits by the test bot, with `ignoreBots` off; `ignoreSelf` only in unit tests |
 | PlatformIndicators | Vencord | icons in the member list and (ours) the DM list, in status colors, tooltips | profile badges, icons in messages, your own sessions, `colorMobileIndicator` | seen live, unit tests |
 | ServerListIndicators | Vencord | online friends, servers, or both under the home button | servers you've asked to join; a new mode needs a resize or restart to lay out | seen live, unit tests |
+| SilentTyping | Vencord | hides your typing, `showTypingIn`, a toggle button by the message box (`showIcon`) | the message box's context menu item, the `/silenttype` command | on and off live, with the test bot watching the gateway; the button and its tooltip seen; `showTypingIn` only in unit tests |
 | TypingIndicator | Vencord | dots on a channel's row, tooltip with names | avatars, `includeMutedChannels`, blocked and ignored users, threads | dots and tooltip seen live on a text channel, with the test bot typing; voice channel rows only in unit tests |
 | UserVoiceShow | Vencord | speaker, muted and deafened icons in the member and DM lists | messages, profiles, friends list, tooltip, click to open or join, locked speaker. People in channels you can't see get an icon too; Vencord hides those | seen live in both lists, unit tests |
 
@@ -38,5 +39,5 @@ Most gaps above come down to a few things plugins can't do yet:
 
 RelationshipNotifier needs names for friends and servers, and a way to notify.
 
-Plugins that change or send messages (SilentTyping, ClearURLs, SilentMessageToggle) need a hook on
-outgoing requests and a channel where test messages are fine.
+Plugins that change what you send (ClearURLs, SilentMessageToggle) need a hook where messages are
+sent. The test server and bot are there to try them.

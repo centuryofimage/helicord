@@ -218,6 +218,19 @@ pub fn deliverEvent(e: *const events.Event) void {
     }
 }
 
+/// Whether a plugin wants to keep quiet that you're typing.
+pub fn hidesTyping(channel: u64) bool {
+    for (list[0..count], 0..) |*p, i| {
+        const r = p.raw orelse continue;
+        const f = r.typing orelse continue;
+        if (!p.on or p.failed) continue;
+        calling = i;
+        defer calling = null;
+        if (f(&api, channel) != 0) return true;
+    }
+    return false;
+}
+
 // ---- The API table -------------------------------------------------------
 
 var api: h.WoyApi = .{
@@ -241,6 +254,7 @@ var api: h.WoyApi = .{
     .text_width = &textWidth,
     .option_int = &optionInt,
     .option_string = &optionString,
+    .set_option_int = &setOptionInt,
     .set_timer = &setTimer,
     .current_guild = &currentGuild,
     .current_channel = &currentChannel,
@@ -277,6 +291,15 @@ fn findOption(key: [*c]const u8) ?struct { p: *Plugin, o: h.WoyOption } {
 fn optionInt(key: [*c]const u8) callconv(.c) c_int {
     const f = findOption(key) orelse return 0;
     return f.p.int(f.o);
+}
+
+fn setOptionInt(key: [*c]const u8, value: c_int) callconv(.c) void {
+    const f = findOption(key) orelse return;
+    switch (f.o.kind) {
+        h.WOY_OPTION_BOOL => f.p.setOption(f.o, .{ .bool = value != 0 }),
+        h.WOY_OPTION_INT, h.WOY_OPTION_SELECT => f.p.setOption(f.o, .{ .integer = value }),
+        else => {},
+    }
 }
 
 /// Strings in the settings tree aren't NUL-terminated, so they're handed out

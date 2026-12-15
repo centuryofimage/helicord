@@ -24,6 +24,7 @@ const user_settings = @import("user_settings.zig");
 const settings_page = @import("ui/settings_page.zig");
 const input = @import("ui/input.zig");
 const slots = @import("slots.zig");
+const outgoing = @import("outgoing.zig");
 const events = @import("events.zig");
 const reload = @import("reload.zig");
 
@@ -97,6 +98,7 @@ fn start() u32 {
     user_settings.start(b, &at) catch log.info("user settings: could not hook user_settings.state_read", .{});
     plugins.startAll();
     events.start(b, &at, &plugins.wantsEvent, &plugins.editsEvent, &plugins.editEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
+    outgoing.start(b, &at, &plugins.hidesTyping) catch log.info("outgoing: could not hook client.typed, typing can't be hidden", .{});
     // Last: rules are only added before the watcher runs.
     watch.start(b, &at) catch {
         log.info("watch: could not hook gpui.div_layout_closure, nothing added", .{});
