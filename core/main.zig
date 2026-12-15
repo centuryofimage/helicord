@@ -26,7 +26,7 @@ const input = @import("ui/input.zig");
 const slots = @import("slots.zig");
 const events = @import("events.zig");
 
-pub const version = "0.0.0";
+pub const version = @import("version").string;
 
 const gpa = std.heap.smp_allocator;
 

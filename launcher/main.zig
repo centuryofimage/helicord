@@ -25,6 +25,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const build_id = @import("build_id");
+const version = @import("version").string;
 const Io = std.Io;
 const Dir = std.Io.Dir;
 
@@ -72,7 +73,7 @@ pub fn main(init: std.process.Init) !void {
     const matched = if (id) |i| findBuild(io, gpa, here, i) else null;
 
     if (matched) |b| {
-        log("{s}: build {s} matched", .{ exe, b.versionStr() });
+        log("woycord {s}, {s}: build {s} matched", .{ version, exe, b.versionStr() });
     } else if (id) |i| {
         log("{s}: no build file matches (pe_hash 0x{x}, checksum 0x{x}, size 0x{x}), starting Discord without woycord", .{ exe, i.pe_hash, i.pe_checksum, i.size_of_image });
     } else {

@@ -1,255 +1,127 @@
-//! woycord-install: puts woycord in place, or takes it out.
-//!
-//!     woycord-install status      what's installed, and which Discord builds we support
-//!     woycord-install install     copy woycord to %APPDATA%\woycord
-//!     woycord-install uninstall   remove it again (logs stay)
-//!
-//! Installing copies woycord-launcher.exe, woycord.dll and the build files to
-//! %APPDATA%\woycord. Nothing goes under %LOCALAPPDATA%\Discord: the launcher
-//! starts Discord with the core loaded (launcher/main.zig).
-//!
-//! Files come from next to this exe, and the build files from builds\ beside
-//! it or one level up (zig-out\builds).
+//! woycord-install: the command line over setup.zig. woycord-setup
+//! (install/gui) is the same thing with a window.
 
 const std = @import("std");
-const build_id = @import("build_id");
+const setup = @import("setup.zig");
 const Io = std.Io;
-const Dir = std.Io.Dir;
 
 const usage =
-    \\usage: woycord-install status | install | uninstall
+    \\usage: woycord-install <command> [options]
+    \\
+    \\  status       what's installed, and whether this Discord build is supported
+    \\  install      install Woycord, or replace the installed version
+    \\  uninstall    remove it; settings, logs and plugins stay
+    \\  check        see whether there's a newer version
+    \\  update       download and install it
+    \\
+    \\  --purge              uninstall: remove settings, logs and plugins too
+    \\  --from <url|path>    check, update: the release's .json file
+    \\  --home <dir>         where Woycord goes (%APPDATA%\woycord)
+    \\  --payload <dir>      the release folder (where this exe is)
+    \\  --start-menu <dir>   where the shortcut goes
+    \\  --discord <dir>      where Discord is (%LOCALAPPDATA%\Discord)
+    \\
+    \\WOYCORD_HOME, WOYCORD_PAYLOAD, WOYCORD_START_MENU, WOYCORD_DISCORD and
+    \\WOYCORD_UPDATE_URL do the same. With another home, the shortcut is only
+    \\made if its folder is given too.
     \\
 ;
 
-const Phoenix = struct {
-    name: []const u8, // phoenix-2.0.101321
-    version: []const u8, // 2.0.101321
-    identity: ?build_id.Identity,
-};
-
-const Ctx = struct {
-    gpa: std.mem.Allocator,
-    io: Io,
-    out: *Io.Writer,
-    discord: []const u8, // %LOCALAPPDATA%\Discord
-    home: []const u8, // %APPDATA%\woycord
-    payload: []const u8, // directory of this exe
-    builds: []build_id.Build,
-    builds_dir: ?[]const u8,
-};
+const Command = enum { status, install, uninstall, check, update };
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.arena.allocator();
     const io = init.io;
     const args = try init.minimal.args.toSlice(gpa);
 
-    var buf: [16 * 1024]u8 = undefined;
-    var file_writer: Io.File.Writer = .init(.stdout(), io, &buf);
+    var buf: [4096]u8 = undefined;
+    // Streaming: a positional writer starts at 0 when stdout is a shared file.
+    var file_writer: Io.File.Writer = .initStreaming(.stdout(), io, &buf);
     const out = &file_writer.interface;
-    defer out.flush() catch {};
 
-    if (args.len != 2) {
-        try out.writeAll(usage);
-        try out.flush();
-        std.process.exit(2);
-    }
-
-    const local = init.environ_map.get("LOCALAPPDATA") orelse return fail(out, "LOCALAPPDATA is not set", .{});
-    const roaming = init.environ_map.get("APPDATA") orelse return fail(out, "APPDATA is not set", .{});
-    const payload = try std.process.executableDirPathAlloc(io, gpa);
-
-    var ctx: Ctx = .{
-        .gpa = gpa,
-        .io = io,
-        .out = out,
-        .discord = try std.fs.path.join(gpa, &.{ local, "Discord" }),
-        .home = try std.fs.path.join(gpa, &.{ roaming, "woycord" }),
-        .payload = payload,
-        .builds = &.{},
-        .builds_dir = null,
-    };
-    try loadBuilds(&ctx);
-
-    const cmd = args[1];
-    if (std.mem.eql(u8, cmd, "status")) {
-        try status(&ctx);
-    } else if (std.mem.eql(u8, cmd, "install")) {
-        try install(&ctx);
-    } else if (std.mem.eql(u8, cmd, "uninstall")) {
-        try uninstall(&ctx);
-    } else {
-        try out.writeAll(usage);
-        try out.flush();
-        std.process.exit(2);
-    }
-}
-
-fn fail(out: *Io.Writer, comptime fmt: []const u8, args: anytype) !void {
-    try out.print(fmt ++ "\n", args);
+    const code = try run(gpa, io, init.environ_map, args, out);
     try out.flush();
-    std.process.exit(1);
+    if (code != 0) std.process.exit(code);
 }
 
-/// Build files shipped with this installer.
-fn loadBuilds(ctx: *Ctx) !void {
-    const candidates = [_][]const u8{
-        try std.fs.path.join(ctx.gpa, &.{ ctx.payload, "builds" }),
-        try std.fs.path.join(ctx.gpa, &.{ ctx.payload, "..", "builds" }),
+fn run(gpa: std.mem.Allocator, io: Io, env: *std.process.Environ.Map, args: []const [:0]const u8, out: *Io.Writer) !u8 {
+    if (args.len < 2) return badUsage(out);
+    const command = std.meta.stringToEnum(Command, args[1]) orelse return badUsage(out);
+
+    // An option is the same as its variable, so the rules are in one place.
+    const options = [_]struct { []const u8, []const u8 }{
+        .{ "--from", "WOYCORD_UPDATE_URL" },
+        .{ "--home", "WOYCORD_HOME" },
+        .{ "--payload", "WOYCORD_PAYLOAD" },
+        .{ "--start-menu", "WOYCORD_START_MENU" },
+        .{ "--discord", "WOYCORD_DISCORD" },
     };
-    for (candidates) |path| {
-        var dir = Dir.cwd().openDir(ctx.io, path, .{ .iterate = true }) catch continue;
-        defer dir.close(ctx.io);
-        var list: std.ArrayList(build_id.Build) = .empty;
-        var it = dir.iterate();
-        while (try it.next(ctx.io)) |entry| {
-            if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".toml")) continue;
-            var head: [4096]u8 = undefined;
-            // A prefix is enough: [build] comes first.
-            const text = dir.readFile(ctx.io, entry.name, &head) catch continue;
-            if (build_id.parseBuild(text)) |b| try list.append(ctx.gpa, b);
+    var purge = false;
+    var i: usize = 2;
+    next: while (i < args.len) : (i += 1) {
+        if (std.mem.eql(u8, args[i], "--purge") and command == .uninstall) {
+            purge = true;
+            continue;
         }
-        ctx.builds = list.items;
-        ctx.builds_dir = path;
-        return;
+        for (options) |o| if (std.mem.eql(u8, args[i], o[0]) and i + 1 < args.len) {
+            i += 1;
+            try env.put(o[1], args[i]);
+            continue :next;
+        };
+        return badUsage(out);
     }
-}
 
-fn buildFor(ctx: *const Ctx, id: build_id.Identity) ?*const build_id.Build {
-    for (ctx.builds) |*b| if (b.id.eql(id)) return b;
-    return null;
-}
-
-/// Every phoenix-<version> folder, newest first.
-fn listPhoenix(ctx: *const Ctx) ![]Phoenix {
-    var list: std.ArrayList(Phoenix) = .empty;
-    var dir = Dir.cwd().openDir(ctx.io, ctx.discord, .{ .iterate = true }) catch return list.items;
-    defer dir.close(ctx.io);
-    var it = dir.iterate();
-    while (try it.next(ctx.io)) |entry| {
-        if (entry.kind != .directory or !std.mem.startsWith(u8, entry.name, "phoenix-")) continue;
-        const name = try ctx.gpa.dupe(u8, entry.name);
-        const exe = try std.fs.path.join(ctx.gpa, &.{ name, "Discord.exe" });
-        var head: [4096]u8 = undefined;
-        const identity = if (dir.readFile(ctx.io, exe, &head)) |bytes| build_id.fromHeaders(bytes) else |_| null;
-        try list.append(ctx.gpa, .{
-            .name = name,
-            .version = name["phoenix-".len..],
-            .identity = identity,
-        });
+    const paths = setup.Paths.fromEnv(gpa, io, env) catch |err| switch (err) {
+        error.NoAppData => {
+            try out.writeAll("APPDATA or LOCALAPPDATA is not set\n");
+            return 1;
+        },
+        else => return err,
+    };
+    var s: setup.Setup = .{ .gpa = gpa, .io = io, .paths = paths };
+    const result = switch (command) {
+        .status => status(&s, out),
+        .install => s.install(),
+        .uninstall => s.uninstall(purge),
+        .check => if (s.check()) |_| {} else |err| err,
+        .update => s.update(),
+    };
+    var code: u8 = 0;
+    result catch |err| switch (err) {
+        error.Failed => code = 1,
+        else => return err,
+    };
+    if (s.message.len > 0) try out.print("{s}\n", .{s.message});
+    if (code == 0 and (command == .install or command == .update)) {
+        const st = s.status() catch return code;
+        if (st.phoenix.len == 0)
+            try out.print("Discord Phoenix wasn't found in {s}.\n", .{paths.discord})
+        else if (!st.phoenix[0].supported)
+            try out.print("Discord {s} isn't supported yet, so it will start without Woycord.\n", .{st.phoenix[0].version});
     }
-    std.mem.sort(Phoenix, list.items, {}, newerFirst);
-    return list.items;
+    return code;
 }
 
-fn newerFirst(_: void, a: Phoenix, b: Phoenix) bool {
-    var ia = std.mem.splitScalar(u8, a.version, '.');
-    var ib = std.mem.splitScalar(u8, b.version, '.');
-    while (true) {
-        const pa = ia.next();
-        const pb = ib.next();
-        if (pa == null or pb == null) return pb == null and pa != null;
-        const na = std.fmt.parseInt(u64, pa.?, 10) catch 0;
-        const nb = std.fmt.parseInt(u64, pb.?, 10) catch 0;
-        if (na != nb) return na > nb;
-    }
+fn badUsage(out: *Io.Writer) !u8 {
+    try out.writeAll(usage);
+    return 2;
 }
 
-fn status(ctx: *Ctx) !void {
-    const out = ctx.out;
-    try out.print("build files: {d}", .{ctx.builds.len});
-    if (ctx.builds_dir) |d| try out.print(" (from {s})", .{d});
-    try out.writeAll("\n");
-    for (ctx.builds) |*b| try out.print("  {s}\n", .{b.versionStr()});
-
-    const folders = try listPhoenix(ctx);
-    if (folders.len == 0) try out.print("no phoenix-* folders under {s}\n", .{ctx.discord});
-    for (folders, 0..) |p, i| {
-        const supported = if (p.identity) |id| buildFor(ctx, id) != null else false;
-        try out.print("{s}{s}: {s}", .{
-            p.name,
-            if (i == 0) " (newest)" else "",
-            if (supported) "supported" else "no build file",
-        });
+fn status(s: *setup.Setup, out: *Io.Writer) !void {
+    const st = try s.status();
+    if (st.phoenix.len == 0) try out.print("Discord: not found in {s}\n", .{s.paths.discord});
+    for (st.phoenix, 0..) |p, i| try out.print("Discord {s}: {s}{s}\n", .{
+        p.version,
+        if (p.supported) "supported" else "not supported",
+        if (i == 0) "" else " (older)",
+    });
+    if (st.installed) |v| {
+        try out.print("Installed: {s} in {s}\n", .{ if (v.len > 0) v else "unknown version", s.paths.home });
+        if (st.damaged > 0) try out.print("{d} installed files are missing or changed; install again to fix that\n", .{st.damaged});
+    } else try out.writeAll("Installed: no\n");
+    if (st.payload) |p| {
+        try out.print("This installer: {s}, for Discord", .{p.manifest.version});
+        for (p.builds) |*b| try out.print(" {s}", .{b.versionStr()});
         try out.writeByte('\n');
-    }
-
-    var home = Dir.cwd().openDir(ctx.io, ctx.home, .{}) catch {
-        try out.print("not installed ({s} doesn't exist)\n", .{ctx.home});
-        return;
-    };
-    defer home.close(ctx.io);
-    for (payload_files) |name| {
-        const there = if (home.access(ctx.io, name, .{})) |_| true else |_| false;
-        try out.print("{s}\\{s}: {s}\n", .{ ctx.home, name, if (there) "present" else "missing" });
-    }
-}
-
-/// What install copies to %APPDATA%\woycord, besides builds\.
-const payload_files = [_][]const u8{ "woycord-launcher.exe", "woycord.dll" };
-
-fn install(ctx: *Ctx) !void {
-    const out = ctx.out;
-    if (ctx.builds_dir == null) return fail(out, "no build files found next to {s}", .{ctx.payload});
-
-    const cwd = Dir.cwd();
-    try cwd.createDirPath(ctx.io, ctx.home);
-    var home = try cwd.openDir(ctx.io, ctx.home, .{});
-    defer home.close(ctx.io);
-    var payload = try cwd.openDir(ctx.io, ctx.payload, .{});
-    defer payload.close(ctx.io);
-    for (payload_files) |name| {
-        Dir.copyFile(payload, name, home, name, ctx.io, .{}) catch |err| switch (err) {
-            error.AccessDenied, error.FileBusy => return fail(out, "{s}\\{s} is in use; quit Discord and run install again", .{ ctx.home, name }),
-            else => return err,
-        };
-    }
-
-    try home.createDirPath(ctx.io, "builds");
-    var builds_out = try home.openDir(ctx.io, "builds", .{});
-    defer builds_out.close(ctx.io);
-    var builds_in = try cwd.openDir(ctx.io, ctx.builds_dir.?, .{ .iterate = true });
-    defer builds_in.close(ctx.io);
-    var it = builds_in.iterate();
-    while (try it.next(ctx.io)) |entry| {
-        if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".toml")) continue;
-        try Dir.copyFile(builds_in, entry.name, builds_out, entry.name, ctx.io, .{});
-    }
-
-    try out.print(
-        \\installed to {s}
-        \\Start Discord through {s}\woycord-launcher.exe (point your shortcut at it).
-        \\It starts Discord with woycord when a build file matches, and without it otherwise.
-        \\What happened goes to {s}\launcher.log.
-        \\
-    , .{ ctx.home, ctx.home, ctx.home });
-
-    const folders = try listPhoenix(ctx);
-    if (folders.len == 0) {
-        try out.print("note: no phoenix-* folders under {s}; is Discord Phoenix installed?\n", .{ctx.discord});
-    } else if (folders[0].identity == null or buildFor(ctx, folders[0].identity.?) == null) {
-        try out.print("note: {s} has no build file yet, so Discord will start without woycord\n", .{folders[0].name});
-    }
-}
-
-fn uninstall(ctx: *Ctx) !void {
-    const out = ctx.out;
-    var home = Dir.cwd().openDir(ctx.io, ctx.home, .{}) catch {
-        try out.writeAll("not installed\n");
-        return;
-    };
-    defer home.close(ctx.io);
-    var busy = false;
-    for (payload_files) |name| {
-        home.deleteFile(ctx.io, name) catch |err| switch (err) {
-            error.FileNotFound => {},
-            error.AccessDenied, error.FileBusy => {
-                try out.print("{s}\\{s} is in use\n", .{ ctx.home, name });
-                busy = true;
-            },
-            else => return err,
-        };
-    }
-    home.deleteTree(ctx.io, "builds") catch |err| try out.print("could not remove builds: {t}\n", .{err});
-    if (busy) return fail(out, "quit Discord and run uninstall again", .{});
-    try out.print("removed woycord from {s}; logs were left there. Point your Discord shortcut back at Discord.\n", .{ctx.home});
+    } else try out.writeAll("This installer: no release files next to it\n");
 }

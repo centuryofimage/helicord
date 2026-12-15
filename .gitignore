@@ -9,6 +9,7 @@ dumps/
 
 # build output
 zig-out/
+dist/
 .zig-cache/
 build/
 *.obj
