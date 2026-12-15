@@ -1,0 +1,93 @@
+//! The plugin API for Zig plugins: api/woycord.h translated, with Zig names
+//! and thin wrappers. Same ABI as a C plugin, so the boundary between a
+//! plugin and the core stays the header. Plugins import only this (and
+//! "devs"), never the core's own files.
+
+const c = @import("woycord_h");
+
+pub const api_version = c.WOYCORD_API_VERSION;
+pub const Plugin = c.WoyPlugin;
+pub const Author = c.WoyAuthor;
+pub const ElementDesc = c.WoyElementDesc;
+pub const Element = c.WoyElement;
+pub const Draw = c.WoyDraw;
+pub const Color = c.WoyColor;
+pub const RawApi = c.WoyApi;
+pub const ApiPtr = [*c]const RawApi;
+
+pub const ThemeColor = enum(c_int) {
+    icon = c.WOY_COLOR_ICON,
+    icon_hover = c.WOY_COLOR_ICON_HOVER,
+    danger = c.WOY_COLOR_DANGER,
+    hover_bg = c.WOY_COLOR_HOVER_BG,
+};
+
+/// Callback types, as the header declares them.
+pub const DrawFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element, d: ?*Draw) callconv(.c) void;
+pub const ClickFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element) callconv(.c) void;
+pub const StartFn = fn (api: ApiPtr) callconv(.c) c_int;
+
+/// `Plugin.authors`: the list with its terminating empty entry.
+pub fn authors(comptime list: []const Author) [*c]const Author {
+    const all = comptime list[0..list.len].* ++ [_]Author{.{ .name = null, .discord_id = 0 }};
+    return &all;
+}
+
+/// `Plugin.tags`: the list with its terminating null.
+pub fn tags(comptime list: []const [*:0]const u8) [*c]const [*c]const u8 {
+    const all = comptime blk: {
+        var out: [list.len + 1][*c]const u8 = undefined;
+        for (list, 0..) |t, i| out[i] = t;
+        out[list.len] = null;
+        break :blk out;
+    };
+    return &all;
+}
+
+/// The API table with Zig-style calls: `Api.of(api).log("hi")`.
+pub const Api = struct {
+    raw: *const RawApi,
+
+    pub fn of(api: ApiPtr) Api {
+        return .{ .raw = api };
+    }
+
+    pub fn log(a: Api, message: [*:0]const u8) void {
+        a.raw.log.?(message);
+    }
+
+    /// `where` is a slot name ("user_area") or a raw selector; see the header.
+    pub fn addElement(a: Api, where: [*:0]const u8, desc: *const ElementDesc) ?*Element {
+        return a.raw.add_element.?(where, desc);
+    }
+
+    pub fn hovered(a: Api, e: ?*Element) bool {
+        return a.raw.hovered.?(e) != 0;
+    }
+
+    pub fn rect(a: Api, d: ?*Draw, x: f32, y: f32, w: f32, h: f32, color: Color, radius: f32) void {
+        a.raw.rect.?(d, x, y, w, h, color, radius);
+    }
+
+    pub fn text(a: Api, d: ?*Draw, x: f32, y: f32, s: [*:0]const u8, color: Color) void {
+        a.raw.text.?(d, x, y, s, color);
+    }
+
+    /// null if the setting is unknown on this build or not available yet.
+    pub fn getUserSetting(a: Api, name: [*:0]const u8) ?bool {
+        const v = a.raw.get_user_setting.?(name);
+        return if (v < 0) null else v != 0;
+    }
+
+    pub fn setUserSetting(a: Api, name: [*:0]const u8, value: bool) bool {
+        return a.raw.set_user_setting.?(name, @intFromBool(value)) == 0;
+    }
+
+    pub fn redraw(a: Api) void {
+        a.raw.redraw.?();
+    }
+
+    pub fn themeColor(a: Api, which: ThemeColor) Color {
+        return a.raw.theme_color.?(@intFromEnum(which));
+    }
+};

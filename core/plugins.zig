@@ -1,6 +1,6 @@
-//! Plugins: the ones built into the core (plugins/*/plugin.c, compiled with
-//! WOYCORD_BUNDLED) and DLLs in the plugins folder beside woycord.dll. Both
-//! are written against api/woycord.h and get the same `WoyApi` table.
+//! Plugins: the ones built into the core (plugins/<id>/plugin.zig, found by
+//! build.zig) and DLLs in the plugins folder beside woycord.dll. Both are
+//! written against api/woycord.h and get the same `WoyApi` table.
 //!
 //! What a plugin adds goes through the watcher, so the Woycord page's toggle
 //! for a plugin turns its rules on and off. Plugins added to the UI through
@@ -15,10 +15,13 @@ const input = @import("input.zig");
 const font = @import("font.zig");
 const log = @import("log.zig");
 const user_settings = @import("user_settings.zig");
+const slots = @import("slots.zig");
+const theme = @import("theme.zig");
 
 pub const Plugin = struct {
     name: []const u8,
     description: []const u8,
+    /// Names joined with ", ".
     authors: []const u8 = "",
     /// Its watcher rules: watch.rules()[first..][0..count].
     first: usize,
@@ -68,7 +71,7 @@ fn startPlugin(p: *const h.WoyPlugin, from: []const u8) void {
         return;
     }
     const i = begin(name, if (p.description) |d| std.mem.span(d) else "") orelse return;
-    if (p.authors) |a| list[i].authors = std.mem.span(a);
+    list[i].authors = joinAuthors(i, p.authors);
     calling = i;
     const rc = if (p.start) |f| f(&api) else 0;
     calling = null;
@@ -81,15 +84,24 @@ fn startPlugin(p: *const h.WoyPlugin, from: []const u8) void {
     log.info("plugins: started {s} ({s}, {d} rules)", .{ name, from, list[i].count });
 }
 
-// Plugins built into the core (build.zig compiles plugins/*/plugin.c).
-extern fn woycord_plugin_gameActivityToggle() callconv(.c) [*c]const h.WoyPlugin;
-const bundled = [_]*const fn () callconv(.c) [*c]const h.WoyPlugin{
-    &woycord_plugin_gameActivityToggle,
-};
+var author_text: [32][96]u8 = undefined;
+
+fn joinAuthors(i: usize, authors: [*c]const h.WoyAuthor) []const u8 {
+    const buf = &author_text[i];
+    var w: std.Io.Writer = .fixed(buf);
+    if (authors != null) {
+        var k: usize = 0;
+        while (authors[k].name) |n| : (k += 1) {
+            if (k > 0) w.writeAll(", ") catch break;
+            w.writeAll(std.mem.span(n)) catch break;
+        }
+    }
+    return w.buffered();
+}
 
 /// Start the bundled plugins and the DLLs in the plugins folder.
 pub fn startAll() void {
-    for (bundled) |entry| if (entry()) |p| startPlugin(p, "built in");
+    for (@import("bundled_plugins").list) |b| startPlugin(b.plugin, "built in");
     loadFolder();
     input.listen(.{ .mouse = &mouse });
 }
@@ -107,7 +119,18 @@ var api: h.WoyApi = .{
     .get_user_setting = &getUserSetting,
     .set_user_setting = &setUserSetting,
     .redraw = &redraw,
+    .theme_color = &themeColor,
 };
+
+fn themeColor(which: h.WoyThemeColor) callconv(.c) h.WoyColor {
+    return switch (which) {
+        h.WOY_COLOR_ICON => theme.icon,
+        h.WOY_COLOR_ICON_HOVER => theme.icon_hover,
+        h.WOY_COLOR_DANGER => theme.danger,
+        h.WOY_COLOR_HOVER_BG => theme.hover_bg,
+        else => 0xff00ffff,
+    };
+}
 
 fn apiLog(message: [*c]const u8) callconv(.c) void {
     const who = if (calling) |i| list[i].name else "plugin";
@@ -181,19 +204,31 @@ const PluginElement = struct {
 var elements: [32]PluginElement = undefined;
 var element_count: usize = 0;
 
-fn addElement(selector: [*c]const u8, desc: [*c]const h.WoyElementDesc) callconv(.c) ?*h.WoyElement {
+fn addElement(where: [*c]const u8, desc: [*c]const h.WoyElementDesc) callconv(.c) ?*h.WoyElement {
     const plugin = calling orelse return null;
     if (element_count == elements.len or desc == null) return null;
     const el = &elements[element_count];
     el.* = .{ .desc = desc.*, .plugin = plugin };
-    const text = std.mem.span(selector);
-    if (text.len > el.selector.len) return null;
-    @memcpy(el.selector[0..text.len], text);
-    const sel = watch.Selector.parseRuntime(el.selector[0..text.len], &el.steps) orelse {
-        log.info("plugins: {s}: bad selector \"{s}\"", .{ list[plugin].name, text });
-        return null;
-    };
-    el.rule = watch.add(.{ .selector = sel, .add = .{ .element = element.any(PluginElement, el) }, .prepend = desc.*.prepend != 0 }) orelse return null;
+    const text = std.mem.span(where);
+    var sel: watch.Selector = undefined;
+    var first = desc.*.prepend != 0;
+    if (text.len > 0 and text[0] == '#') {
+        // A raw selector, for trying things out.
+        if (text.len > el.selector.len) return null;
+        @memcpy(el.selector[0..text.len], text);
+        sel = watch.Selector.parseRuntime(el.selector[0..text.len], &el.steps) orelse {
+            log.info("plugins: {s}: bad selector \"{s}\"", .{ list[plugin].name, text });
+            return null;
+        };
+    } else {
+        const slot = slots.get(text) orelse {
+            log.info("plugins: {s}: no slot \"{s}\" on this build", .{ list[plugin].name, text });
+            return null;
+        };
+        sel = slot.selector;
+        first = slot.first;
+    }
+    el.rule = watch.add(.{ .selector = sel, .add = .{ .element = element.any(PluginElement, el) }, .prepend = first }) orelse return null;
     element_count += 1;
     return @ptrCast(el);
 }
@@ -303,4 +338,15 @@ fn loadDll(path: [*:0]const WCHAR, name: []const WCHAR) void {
     });
     const p = entry() orelse return;
     startPlugin(p, shown);
+}
+
+test "bundled plugins carry their metadata" {
+    const bundled = @import("bundled_plugins").list;
+    try std.testing.expect(bundled.len > 0);
+    for (bundled) |b| {
+        try std.testing.expectEqual(@as(u32, h.WOYCORD_API_VERSION), b.plugin.api_version);
+        try std.testing.expect(b.plugin.name != null and b.plugin.start != null);
+        try std.testing.expect(b.plugin.authors != null and b.plugin.authors[0].name != null);
+    }
+    try std.testing.expectEqualStrings("Nuckyz, RuukuLada", joinAuthors(0, bundled[0].plugin.authors));
 }

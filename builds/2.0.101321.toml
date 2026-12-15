@@ -352,7 +352,25 @@ kind = "fn"
 va = 0x14b70b320
 how = "(out *Result (0x80 bytes, first i32 -1 on success), &Arc<Client>, kind u8, value bool). The settings switch's click closure 0x140295fe0 (vtable 0x151629ad0, made in the row builder) calls 0x1482558b0 (nav.rs:4117), which sends analytics (0x14b746b50) and runs the async block discord_desktop_app_api::nav::settings::user::set_toggle::{{closure}} (vtable 0x154d4ce80, built in 0x14826f72e) on the settings entity. Its poll, 0x1481f2c50, calls this with the block's (Arc<Client>, kind, value)"
 
-[user_settings.show_current_game]
-kind = "field"
-value = 22
-how = "Kind of status.show_current_game: the byte stored at +0x28 of the 'Share my activity' row (ap-share) at 0x140341efc, on the Activity Privacy page (activity_page.rs). Getter arm reads settings+0x160"
+# Setting name -> kind byte, for every bool setting plugins can use by name.
+# The getter's match (get_bool) has an arm per kind; a settings row stores its
+# kind at +0x28.
+# status.show_current_game: the byte at +0x28 of the 'Share my activity' row
+#   (ap-share) at 0x140341efc, on the Activity Privacy page (activity_page.rs).
+#   Getter arm reads settings+0x160.
+[user_settings.kinds]
+"status.show_current_game" = 22
+
+# --- slots: where the core and plugins add UI (watcher selectors) ---
+# Found with the inspector (Ctrl+Shift+click in a dev run). Re-check on a new
+# build by opening the view and inspecting it again.
+
+[slots.user_area]
+selector = "#account-row > #el"
+at = "first"
+how = "the user panel's button row; its children are #account-input-pair (mute, deafen) and #user-panel-mute. Equicord's UserAreaAPI puts buttons first"
+
+[slots.settings_footer]
+selector = "#settings-footer-version > 0"
+at = "last"
+how = "the column holding the version lines at the bottom of the settings sidebar (footer.build makes 'settings-footer-version')"

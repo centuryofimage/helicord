@@ -29,6 +29,38 @@ pub const Value = struct {
 
 const unset = std.math.maxInt(u64);
 
+/// Where plugins and the core add UI: a watcher selector (`#id > N`, see
+/// watch.zig) and whether ours go first or last among its children. Element
+/// ids are Discord's own names, so these change less often than addresses,
+/// but they're still this build's, not the API's.
+pub const Slot = struct {
+    selector: []const u8 = "",
+    /// "first" or "last"
+    at: []const u8 = "",
+};
+
+/// A table of `name = integer` whose names the schema doesn't fix, such as
+/// user setting kinds by their dotted names (quoted in the file). Must have
+/// at least one entry.
+pub const Names = struct {
+    entries: [64]Entry = undefined,
+    len: usize = 0,
+
+    pub const Entry = struct { name: []const u8, value: u64 };
+
+    pub fn get(self: *const Names, name: []const u8) ?u64 {
+        for (self.entries[0..self.len]) |e| if (std.mem.eql(u8, e.name, name)) return e.value;
+        return null;
+    }
+
+    fn put(self: *Names, name: []const u8, value: []const u8) void {
+        if (self.len == self.entries.len) return;
+        const v = std.fmt.parseInt(u64, value, 0) catch return;
+        self.entries[self.len] = .{ .name = std.mem.trim(u8, name, "\""), .value = v };
+        self.len += 1;
+    }
+};
+
 pub const Build = struct {
     build: struct {
         version: []const u8 = "",
@@ -73,7 +105,14 @@ pub const Build = struct {
         settings_field: Value = .{},
         get_bool: Addr = .{},
         set_bool: Addr = .{},
-        show_current_game: Value = .{},
+        /// Setting name (as plugins ask for it) to the kind byte.
+        kinds: Names = .{},
+    } = .{},
+    slots: struct {
+        /// The user panel's button row: mute, deafen, settings.
+        user_area: Slot = .{},
+        /// Under the version lines at the bottom of the settings sidebar.
+        settings_footer: Slot = .{},
     } = .{},
 
     /// The image base the addresses in a build file are written against.
@@ -126,7 +165,9 @@ fn set(comptime T: type, dest: *T, path: []const u8, key: []const u8, value: []c
     const rest = if (head_end < path.len) path[head_end + 1 ..] else "";
     const info = @typeInfo(T).@"struct";
     inline for (info.field_names, info.field_types) |name, F| {
-        if (@typeInfo(F) == .@"struct") {
+        if (F == Names) {
+            if (std.mem.eql(u8, name, head) and rest.len == 0) @field(dest, name).put(key, value);
+        } else if (@typeInfo(F) == .@"struct") {
             if (std.mem.eql(u8, name, head)) set(F, &@field(dest, name), rest, key, value);
         } else if (path.len == 0 and std.mem.eql(u8, name, key)) {
             switch (F) {
@@ -143,6 +184,10 @@ fn firstUnset(comptime T: type, v: *const T, comptime prefix: []const u8) ?[]con
     const info = @typeInfo(T).@"struct";
     inline for (info.field_names, info.field_types) |field, F| {
         const name = prefix ++ field;
+        if (F == Names) {
+            if (@field(v, field).len == 0) return name;
+            continue;
+        }
         switch (@typeInfo(F)) {
             .@"struct" => if (firstUnset(F, &@field(v, field), name ++ ".")) |m| return m,
             else => switch (F) {
@@ -235,8 +280,15 @@ test "parse a build file" {
         \\va = 22
         \\[user_settings.set_bool]
         \\va = 23
-        \\[user_settings.show_current_game]
-        \\value = 22
+        \\[user_settings.kinds]
+        \\"status.show_current_game" = 22
+        \\"a.b" = 0x10
+        \\[slots.user_area]
+        \\selector = "#account-row > #el"
+        \\at = "first"
+        \\[slots.settings_footer]
+        \\selector = "#settings-footer-version > 0"
+        \\at = "last"
         \\[leyline.text_small]
         \\va = 1
         \\[leyline.into_any_element]
@@ -249,6 +301,9 @@ test "parse a build file" {
     try std.testing.expectEqualStrings("1.2.3", b.build.version);
     try std.testing.expectEqual(@as(u64, 0x140001000), b.gpui.div_layout_closure.va);
     try std.testing.expectEqual(@as(u64, 0x390), b.gpui.element_id.value);
+    try std.testing.expectEqual(@as(?u64, 22), b.user_settings.kinds.get("status.show_current_game"));
+    try std.testing.expectEqual(@as(?u64, 0x10), b.user_settings.kinds.get("a.b"));
+    try std.testing.expectEqualStrings("#account-row > #el", b.slots.user_area.selector);
 
     const short = text[0 .. std.mem.indexOf(u8, text, "[leyline").?];
     try std.testing.expectError(error.MissingEntry, parse(short, &missing));

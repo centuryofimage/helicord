@@ -2,7 +2,9 @@
  * Woycord plugin API.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * A plugin is a DLL in Woycord's plugins folder that exports
+ * Woycord's own plugins are Zig (plugins/<id>/plugin.zig, through the binding
+ * in api/woycord.zig) and are built into the core. A plugin can also be a DLL
+ * in any language in Woycord's plugins folder that exports
  *
  *     const WoyPlugin *woycord_plugin(void);
  *
@@ -34,6 +36,14 @@ typedef struct WoyElement WoyElement;
 /* Colors are 0xRRGGBBAA. */
 typedef uint32_t WoyColor;
 
+/* Colors from Discord's theme, by role, for api->theme_color. */
+typedef enum WoyThemeColor {
+    WOY_COLOR_ICON,       /* an icon button at rest */
+    WOY_COLOR_ICON_HOVER, /* ... under the cursor */
+    WOY_COLOR_DANGER,     /* red: off, muted, destructive */
+    WOY_COLOR_HOVER_BG,   /* the background of a hovered button */
+} WoyThemeColor;
+
 typedef struct WoyElementDesc {
     /* Size in logical pixels. */
     float width, height;
@@ -43,7 +53,8 @@ typedef struct WoyElementDesc {
     void (*draw)(void *user, const WoyApi *api, WoyElement *self, WoyDraw *d);
     /* A left click on the element (button pressed and released on it). */
     void (*click)(void *user, const WoyApi *api, WoyElement *self);
-    /* Nonzero: put it first among the Div's children instead of last. */
+    /* For a raw selector: nonzero puts it first among the Div's children
+     * instead of last. A slot decides this itself. */
     int prepend;
 } WoyElementDesc;
 
@@ -54,11 +65,19 @@ struct WoyApi {
     /* A line in woycord.log, prefixed with the plugin's name. */
     void (*log)(const char *message);
 
-    /* Add an element to every Div matching `selector`, as its last child
-     * (or first, with desc->prepend): a chain of `#id` and child indices joined by '>', such as
-     * "#account-row > #el". The inspector (Ctrl+Shift+click in dev runs)
-     * prints them. NULL if the selector doesn't parse or there's no room. */
-    WoyElement *(*add_element)(const char *selector, const WoyElementDesc *desc);
+    /* Add an element to a place in Discord's UI. `where` is a slot name:
+     *
+     *     "user_area"        the row with mute, deafen and settings
+     *     "settings_footer"  under the version lines in settings
+     *
+     * Slots are mapped per Discord build, so prefer them. `where` can also be
+     * a raw watcher selector for trying things out: a chain of `#id` and child
+     * indices joined by '>', such as "#account-row > #el", as the inspector
+     * (Ctrl+Shift+click in dev runs) prints them. A raw selector can break
+     * on any Discord update; ask for a slot once it works.
+     * NULL if the slot is unknown or off on this build, the selector doesn't
+     * parse, or there's no room. */
+    WoyElement *(*add_element)(const char *where, const WoyElementDesc *desc);
 
     /* Whether the cursor is over the element, by GPUI's own hit test. */
     int (*hovered)(WoyElement *e);
@@ -77,13 +96,26 @@ struct WoyApi {
     /* Redraw the window. Call it from a click callback when what your
      * elements show has changed. */
     void (*redraw)(void);
+
+    /* A color of Discord's current theme. */
+    WoyColor (*theme_color)(WoyThemeColor which);
 };
+
+/* An author, as Equicord lists them (Devs in src/utils/constants.ts). */
+typedef struct WoyAuthor {
+    const char *name;
+    uint64_t discord_id; /* 0 if unknown */
+} WoyAuthor;
 
 typedef struct WoyPlugin {
     uint32_t api_version; /* WOYCORD_API_VERSION */
     const char *name;
     const char *description;
-    const char *authors;
+    /* Ends with an entry whose name is NULL. */
+    const WoyAuthor *authors;
+    /* Ends with NULL; may itself be NULL. Short words for search, such as
+     * "Activity", like Equicord's tags. */
+    const char *const *tags;
     /* 0 on success. */
     int (*start)(const WoyApi *api);
 } WoyPlugin;
@@ -94,17 +126,11 @@ typedef struct WoyPlugin {
 #define WOYCORD_EXPORT __attribute__((visibility("default")))
 #endif
 
-/* Defines the plugin's entry point: `woycord_plugin` in a plugin DLL, or
- * `woycord_plugin_<id>` when the plugin is built into the core (the core's
- * build defines WOYCORD_BUNDLED). Use it once:
+/* Defines a DLL plugin's entry point. Use it once:
  *
- *     WOYCORD_PLUGIN(gameActivityToggle) { return &plugin; }
+ *     WOYCORD_PLUGIN { return &plugin; }
  */
-#ifdef WOYCORD_BUNDLED
-#define WOYCORD_PLUGIN(id) const WoyPlugin *woycord_plugin_##id(void)
-#else
-#define WOYCORD_PLUGIN(id) WOYCORD_EXPORT const WoyPlugin *woycord_plugin(void)
-#endif
+#define WOYCORD_PLUGIN WOYCORD_EXPORT const WoyPlugin *woycord_plugin(void)
 
 #ifdef __cplusplus
 }

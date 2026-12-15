@@ -26,9 +26,8 @@ var location: *const anyopaque = undefined;
 /// The `Arc<Client>`: a pointer to its ArcInner, as Discord passes it.
 var client: usize = 0;
 
-/// Names plugins use, and their kinds on this build.
-const Known = struct { name: []const u8, kind: u8 };
-var known: [1]Known = undefined;
+/// Names plugins use, and their kinds on this build (`user_settings.kinds`).
+var kinds: *const builds.Names = undefined;
 
 pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void {
     const u = b.user_settings;
@@ -38,7 +37,7 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void 
     set_bool = @ptrFromInt(at(u.set_bool.va));
     settings_field = @intCast(u.settings_field.value);
     location = @ptrFromInt(at(b.gpui.track_caller_location.va));
-    known = .{.{ .name = "status.show_current_game", .kind = @intCast(u.show_current_game.value) }};
+    kinds = &u.kinds;
     try hook.attach(at(u.state_read.va), Capture);
 }
 
@@ -55,8 +54,8 @@ const Capture = struct {
 };
 
 pub fn kindOf(name: []const u8) ?u8 {
-    for (known) |k| if (std.mem.eql(u8, k.name, name)) return k.kind;
-    return null;
+    const k = kinds.get(name) orelse return null;
+    return std.math.cast(u8, k);
 }
 
 /// The setting's value, or null before the client is known.

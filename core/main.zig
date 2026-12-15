@@ -22,6 +22,7 @@ const plugins = @import("plugins.zig");
 const user_settings = @import("user_settings.zig");
 const settings_page = @import("settings_page.zig");
 const input = @import("input.zig");
+const slots = @import("slots.zig");
 
 pub const version = "0.0.0";
 
@@ -59,6 +60,7 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
         return 4;
     };
     hook.init();
+    slots.init(b);
     addOwnFeatures();
     panel.client_version = version;
     panel.discord_build = b.build.version;
@@ -80,7 +82,8 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
 
 /// What the core adds by itself, listed on the Woycord page like plugins.
 fn addOwnFeatures() void {
-    const footer = comptime watch.Selector.parse("#settings-footer-version > 0");
+    const slot = slots.get("settings_footer") orelse return;
+    const footer = slot.selector;
     if (plugins.begin("Version line", "Shows the Woycord version under Discord's in the settings footer.")) |i| {
         _ = watch.add(.{ .selector = footer, .add = .{ .text = "Woycord " ++ version } });
         plugins.end(i);
@@ -157,6 +160,8 @@ test {
     _ = element;
     _ = panel;
     _ = @import("ui.zig");
+    _ = @import("slots.zig");
+    _ = @import("plugins.zig");
     _ = inspect;
     _ = settings_page;
     _ = input;

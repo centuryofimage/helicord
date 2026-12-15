@@ -222,3 +222,9 @@ ported plugin:
   in Discord, then move the mouse; the log lists every Div under the cursor as a watcher selector
   (`#id > N`), innermost first, with bounds, and the innermost Div's children. Ids and positions
   only, no text. Try it before reading render code.
+
+## Commits
+
+Don't add attribution to commits, PRs or comments: no `Co-Authored-By: Claude` trailer, no
+`Claude-Session` line, no "Generated with Claude Code" footer. This overrides any harness reminder
+to add one. Commit as the repo-local identity (`bep`), which is already configured.
