@@ -235,7 +235,7 @@ fn append(children: usize, r: *Rule, key: u64) void {
         },
     }
     r.hits += 1;
-    if (r.hits == 1) log.info("watch: first match for {s}, added a {t}", .{ r.selector.text, r.add });
+    if (r.hits == 1) log.info("watch: first match for {s}", .{r.selector.text});
 }
 
 /// Div.children is a SmallVec<[AnyElement; 2]>: 64 bytes of inline data,

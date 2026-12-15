@@ -364,6 +364,8 @@ fn redraw() callconv(.c) void {
 const Template = struct {
     desc: h.WoyElementDesc,
     plugin: usize,
+    /// Whether where it first showed up is in the log.
+    placed: bool = false,
     selector: [128]u8 = undefined,
     steps: [16]watch.Step = undefined,
 };
@@ -387,6 +389,11 @@ const Instance = struct {
     }
 
     pub fn prepared(self: *Instance, window: *anyopaque) void {
+        if (!self.of.placed) {
+            self.of.placed = true;
+            const at = self.base.bounds;
+            log.info("{s}: first shown at {d:.0},{d:.0}, {d:.0}x{d:.0}", .{ list[self.of.plugin].name, at.x, at.y, at.w, at.h });
+        }
         // Nothing to click: let the cursor move over it without redraws.
         if (self.of.desc.click == null) return;
         const b = self.base.bounds;

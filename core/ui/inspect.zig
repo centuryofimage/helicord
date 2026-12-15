@@ -2,6 +2,10 @@
 //! the mouse a little, and the log lists every Div under the cursor as a
 //! watcher selector (`#id > N > N`), innermost first. Only with WOYCORD_DEV.
 //!
+//! Without the mouse: write ids to `inspect.txt` beside woycord.dll, one per
+//! line, and the log gets the tree under the first Div with each id (or
+//! the first 8, for `id*`), with bounds (tools/live/inspect.sh). The file is removed once it's read.
+//!
 //! How: the click asks for an uncached frame (Window::refresh). During it,
 //! the watcher's Div hook reports each Div's id and place in the tree, and
 //! its return value, the Div's LayoutId; a hook on Window::layout_bounds,
@@ -19,6 +23,8 @@ const builds = @import("../builds.zig");
 const hook = @import("../hook.zig");
 const log = @import("../log.zig");
 const element = @import("element.zig");
+const files = @import("../files.zig");
+const ui_thread = @import("../ui_thread.zig");
 
 extern "kernel32" fn QueryPerformanceCounter(count: *i64) callconv(.winapi) std.os.windows.BOOL;
 extern "kernel32" fn QueryPerformanceFrequency(freq: *i64) callconv(.winapi) std.os.windows.BOOL;
@@ -70,6 +76,57 @@ fn now() i64 {
     return t;
 }
 
+const request_file = "inspect.txt";
+var polling = false;
+var request: [1024]u8 = undefined;
+var request_len: usize = 0;
+
+fn pollFile(_: usize, _: ?*anyopaque) void {
+    polling = ui_thread.after(500, 0, null, &pollFile);
+    if (armed) return;
+    const s = files.read(std.heap.smp_allocator, request_file, request.len) orelse return;
+    defer std.heap.smp_allocator.free(s);
+    files.remove(request_file);
+    request_len = @min(s.len, request.len);
+    @memcpy(request[0..request_len], s[0..request_len]);
+    if (!arm()) return;
+    @import("input.zig").redraw();
+    _ = ui_thread.after(300, 0, null, &answer);
+}
+
+fn answer(_: usize, _: ?*anyopaque) void {
+    armed = false;
+    buildTable();
+    var ids = std.mem.tokenizeAny(u8, request[0..request_len], " \r\n");
+    while (ids.next()) |id| dump(id);
+    log.info("inspect: done, {d} Divs in the frame", .{rec_count});
+}
+
+/// The tree under the first Div called `id`, or under the first 8 for `id*`.
+fn dump(wanted: []const u8) void {
+    const many = std.mem.endsWith(u8, wanted, "*");
+    const id = std.mem.trimEnd(u8, wanted, "*");
+    var n: usize = 0;
+    for (recs[0..rec_count], 0..) |*r, i| {
+        if (!std.mem.eql(u8, r.id[0..r.id_len], id)) continue;
+        tree(i);
+        n += 1;
+        if (n == @as(usize, if (many) 8 else 1)) break;
+    }
+    if (n == 0) log.info("inspect: no #{s} in this frame", .{id});
+}
+
+fn tree(first: usize) void {
+    const pad: [40]u8 = @splat(' ');
+    for (recs[first..rec_count], 0..) |*r, n| {
+        if (n > 0 and r.depth <= recs[first].depth) break;
+        if (n == 80) return log.info("inspect:   ...", .{});
+        const b = boundsOf(r.layout) orelse element.Bounds{};
+        const in = @min(pad.len, 2 * (r.depth - recs[first].depth));
+        log.info("inspect:   {s}{d} {s}{s}  ({d:.0},{d:.0} {d:.0}x{d:.0})", .{ pad[0..in], r.index, if (r.id_len > 0) "#" else "", r.id[0..r.id_len], b.x, b.y, b.w, b.h });
+    }
+}
+
 /// Called by every layout-time hook; false once the recorded frame is over.
 /// A gap of more than 3 ms since the last call means a new frame.
 fn tick() bool {
@@ -85,6 +142,8 @@ fn tick() bool {
 
 /// From the watcher, as a Div starts laying out.
 pub fn divEnter(id: ?[]const u8, index: u32) void {
+    // The first chance to set a timer: it needs the UI thread.
+    if (enabled and !polling) polling = ui_thread.after(500, 0, null, &pollFile);
     if (!armed or !tick()) return;
     if (open_depth == open.len) {
         open_depth += 1;

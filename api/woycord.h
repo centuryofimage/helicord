@@ -111,7 +111,7 @@ struct WoyApi {
      *     "settings_footer"  under the version lines in settings
      *     "member_list"      above the member list
      *     "member_name"      after a name in the member list; key: user id
-     *     "dm_name"          after a name in the DM list; key: see dm_user
+     *     "dm_name"          after a name in the DM list; key: channel id
      *     "channel_row"      the right end of a channel in the channel list;
      *                        key: channel id
      *

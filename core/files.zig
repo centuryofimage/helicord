@@ -15,6 +15,7 @@ extern "kernel32" fn ReadFile(file: HANDLE, buf: [*]u8, len: u32, read: *u32, ov
 extern "kernel32" fn WriteFile(file: HANDLE, buf: [*]const u8, len: u32, written: *u32, overlapped: ?*anyopaque) callconv(.winapi) BOOL;
 extern "kernel32" fn GetFileSizeEx(file: HANDLE, size: *i64) callconv(.winapi) BOOL;
 extern "kernel32" fn CloseHandle(h: HANDLE) callconv(.winapi) BOOL;
+extern "kernel32" fn DeleteFileW(name: [*:0]const WCHAR) callconv(.winapi) BOOL;
 extern "kernel32" fn MoveFileExW(from: [*:0]const WCHAR, to: [*:0]const WCHAR, flags: u32) callconv(.winapi) BOOL;
 
 const GENERIC_READ = 0x8000_0000;
@@ -62,6 +63,11 @@ pub fn read(gpa: std.mem.Allocator, name: []const u8, max: usize) ?[]u8 {
         return null;
     }
     return out;
+}
+
+pub fn remove(name: []const u8) void {
+    var path: [600]WCHAR = undefined;
+    _ = DeleteFileW(beside(&path, name) orelse return);
 }
 
 /// Replace the file in one step: write `<name>.tmp`, then rename it over, so

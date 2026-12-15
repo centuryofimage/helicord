@@ -445,14 +445,14 @@ at = "first"
 how = "the column right of the chat: member-list-heading, then member-list (tools/live/shapes.js lists ids with their parents)"
 
 [slots.member_name]
-selector = "#member > 1"
+selector = "#member"
 at = "last"
-how = "a member list row; element_id member carries the user id"
+how = "a member list row: avatar, name column, tag; element_id member carries the user id"
 
 [slots.dm_name]
 selector = "#dm-name-box"
 at = "last"
-how = "the name's box in a DM list row; element_id dm-name-box carries an id"
+how = "the name's box in a DM list row; element_id dm-name-box carries the channel id"
 
 [slots.channel_row]
 selector = "#sidebar-channel"

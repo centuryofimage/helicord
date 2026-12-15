@@ -35,7 +35,7 @@ pub const plugin: woy.Plugin = .{
         woy.boolOption("list", "Show indicators in the member list", true),
         woy.boolOption("dms", "Show indicators in the DM list", true),
     }),
-    .events = woy.events(&.{ "READY_SUPPLEMENTAL", "PRESENCE_UPDATE", "GUILD_MEMBER_LIST_UPDATE" }),
+    .events = woy.events(&.{ "READY_SUPPLEMENTAL", "PRESENCE_UPDATE", "GUILD_MEMBER_LIST_UPDATE", "CHANNEL_CREATE" }),
     .event = &event,
     // Friends' presences only come in full once, at login.
     .events_when_off = 1,
@@ -51,6 +51,15 @@ const platforms = std.enums.values(Platform);
 /// The status on each platform, by user.
 const Where = std.EnumArray(Platform, Status);
 var users: std.AutoHashMapUnmanaged(u64, Where) = .empty;
+
+/// Who a DM is with, by channel: rows in the DM list carry the channel's id.
+var dms: std.AutoHashMapUnmanaged(u64, u64) = .empty;
+
+const Channel = struct { id: []const u8, type: u32, recipients: []const struct { id: []const u8 } = &.{} };
+
+fn setDm(c: Channel) !void {
+    if (c.type == 1 and c.recipients.len == 1) try dms.put(gpa, woy.id(c.id), woy.id(c.recipients[0].id));
+}
 
 const ClientStatus = struct {
     desktop: ?[]const u8 = null,
@@ -101,9 +110,14 @@ fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
         }
         return changed;
     }
+    if (woy.isEvent(e, "CHANNEL_CREATE")) {
+        try setDm(woy.payload(Channel, arena, e) orelse return false);
+        return true;
+    }
     const Seen = struct { user_id: []const u8, client_status: ClientStatus = .{} };
-    const Ready = struct { merged_presences: struct { friends: []const Seen = &.{}, guilds: []const []const Seen = &.{} } };
+    const Ready = struct { merged_presences: struct { friends: []const Seen = &.{}, guilds: []const []const Seen = &.{} }, lazy_private_channels: []const Channel = &.{} };
     const r = woy.payload(Ready, arena, e) orelse return false;
+    for (r.lazy_private_channels) |c| try setDm(c);
     for (r.merged_presences.friends) |s| changed = try set(woy.id(s.user_id), s.client_status) or changed;
     for (r.merged_presences.guilds) |g| for (g) |s| {
         changed = try set(woy.id(s.user_id), s.client_status) or changed;
@@ -128,13 +142,18 @@ fn iconOf(p: Platform) [*:0]const u8 {
     };
 }
 
+/// The status of the user an element is for, given its place's option.
+fn lookup(option: [*:0]const u8, key: u64) ?Where {
+    return users.get(if (option[0] == 'd') dms.get(key) orelse return null else key);
+}
+
 const size = 14;
 const gap = 2;
 
 fn measure(user: ?*anyopaque, raw: woy.ApiPtr, key: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
     const option: [*:0]const u8 = @ptrCast(user.?);
     if (!woy.Api.of(raw).optionBool(option)) return 0;
-    const where = users.get(key) orelse return 0;
+    const where = lookup(option, key) orelse return 0;
     var n: f32 = 0;
     for (where.values) |s| n += @floatFromInt(@intFromBool(s != .none));
     if (n == 0) return 0;
@@ -143,9 +162,9 @@ fn measure(user: ?*anyopaque, raw: woy.ApiPtr, key: u64, w: [*c]f32, h: [*c]f32)
     return 1;
 }
 
-fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
+fn draw(user: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
     const api = woy.Api.of(raw);
-    const where = users.get(api.elementKey(self)) orelse return;
+    const where = lookup(@ptrCast(user.?), api.elementKey(self)) orelse return;
     var x: f32 = 4;
     for (platforms) |p| {
         const color = switch (where.get(p)) {
@@ -180,10 +199,12 @@ test "platforms from presences" {
     };
     const a = arena.allocator();
     try std.testing.expect(try handle(a, &T.ev("READY_SUPPLEMENTAL",
-        \\{"merged_presences":{"friends":[{"user_id":"1","client_status":{"desktop":"dnd","mobile":"idle"}}],"guilds":[[{"user_id":"2","client_status":{"web":"online"}}]]}}
+        \\{"merged_presences":{"friends":[{"user_id":"1","client_status":{"desktop":"dnd","mobile":"idle"}}],"guilds":[[{"user_id":"2","client_status":{"web":"online"}}]]},"lazy_private_channels":[{"id":"90","type":1,"recipients":[{"id":"1"}]},{"id":"91","type":3,"recipients":[{"id":"2"}]}]}
     )));
     try std.testing.expectEqual(Status.idle, users.get(1).?.get(.mobile));
     try std.testing.expectEqual(Status.online, users.get(2).?.get(.web));
+    try std.testing.expectEqual(Status.dnd, lookup("dms", 90).?.get(.desktop));
+    try std.testing.expectEqual(null, lookup("dms", 91));
     // The same again changes nothing, so nothing is redrawn.
     const again = T.ev("PRESENCE_UPDATE",
         \\{"user":{"id":"2"},"status":"online","client_status":{"web":"online"},"activities":[]}
