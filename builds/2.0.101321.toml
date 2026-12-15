@@ -475,6 +475,6 @@ at = "last"
 how = "the window's outermost Div, as large as the window, with nothing above it: `tools/live/inspect.sh /`"
 
 [slots.voice_panel]
-selector = "#rtc-status-block"
+selector = "#rtc-panel > 0 > 0 > 1 > 0"
 at = "last"
-how = "id from the string list of the voice panel (next to rtc-panel, rtc-channel, rtc-status). Not seen live yet: check with `tools/live/inspect.sh ^rtc-status-block` while in voice"
+how = "the column that holds #rtc-status and #rtc-channel: `tools/live/inspect.sh rtc-panel` while in voice"
