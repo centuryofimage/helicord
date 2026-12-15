@@ -18,7 +18,7 @@
 // GNU General Public License for more details.
 //
 // Not ported yet: edited messages, deleted attachments, red text as a style,
-// collapsing, ignoring yourself or chosen users, channels and servers, and the
+// collapsing, ignoring chosen users, channels and servers, and the
 // menu items that clear the log.
 //
 // How: the deletion's message id is changed to one that doesn't exist before
@@ -37,6 +37,7 @@ pub const plugin: woy.Plugin = .{
     .tags = woy.tags(&.{ "Chat", "Utility" }),
     .options = woy.options(&.{
         woy.boolOption("ignoreBots", "Whether to ignore messages by bots", true),
+        woy.boolOption("ignoreSelf", "Whether to ignore messages by yourself", false),
     }),
     .events = woy.events(&.{ "MESSAGE_CREATE", "MESSAGE_DELETE", "MESSAGE_DELETE_BULK" }),
     .event = &event,
@@ -49,34 +50,53 @@ const gpa = std.heap.smp_allocator;
 /// The messages we kept. UI thread only.
 var kept: std.AutoHashMapUnmanaged(u64, void) = .empty;
 
-/// The latest messages by bots, oldest overwritten first. Atomic because
-/// `edit` reads them on Discord's threads. A bot's message from before that
-/// isn't known as one and gets kept.
-var bots: [4096]std.atomic.Value(u64) = @splat(.init(0));
-var next_bot: usize = 0;
-var ignore_bots: std.atomic.Value(bool) = .init(true);
+/// The latest messages by one kind of author, oldest overwritten first.
+/// Atomic because `edit` reads them on Discord's threads. A message from
+/// before that, or before login, isn't known to be theirs and gets kept.
+const Ignorable = struct {
+    messages: [4096]std.atomic.Value(u64) = @splat(.init(0)),
+    next: usize = 0,
+    ignore: std.atomic.Value(bool),
+
+    fn add(self: *Ignorable, message: u64) void {
+        self.messages[self.next].store(message, .monotonic);
+        self.next = (self.next + 1) % self.messages.len;
+    }
+
+    fn covers(self: *const Ignorable, message: u64) bool {
+        if (!self.ignore.load(.monotonic)) return false;
+        for (&self.messages) |*m| if (m.load(.monotonic) == message) return true;
+        return false;
+    }
+};
+var bots: Ignorable = .{ .ignore = .init(true) };
+var mine: Ignorable = .{ .ignore = .init(false) };
 
 fn keeps(message: u64) bool {
-    if (!ignore_bots.load(.monotonic)) return true;
-    for (&bots) |*b| if (b.load(.monotonic) == message) return false;
-    return true;
+    return !bots.covers(message) and !mine.covers(message);
 }
 
 fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
     const api = woy.Api.of(raw);
-    ignore_bots.store(api.optionBool("ignoreBots"), .monotonic);
+    refresh(api);
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
-    if (handle(arena.allocator(), e) catch false) api.redraw();
+    if (handle(arena.allocator(), e, api.currentUser()) catch false) api.redraw();
 }
 
-fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
+/// `edit` can't ask for options. Changes apply from the next event on, as a
+/// deletion's own event comes here only after `edit`.
+fn refresh(api: woy.Api) void {
+    bots.ignore.store(api.optionBool("ignoreBots"), .monotonic);
+    mine.ignore.store(api.optionBool("ignoreSelf"), .monotonic);
+}
+
+fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event, me: u64) !bool {
     if (woy.isEvent(e, "MESSAGE_CREATE")) {
-        const M = struct { id: []const u8, author: struct { bot: bool = false } };
+        const M = struct { id: []const u8, author: struct { id: []const u8, bot: bool = false } };
         const m = woy.payload(M, arena, e) orelse return false;
-        if (!m.author.bot) return false;
-        bots[next_bot].store(woy.id(m.id), .monotonic);
-        next_bot = (next_bot + 1) % bots.len;
+        if (m.author.bot) bots.add(woy.id(m.id));
+        if (me != 0 and woy.id(m.author.id) == me) mine.add(woy.id(m.id));
         return false;
     }
     const D = struct { id: ?[]const u8 = null, ids: []const []const u8 = &.{} };
@@ -137,6 +157,7 @@ fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) cal
 }
 
 fn start(raw: woy.ApiPtr) callconv(.c) c_int {
+    refresh(.of(raw));
     const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .overlay = 1 };
     return if (woy.Api.of(raw).addElement("message", &desc) != null) 0 else 1;
 }
@@ -163,11 +184,18 @@ test "bots are ignored" {
         }
     };
     const a = arena.allocator();
-    _ = try handle(a, &T.ev("MESSAGE_CREATE", "{\"id\":\"777\",\"author\":{\"id\":\"1\",\"bot\":true}}"));
+    _ = try handle(a, &T.ev("MESSAGE_CREATE", "{\"id\":\"777\",\"author\":{\"id\":\"1\",\"bot\":true}}"), 9);
     var json = "{\"id\":\"777\"}".*;
     hide("MESSAGE_DELETE", &json);
     try std.testing.expectEqualStrings("{\"id\":\"777\"}", &json);
-    try std.testing.expect(!try handle(a, &T.ev("MESSAGE_DELETE", "{\"id\":\"777\"}")));
-    try std.testing.expect(try handle(a, &T.ev("MESSAGE_DELETE", "{\"id\":\"778\"}")));
+    try std.testing.expect(!try handle(a, &T.ev("MESSAGE_DELETE", "{\"id\":\"777\"}"), 9));
+    try std.testing.expect(try handle(a, &T.ev("MESSAGE_DELETE", "{\"id\":\"778\"}"), 9));
     try std.testing.expect(kept.contains(778));
+
+    // Yours only with the option on.
+    _ = try handle(a, &T.ev("MESSAGE_CREATE", "{\"id\":\"900\",\"author\":{\"id\":\"9\"}}"), 9);
+    try std.testing.expect(keeps(900));
+    mine.ignore.store(true, .monotonic);
+    defer mine.ignore.store(false, .monotonic);
+    try std.testing.expect(!keeps(900));
 }

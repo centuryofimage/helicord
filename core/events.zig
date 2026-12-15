@@ -5,6 +5,9 @@
 //! records (capacity, pointer, length). It runs on Discord's worker threads, so an
 //! event a plugin wants is copied here and delivered later on the UI thread
 //! (ui_thread.zig), where plugins can touch their state without locks.
+//!
+//! Changing an event takes a second hook, on decode: it turns the JSON into
+//! typed changes before dispatch_apply, and those are what Discord shows.
 
 const std = @import("std");
 const builds = @import("builds.zig");
@@ -30,6 +33,8 @@ var wanted: *const fn (name: []const u8) bool = undefined;
 /// Lets plugins change the payload in place. Called on worker threads.
 var edit: *const fn (name: []const u8, json: []u8) void = undefined;
 var deliver: *const fn (e: *const Event) void = undefined;
+/// Whether any plugin may change events of this name.
+var edits: *const fn (name: []const u8) bool = undefined;
 
 var record_size: usize = 0;
 var record_name: usize = 0;
@@ -84,7 +89,8 @@ pub fn start(
     b: *const builds.Build,
     at: *const fn (u64) usize,
     wants: *const fn (name: []const u8) bool,
-    edits: *const fn (name: []const u8, json: []u8) void,
+    may_edit: *const fn (name: []const u8) bool,
+    editor: *const fn (name: []const u8, json: []u8) void,
     to: *const fn (e: *const Event) void,
 ) hook.Error!void {
     const e = b.events;
@@ -93,10 +99,12 @@ pub fn start(
     record_name = @intCast(e.record_name.value);
     record_json = @intCast(e.record_json.value);
     wanted = wants;
-    edit = edits;
+    edits = may_edit;
+    edit = editor;
     deliver = to;
     ui_thread.init(&drain);
     try hook.attach(at(e.dispatch_apply.va), Hooks);
+    hook.attach(at(e.decode.va), Decode) catch log.info("events: could not hook events.decode, plugins can't change events", .{});
 }
 
 const Hooks = struct {
@@ -122,10 +130,78 @@ fn read(r: usize) bool {
     const json = slice(r + record_json, 64 << 20) orelse return false;
     // READY's payload isn't JSON text on 2.0.101321.
     if (json[0] != '{' and json[0] != '[') return false;
-    push(@as(*align(1) const u64, @ptrFromInt(r + record_sequence)).*, name, json) catch return false;
-    // After the copy, so plugins' own `event` sees what really came.
-    if (mem.writable(@intFromPtr(json.ptr), json.len)) edit(name, @constCast(json));
+    const original = if (edits(name)) originals.take(json) else null;
+    defer if (original) |o| gpa.free(o);
+    push(@as(*align(1) const u64, @ptrFromInt(r + record_sequence)).*, name, original orelse json) catch return false;
     return true;
+}
+
+/// `decode(out, state, &route, json, json_len)`, for each event. A route
+/// starts with the event's name (pointer, length).
+const Decode = struct {
+    pub fn enter(c: hook.Context) void {
+        mem.forget();
+        const route = c.arg(2);
+        if (!mem.readable(route, 16)) return;
+        const name = slice(route, 64) orelse return;
+        if (!edits(name)) return;
+        const ptr = c.arg(3);
+        const len = c.arg(4);
+        if (len < 2 or len > 1 << 20 or !mem.writable(ptr, len)) return;
+        const json = @as([*]u8, @ptrFromInt(ptr))[0..len];
+        if (json[0] != '{') return;
+        const before = gpa.dupe(u8, json) catch return;
+        edit(name, json);
+        if (std.mem.eql(u8, before, json)) return gpa.free(before);
+        originals.keep(before, std.hash.Wyhash.hash(0, json));
+    }
+};
+
+/// What edited events said before, by a hash of what they say now, so that
+/// plugins' own `event` sees what really came.
+const Originals = struct {
+    const Entry = struct { json: []u8 = &.{}, edited: u64 = 0 };
+    entries: [32]Entry = @splat(.{}),
+    next: usize = 0,
+    held: std.atomic.Value(bool) = .init(false),
+
+    fn lock(self: *Originals) void {
+        while (self.held.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+    }
+
+    /// Takes over `json`.
+    fn keep(self: *Originals, json: []u8, edited: u64) void {
+        self.lock();
+        defer self.held.store(false, .release);
+        const e = &self.entries[self.next];
+        self.next = (self.next + 1) % self.entries.len;
+        if (e.json.len > 0) gpa.free(e.json);
+        e.* = .{ .json = json, .edited = edited };
+    }
+
+    /// The caller frees it.
+    fn take(self: *Originals, json: []const u8) ?[]u8 {
+        const edited = std.hash.Wyhash.hash(0, json);
+        self.lock();
+        defer self.held.store(false, .release);
+        for (&self.entries) |*e| if (e.json.len == json.len and e.edited == edited) {
+            defer e.* = .{};
+            return e.json;
+        };
+        return null;
+    }
+};
+var originals: Originals = .{};
+
+test "plugins see an edited event as it came" {
+    var o: Originals = .{};
+    const now = "{\"id\":\"100\"}";
+    o.keep(try gpa.dupe(u8, "{\"id\":\"123\"}"), std.hash.Wyhash.hash(0, now));
+    try std.testing.expectEqual(null, o.take("{\"id\":\"456\"}"));
+    const was = o.take(now).?;
+    defer gpa.free(was);
+    try std.testing.expectEqualStrings("{\"id\":\"123\"}", was);
+    try std.testing.expectEqual(null, o.take(now));
 }
 
 /// (pointer, length) at `p`.

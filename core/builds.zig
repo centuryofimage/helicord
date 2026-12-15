@@ -120,6 +120,7 @@ pub const Build = struct {
     } = .{},
     events: struct {
         dispatch_apply: Addr = .{},
+        decode: Addr = .{},
         record_size: Value = .{},
         record_sequence: Value = .{},
         record_name: Value = .{},
@@ -313,6 +314,8 @@ test "parse a build file" {
         \\value = 7
         \\[gpui.element_id_numbered]
         \\value = 5
+        \\[events.decode]
+        \\va = 23
         \\[events.dispatch_apply]
         \\va = 30
         \\[events.record_size]

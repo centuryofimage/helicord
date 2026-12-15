@@ -68,6 +68,8 @@ fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
         const User = struct { username: []const u8 = "", global_name: ?[]const u8 = null };
         const T = struct { channel_id: []const u8, user_id: []const u8, member: ?struct { nick: ?[]const u8 = null, user: User = .{} } = null };
         const t = woy.payload(T, arena.allocator(), e) orelse return;
+        // Discord sends back your own typing too.
+        if (woy.id(t.user_id) == api.currentUser()) return;
         const name = if (t.member) |m| m.nick orelse m.user.global_name orelse m.user.username else "";
         begin(woy.id(t.channel_id), woy.id(t.user_id), name);
         if (!ticking) ticking = api.setTimer(frame_ms, &tick, null);

@@ -172,6 +172,11 @@ kind = "fn"
 va = 0x14b514350
 how = "only user of the tracing callsite 0x15c7b2a98 (target 'libdiscord::client::dispatch', field 'event', client/dispatch.rs:537); references 'panic while applying event', 'dispatch didn't apply', READY_SUPPLEMENTAL, PASSIVE_UPDATE_V2"
 
+[events.decode]
+kind = "fn"
+va = 0x14c5c2870
+how = "decode(out, state, &route, json ptr, json len): turns each event's JSON into typed changes before dispatch_apply. A route is (name ptr, name len, handler, kind). To find it: the tables with ('MESSAGE_DELETE', 14, handler) in .rdata give the handler (0x14c7463e0, which compares the name with sse); hook that and its return address is in decode. It calls 0x14c5d2cd0 (strings MESSAGE_CREATE, PASSIVE_UPDATE_V2, READY_SUPPLEMENTAL) just before the handler"
+
 [events.record_sequence]
 kind = "field"
 value = 0x08

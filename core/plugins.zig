@@ -193,6 +193,11 @@ pub fn wantsEvent(name: []const u8) bool {
     return false;
 }
 
+pub fn editsEvent(name: []const u8) bool {
+    for (list[0..count]) |*p| if (p.on and takesEvents(p) and p.raw.?.edit_event != null and asksFor(p, name)) return true;
+    return false;
+}
+
 /// On Discord's worker threads, so plugins can't call the API from here.
 pub fn editEvent(name: []const u8, json: []u8) void {
     for (list[0..count]) |*p| {
