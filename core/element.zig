@@ -103,7 +103,7 @@ fn Vtable(comptime T: type) type {
 
         fn prepaint(el: *T, window: *anyopaque, _: *anyopaque) callconv(.c) void {
             _ = layout_bounds_fn(&el.base.bounds, window, el.base.layout_id);
-            if (@hasDecl(T, "prepared")) el.prepared();
+            if (@hasDecl(T, "prepared")) el.prepared(window);
         }
 
         fn paint(el: *T, window: *anyopaque, _: *anyopaque) callconv(.c) void {

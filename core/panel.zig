@@ -4,7 +4,8 @@
 //! content top to bottom with a cursor. It runs once with no painter to
 //! measure the height GPUI should give us, then again to paint. While
 //! painting it records where the clickable parts went (in window
-//! coordinates); input.zig reports clicks and `click` matches them.
+//! coordinates). The panel puts one GPUI hitbox over itself, and events count
+//! only while GPUI's hit test says the cursor is over it (input.zig).
 
 const std = @import("std");
 const element = @import("element.zig");
@@ -67,21 +68,15 @@ pub const Panel = struct {
         return .{ width, self.height };
     }
 
-    /// Before paint, in a frame where we're on screen: the probe found us.
-    /// The regions are still the last paint's, which is what was clicked.
-    pub fn prepared(_: *Panel) void {
-        if (pending) |c| {
-            pending = null;
-            _ = run(regions[0..region_count], c[0], c[1]);
-        }
+    pub fn prepared(self: *Panel, window: *anyopaque) void {
+        const b = self.base.bounds;
+        hitbox = input.insertHitbox(window, .{ b.x, b.y, b.w, b.h });
     }
 
     pub fn draw(_: *Panel, p: *element.Painter) void {
         var ui: Ui = .{ .p = p };
         region_count = 0;
         build(&ui);
-        painted_at = watch.layouts;
-        probe_at = null;
     }
 };
 
@@ -91,60 +86,33 @@ const Region = struct { x: f32, y: f32, w: f32, h: f32, action: Action };
 /// Clickable parts from the last paint, in window coordinates.
 var regions: [32]Region = undefined;
 var region_count: usize = 0;
-/// watch.layouts at that paint. Paint comes after a frame's layouts, so if
-/// the count hasn't moved since, what we painted is what's on screen.
-var painted_at: u64 = 0;
+/// Our GPUI hitbox from the last prepaint. While GPUI says the cursor is
+/// over it, the page is on screen and the regions are where we drew them.
+var hitbox: ?u64 = null;
 
 fn live() []const Region {
-    return if (watch.layouts == painted_at) regions[0..region_count] else &.{};
+    const id = hitbox orelse return &.{};
+    return if (input.hovered(id)) regions[0..region_count] else &.{};
 }
 
-// When the count has moved, we may still be on screen: settings views are
-// cached, and a cached view's last paint is replayed without calling ours.
-// So a stale event asks for one refresh (which skips the caches), the "probe".
-// If we're showing, our prepaint runs in that frame and handles a pending
-// click there; if a frame is drawn without us, we're not showing, and no
-// more probes are asked for until we paint again.
-
-/// watch.layouts when the probe was asked for.
-var probe_at: ?u64 = null;
-/// A click waiting for the probe.
-var pending: ?[2][2]f32 = null;
-
-/// For a stale event: true if a refresh should be asked for.
-fn probe() bool {
-    if (probe_at) |p| {
-        if (p != watch.layouts) pending = null; // a frame came and went without us
-        return false;
-    }
-    probe_at = watch.layouts;
-    return true;
-}
+/// Whether the press was on us, so a click needs both ends on the panel.
+var pressed_here = false;
 
 fn hit(r: Region, at: [2]f32) bool {
     return at[0] >= r.x and at[0] < r.x + r.w and at[1] >= r.y and at[1] < r.y + r.h;
 }
 
-pub const listener: input.Listener = .{ .click = &click, .move = &move };
+pub const listener: input.Listener = .{ .press = &press, .click = &click, .move = &move };
+
+fn press(_: [2]f32) void {
+    pressed_here = live().len > 0;
+}
 
 /// A click with down and up both on the same part.
 fn click(down: [2]f32, up: [2]f32) bool {
-    if (watch.layouts != painted_at) {
-        if (probe_at) |p| {
-            // Still waiting for the probe's frame: keep the newest click.
-            // A frame already came without us: we're not showing, drop it.
-            pending = if (p == watch.layouts) .{ down, up } else null;
-            return false;
-        }
-        probe_at = watch.layouts;
-        pending = .{ down, up };
-        return true;
-    }
-    return run(live(), down, up);
-}
-
-fn run(rs: []const Region, down: [2]f32, up: [2]f32) bool {
-    for (rs) |r| {
+    if (!pressed_here) return false;
+    pressed_here = false;
+    for (live()) |r| {
         if (!hit(r, down) or !hit(r, up)) continue;
         log.info("panel: clicked {t}", .{r.action});
         switch (r.action) {
@@ -162,7 +130,6 @@ fn run(rs: []const Region, down: [2]f32, up: [2]f32) bool {
 var hovered: ?usize = null;
 
 fn move(at: [2]f32) bool {
-    if (watch.layouts != painted_at) return probe();
     var now: ?usize = null;
     for (live(), 0..) |r, i| {
         if (hit(r, at)) now = i;

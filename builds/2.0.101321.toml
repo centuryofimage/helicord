@@ -313,3 +313,13 @@ how = "PlatformInput tag of MouseMove: the frequent tag while the mouse moves, p
 kind = "fn"
 va = 0x149bd77c0
 how = "Window::refresh(window): 79 bytes, the smallest of the 32 callers of set_dirty 0x149b74780 (the call dispatch_event makes with the invalidator and true). Loads the invalidator Rc from window+0x37a8, checks its borrow flag and draw_phase (+0x70), sets window+0x4146 (refreshing) to 1, tail-calls set_dirty(invalidator, true)"
+
+[gpui.insert_hitbox]
+kind = "fn"
+va = 0x149bbe9a0
+how = "Window::insert_hitbox(out *Hitbox, window, &Bounds, behavior u8). The function that does `id = window[next_hitbox_id]; window[next_hitbox_id] = id + 1; out.id = id`: next_hitbox_id (+0x3ff0) was found as a Window u64 growing every frame (tools/live/find-hitbox-fields.js), then the only GPUI store to it. Inlines content_mask() (+0x2cd0/+0x2cd8 stack, else viewport at +0x3990), writes the 48-byte Hitbox (id, bounds +8, content_mask +0x18, behavior +0x28) and pushes it onto next_frame.hitboxes (Vec at +0x18c0)"
+
+[gpui.mouse_hit_test]
+kind = "field"
+value = 0x4050
+how = "Window.mouse_hit_test: HitTest { ids: SmallVec<[HitboxId; 8]> (64 bytes inline, then length at +0x40), hover_hitbox_count at +0x48 }. Found by its values (find-hitbox-fields.js: ids just below next_hitbox_id), confirmed by the inlined HitboxId::is_hovered at 0x149aa82a5, which checks captured_hitbox (+0x1c00 tag, +0x1c08 id), then reads +0x4090 (length; > 8 means spilled, pointer +0x4050 and length +0x4058) and +0x4098 (hover count)"

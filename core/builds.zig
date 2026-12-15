@@ -50,6 +50,8 @@ pub const Build = struct {
         style_template: struct { hex: []const u8 = "" } = .{},
         dispatch_event: Addr = .{},
         window_refresh: Addr = .{},
+        insert_hitbox: Addr = .{},
+        mouse_hit_test: Value = .{},
         input_mouse_down: Value = .{},
         input_mouse_up: Value = .{},
         input_mouse_move: Value = .{},
@@ -195,6 +197,10 @@ test "parse a build file" {
         \\va = 12
         \\[gpui.window_refresh]
         \\va = 14
+        \\[gpui.insert_hitbox]
+        \\va = 15
+        \\[gpui.mouse_hit_test]
+        \\value = 16
         \\[gpui.input_mouse_down]
         \\value = 10
         \\[gpui.input_mouse_up]

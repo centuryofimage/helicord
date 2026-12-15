@@ -69,6 +69,7 @@ docs/design.md   architecture and decisions
 docs/settings.md the settings tree and page system, first UI target
 docs/ui-components.md Discord's UI builders we call, with calling convention and sizes
 docs/observers.md element tree (accesskit) and gateway event stream: how plugins watch Phoenix
+docs/gpui.md     GPUI functions and fields our own UI uses, and how to re-find them per build and platform
 core/            the injected library (Zig): a11y tree mirror so far, `zig build test`
 launcher/       woycord-launcher: starts Discord and loads the core into supported builds
 install/         woycord-install: status, install, uninstall
@@ -140,8 +141,8 @@ ported plugin:
   about 5 s with no analysis. Several `pd` commands go in one `-c` string separated by `;`.
 - **The Rust lab** (`lab/`): `lab/layout.sh [pattern]` prints type layouts from
   `-Zprint-type-sizes`, and `lab/asm.sh [symbol]` dumps asm and LLVM IR of `lab/probe`, all with
-  the pinned compiler. Nothing is linked: there's no MSVC linker on this machine, and in Git Bash
-  `link` is coreutils' `link`, not MSVC's.
+  the pinned compiler. Nothing is linked: ~~there's no MSVC linker on this machine, and in Git Bash
+  `link` is coreutils' `link`, not MSVC's.~~ we have msvc now so free to update this
 - **GPUI reference build:** `lab/gpui-ref/assemble.py` copies gpui and its path deps out of `ref/zed`,
   `lab/gpui-ref/build-types.sh` writes every type layout to `out/gpui-types.txt` using the
   `x86_64-pc-windows-gnu` host toolchain and MSYS2's `/c/msys64/ucrt64/bin` binutils (no MSVC needed).
@@ -158,6 +159,8 @@ ported plugin:
   once. Scripts must undo their data patches in `rpc.exports.dispose`. The user clicks; ask them
   what they see, since the scripts only see the hooks. `--param k=v` reaches `rpc.exports.init`;
   return summaries from `rpc.exports.finish()`, because messages sent from `dispose` get lost.
+  Note: `agent-desktop` can emulate mouse or accessibility actions so you can quickly iterate without asking user
+  Try the accessibility tree but if it doesnt work use `mouse-move` etc to brute force it.
 - **Before hunting for a function, check the observers** (`docs/observers.md`). `events.js` shows
   which gateway event a feature reacts to. `a11y-tree.js` or `uia-dump.py` shows the element IDs
   Discord gave a view. Both are cheaper than tracing render code.
@@ -176,12 +179,6 @@ ported plugin:
   Search for a crate path prefix to list a crate's named types.
 - Python on this machine defaults to cp1252. Use `open(p, encoding="utf-8")` or `PYTHONUTF8=1`. A
   failed write after `open(p, "w")` has already emptied the file.
-- LIEF 1.0 (Apache-2.0) is a good PE parser and rewriter with Python and Rust bindings, but its
-  disassembler is in the paid "extended" edition and it does no xrefs or function analysis.
-- The Binary Ninja database is `dumps/phoenix-2.0.101321.bndb` (basic mode, no IL). Its string
-  list misses packed Rust strings and `bn_data_xrefs_to` only lists data → data references.
-- `dumps/anchors.tsv`: kuna string scan of feature_hooks, slots, registry and integrity anchors,
-  with addresses (build 2.0.101321).
 - The reversing toolkit is `~/.local/bin/kuna.exe`, a Ghidra-like CLI (decompile, xrefs, strings,
   `bsim` similarity, `fid`/`flirt`, `rust-signatures`). Run `kuna docs` or `kuna install-skill` for
   usage. `bsim` is the main tool for re-finding functions across builds. Write kuna output to
@@ -196,10 +193,6 @@ ported plugin:
   `__guard_dispatch_icall_fptr`), so jumps we patch in are unaffected. Code Discord calls through a
   pointer must be a valid target: a DLL built without CFG and `VirtualAlloc` memory both are. No
   `SetProcessMitigationPolicy` import, so no signed-DLL-only or no-dynamic-code policy.
-- **No DLL proxying.** Phoenix's load config sets `DependentLoadFlags = 0x800`
-  (`LOAD_LIBRARY_SEARCH_SYSTEM32`; `zig-out/bin/pe-info <exe>` shows it), so its imports, `version.dll`
-  included, only ever load from System32. A DLL placed next to the exe is ignored (tested
-  2026-12-14). That's a deliberate hardening choice, so we don't try to get around it.
 - **Hook backend: frida-gum** (decided 2026-12-14), statically linked into `woycord.dll` behind
   `core/hook.zig`. It's the official Windows x86_64 devkit (`frida-gum.lib` + `frida-gum.h`,
   built by Frida's CI on 2026-12-08), unpacked into `deps/frida-gum/` (gitignored). The core is
