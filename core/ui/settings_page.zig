@@ -21,6 +21,9 @@ const PAGE_READWRITE = 0x04;
 
 var claimed: u8 = 0;
 var pages: [64]u8 = undefined;
+/// Experience's page slice, and what it was before.
+var slice_at: usize = 0;
+var slice_was: [2]usize = undefined;
 var label_original: *const fn (out: *rust.SharedString, page: u8) callconv(.c) *rust.SharedString = undefined;
 const label_text = "Woycord";
 
@@ -43,11 +46,24 @@ pub fn init(b: *const builds.Build, at: *const fn (u64) usize) !void {
     label_original = @ptrFromInt(try hook.replace(at(b.settings.page_label.va), &label));
     _ = try hook.replace(at(b.settings.claimed_renderer.va), &render);
 
-    var prot: u32 = 0;
-    if (VirtualProtect(slice, 16, PAGE_READWRITE, &prot) == .FALSE) return error.ProtectFailed;
-    slice.* = .{ @intFromPtr(&pages), n };
-    _ = VirtualProtect(slice, 16, prot, &prot);
+    slice_was = slice.*;
+    if (!writeSlice(slice, .{ @intFromPtr(&pages), n })) return error.ProtectFailed;
+    slice_at = @intFromPtr(slice);
     log.info("settings: page {d} claimed, shown after {d} pages of Experience", .{ claimed, n - 1 });
+}
+
+fn writeSlice(slice: *[2]usize, value: [2]usize) bool {
+    var prot: u32 = 0;
+    if (VirtualProtect(slice, 16, PAGE_READWRITE, &prot) == .FALSE) return false;
+    slice.* = value;
+    _ = VirtualProtect(slice, 16, prot, &prot);
+    return true;
+}
+
+/// Put Discord's own page list back. The hooks go with hook.detachAll.
+pub fn undo() void {
+    if (slice_at != 0) _ = writeSlice(@ptrFromInt(slice_at), slice_was);
+    slice_at = 0;
 }
 
 /// `visible(env, &page) -> bool`, once per page while the sidebar is built

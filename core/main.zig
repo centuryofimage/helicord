@@ -25,6 +25,7 @@ const settings_page = @import("ui/settings_page.zig");
 const input = @import("ui/input.zig");
 const slots = @import("slots.zig");
 const events = @import("events.zig");
+const reload = @import("reload.zig");
 
 pub const version = @import("version").string;
 
@@ -54,6 +55,27 @@ const SpinLock = struct {
 export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
     log.open();
     log.info("woycord core starting", .{});
+    return start();
+}
+
+/// Called by the core this one replaces, on the UI thread between frames
+/// (reload.zig). Its hooks are already out.
+export fn woycord_reload(from: *const reload.Handover) callconv(.winapi) u32 {
+    log.open();
+    log.info("woycord core reloading", .{});
+    if (from.version != reload.version_now) return 5;
+    user_settings.adopt(from.client);
+    const rc = start();
+    if (rc != 0) return rc;
+    if (from.events) |list| events.replay(list[0..from.event_count]);
+    log.info("reload: done, {d} events replayed", .{from.event_count});
+    // Every view again, so nothing of the old core's is left on screen.
+    input.adopt(from.window);
+    if (from.window != 0) input.refreshNow();
+    return 0;
+}
+
+fn start() u32 {
     const b = findBuild() orelse return 2;
     log.info("build {s}", .{b.build.version});
     @import("config.zig").load();

@@ -128,6 +128,19 @@ pub fn redraw() void {
     if (@import("text.zig").isWindow(w)) refresh_fn(w);
 }
 
+pub fn knownWindow() usize {
+    return if (window != 0) window else @intFromPtr(@import("text.zig").window orelse return 0);
+}
+
+pub fn adopt(w: usize) void {
+    window = w;
+}
+
+/// For a window known to be open, before our text has met it.
+pub fn refreshNow() void {
+    if (window != 0) refresh_fn(window);
+}
+
 /// Put a hitbox over `bounds` (window coordinates). Only during prepaint.
 pub fn insertHitbox(w: *anyopaque, bounds: [4]f32) u64 {
     var out: Hitbox = undefined;

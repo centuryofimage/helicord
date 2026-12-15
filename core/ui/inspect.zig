@@ -82,6 +82,7 @@ var request: [1024]u8 = undefined;
 var request_len: usize = 0;
 
 fn pollFile(_: usize, _: ?*anyopaque) void {
+    if (@import("../reload.zig").check()) return;
     polling = ui_thread.after(500, 0, null, &pollFile);
     if (armed) return;
     const s = files.read(std.heap.smp_allocator, request_file, request.len) orelse return;

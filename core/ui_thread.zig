@@ -32,7 +32,8 @@ extern "user32" fn DefWindowProcW(HWND, u32, usize, isize) callconv(.winapi) isi
 extern "user32" fn PostMessageW(HWND, u32, usize, isize) callconv(.winapi) BOOL;
 extern "user32" fn SetTimer(HWND, id: usize, ms: u32, proc: usize) callconv(.winapi) usize;
 extern "user32" fn KillTimer(HWND, id: usize) callconv(.winapi) BOOL;
-extern "kernel32" fn GetModuleHandleW(name: ?[*:0]const WCHAR) callconv(.winapi) usize;
+extern "user32" fn DestroyWindow(HWND) callconv(.winapi) BOOL;
+extern "kernel32" fn GetModuleHandleExW(flags: u32, address: ?*const anyopaque, module: *usize) callconv(.winapi) BOOL;
 
 const HWND_MESSAGE = -3;
 const WM_TIMER = 0x113;
@@ -52,7 +53,10 @@ pub fn init(posted: *const fn () void) void {
 pub fn ensure() void {
     if (tried) return;
     tried = true;
-    const instance = GetModuleHandleW(null);
+    // Our DLL, not the exe: a reloaded core registers the class again, and
+    // with the same instance it would get the old one's procedure.
+    var instance: usize = 0;
+    _ = GetModuleHandleExW(0x4 | 0x2, @ptrCast(&ensure), &instance);
     const class: WndClass = .{ .proc = &proc, .instance = instance, .name = L("WoycordUiThread") };
     _ = RegisterClassW(&class);
     const h = CreateWindowExW(0, class.name, null, 0, 0, 0, 0, 0, HWND_MESSAGE, 0, instance, 0);
@@ -63,6 +67,13 @@ pub fn ensure() void {
     hwnd.store(h, .release);
     // Anything queued before the window existed.
     post();
+}
+
+/// Take the window and its timers down. UI thread only; also from a timer.
+pub fn stop() void {
+    const h = hwnd.swap(0, .acq_rel);
+    if (h != 0) _ = DestroyWindow(h);
+    tried = true;
 }
 
 /// Ask for `on_post` to run on the UI thread. Any thread.

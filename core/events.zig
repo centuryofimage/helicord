@@ -12,6 +12,7 @@ const hook = @import("hook.zig");
 const log = @import("log.zig");
 const mem = @import("mem.zig");
 const ui_thread = @import("ui_thread.zig");
+const reload = @import("reload.zig");
 
 const gpa = std.heap.smp_allocator;
 
@@ -34,6 +35,47 @@ var record_size: usize = 0;
 var record_name: usize = 0;
 var record_json: usize = 0;
 var record_sequence: usize = 0;
+
+/// In dev runs: events since login, for a reloaded core (reload.zig). UI
+/// thread only. Messages aren't kept: they're private, and no plugin needs
+/// old ones.
+var history: std.ArrayList(*Event) = .empty;
+var history_bytes: usize = 0;
+const history_max = 32 << 20;
+
+fn remember(e: *Event) bool {
+    if (!log.dev() or std.mem.startsWith(u8, e.name, "MESSAGE_")) return false;
+    // The login's own event is the one that can't be missed, so past the
+    // limit the later ones are dropped.
+    if (history_bytes + e.text.len > history_max) return false;
+    history.append(gpa, e) catch return false;
+    history_bytes += e.text.len;
+    return true;
+}
+
+pub fn past(a: std.mem.Allocator) ![]reload.Past {
+    drain();
+    const out = try a.alloc(reload.Past, history.items.len);
+    for (out, history.items) |*o, e| o.* = .{ .sequence = e.sequence, .name = e.name.ptr, .name_len = e.name.len, .json = e.json.ptr, .json_len = e.json.len };
+    return out;
+}
+
+pub fn forgetPast() void {
+    for (history.items) |e| free(e);
+    history.clearAndFree(gpa);
+    history_bytes = 0;
+}
+
+/// Give plugins the events an earlier core saw. UI thread.
+pub fn replay(list: []const reload.Past) void {
+    for (list) |p| push(p.sequence, p.name[0..p.name_len], p.json[0..p.json_len]) catch return;
+    drain();
+}
+
+fn free(e: *Event) void {
+    gpa.free(e.text);
+    gpa.destroy(e);
+}
 
 /// Newest first; drained all at once and reversed.
 var queue: std.atomic.Value(?*Event) = .init(null);
@@ -75,7 +117,8 @@ fn read(r: usize) bool {
     if (!mem.readable(r, record_size)) return false;
     // A Rust String: capacity, pointer, length.
     const name = slice(r + record_name + 8, 64) orelse return false;
-    if (!wanted(name)) return false;
+    // In dev runs a later core may want what this one doesn't.
+    if (!wanted(name) and (!log.dev() or std.mem.startsWith(u8, name, "MESSAGE_"))) return false;
     const json = slice(r + record_json, 64 << 20) orelse return false;
     // READY's payload isn't JSON text on 2.0.101321.
     if (json[0] != '{' and json[0] != '[') return false;
@@ -119,8 +162,7 @@ fn drain() void {
     while (first) |e| {
         first = e.next;
         deliver(e);
-        gpa.free(e.text);
-        gpa.destroy(e);
+        if (!remember(e)) free(e);
     }
 }
 

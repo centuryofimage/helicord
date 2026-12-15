@@ -53,6 +53,16 @@ const Capture = struct {
     }
 };
 
+/// Hand the client, and our reference to it, to another core.
+pub fn release() usize {
+    defer client = 0;
+    return client;
+}
+
+pub fn adopt(arc: usize) void {
+    client = arc;
+}
+
 pub fn kindOf(name: []const u8) ?u8 {
     const k = kinds.get(name) orelse return null;
     return std.math.cast(u8, k);

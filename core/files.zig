@@ -28,7 +28,7 @@ const MOVEFILE_WRITE_THROUGH = 8;
 const INVALID: HANDLE = @ptrFromInt(std.math.maxInt(usize));
 
 /// `name` in woycord.dll's folder.
-fn beside(buf: *[600]WCHAR, name: []const u8) ?[*:0]const WCHAR {
+pub fn beside(buf: *[600]WCHAR, name: []const u8) ?[*:0]const WCHAR {
     var me: ?*anyopaque = null;
     if (GetModuleHandleExW(0x4 | 0x2, @ptrCast(&exists), &me) == .FALSE) return null;
     const n = GetModuleFileNameW(me, buf, 520);
