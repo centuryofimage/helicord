@@ -24,3 +24,7 @@ deps/
 
 # Claude Code worktrees
 .claude/worktrees/
+
+# secrets: the test bot's token
+.env
+.env.*
