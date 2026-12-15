@@ -7,6 +7,9 @@
 //! loading fails, Discord starts unmodified. Arguments are passed through, and
 //! what happened goes to launcher.log next to this exe.
 //!
+//! With WOYCORD_WAIT_PID set, it first waits for that process to exit: the
+//! core's "Restart Discord" button starts the launcher that way.
+//!
 //! Dev mode: with WOYCORD_DEV set, Discord shares this process's stdout and
 //! stderr (Rust panics, and the core's log lines), the launcher's own log
 //! lines go to stderr too, and it waits for Discord to exit and reports how.
@@ -53,6 +56,11 @@ pub fn main(init: std.process.Init) !void {
     const here = try std.process.executableDirPathAlloc(io, gpa);
     openLog(io, gpa, here) catch {};
     defer if (log_file) |f| f.close(io);
+
+    // "Restart Discord" on the Woycord page starts us and then exits.
+    if (init.environ_map.get("WOYCORD_WAIT_PID")) |pid| {
+        if (std.fmt.parseInt(u32, pid, 10)) |n| platform.waitForPid(n) else |_| {}
+    }
 
     const local = init.environ_map.get("LOCALAPPDATA") orelse return log("LOCALAPPDATA is not set", .{});
     const discord = try std.fs.path.join(gpa, &.{ local, "Discord" });

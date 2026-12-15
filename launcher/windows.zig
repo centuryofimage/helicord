@@ -79,6 +79,18 @@ pub fn launch(io: Io, gpa: std.mem.Allocator, exe: []const u8, folder: []const u
     if (root.dev) waitForExit(pi.process);
 }
 
+extern "kernel32" fn OpenProcess(access: DWORD, inherit: BOOL, pid: DWORD) callconv(.winapi) ?HANDLE;
+extern "kernel32" fn SetEnvironmentVariableW(name: [*:0]const WCHAR, value: ?[*:0]const WCHAR) callconv(.winapi) BOOL;
+
+/// Wait up to 30 s for `pid` to exit, and keep the variable that asked for
+/// it away from Discord.
+pub fn waitForPid(pid: u32) void {
+    _ = SetEnvironmentVariableW(L("WOYCORD_WAIT_PID"), null);
+    const h = OpenProcess(0x00100000, .FALSE, pid) orelse return; // SYNCHRONIZE
+    defer _ = CloseHandle(h);
+    if (WaitForSingleObject(h, 30_000) != WAIT_OBJECT_0) log("process {d} still running after 30 s, starting anyway", .{pid});
+}
+
 /// Dev mode: stay attached until Discord exits, then say how.
 fn waitForExit(process: HANDLE) void {
     log("dev mode: waiting for Discord to exit", .{});

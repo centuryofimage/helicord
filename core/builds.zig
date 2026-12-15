@@ -48,6 +48,11 @@ pub const Build = struct {
         layout_bounds: Addr = .{},
         paint_quad: Addr = .{},
         style_template: struct { hex: []const u8 = "" } = .{},
+        dispatch_event: Addr = .{},
+        window_refresh: Addr = .{},
+        input_mouse_down: Value = .{},
+        input_mouse_up: Value = .{},
+        input_mouse_move: Value = .{},
     } = .{},
     leyline: struct {
         text_small: Addr = .{},
@@ -186,6 +191,16 @@ test "parse a build file" {
         \\va = 7
         \\[gpui.style_template]
         \\hex = "00ff"
+        \\[gpui.dispatch_event]
+        \\va = 12
+        \\[gpui.window_refresh]
+        \\va = 14
+        \\[gpui.input_mouse_down]
+        \\value = 10
+        \\[gpui.input_mouse_up]
+        \\value = 11
+        \\[gpui.input_mouse_move]
+        \\value = 13
         \\[settings.sidebar_experience]
         \\va = 8
         \\[settings.sidebar_visible]

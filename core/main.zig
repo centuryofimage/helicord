@@ -18,6 +18,7 @@ const watch = @import("watch.zig");
 const element = @import("element.zig");
 const panel = @import("panel.zig");
 const settings_page = @import("settings_page.zig");
+const input = @import("input.zig");
 
 pub const version = "0.0.0";
 
@@ -62,7 +63,11 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
     log.info("watch: started with {d} rules", .{rules.len});
     panel.client_version = version;
     panel.discord_build = b.build.version;
+    panel.plugins = &plugins;
     settings_page.init(b, &at) catch |err| log.info("settings: page not added ({t})", .{err});
+    if (input.start(b, &at)) {
+        input.listen(panel.listener);
+    } else |err| log.info("input: no mouse input ({t}), the Woycord page won't respond", .{err});
     return 0;
 }
 
@@ -73,6 +78,11 @@ var rules = [_]watch.Rule{
     // Our own elements (element.zig), to see them work.
     .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .add = .{ .element = element.any(element.Text, &test_small) } },
     .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .add = .{ .element = element.any(element.Text, &test_large) } },
+};
+
+const plugins = [_]panel.Plugin{
+    .{ .name = "Version line", .description = "Shows the Woycord version under Discord's in the settings footer.", .rules = rules[0..1] },
+    .{ .name = "Font test", .description = "Draws ProFont samples under the version line.", .rules = rules[1..3] },
 };
 
 var test_small: element.Text = .{ .text = "ProFont 12: The quick brown fox, 0123456789" };
@@ -140,4 +150,5 @@ test {
     _ = element;
     _ = panel;
     _ = settings_page;
+    _ = input;
 }

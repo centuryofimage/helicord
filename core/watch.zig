@@ -49,6 +49,8 @@ pub const Rule = struct {
         /// One of our elements (element.zig).
         element: AnyElement,
     },
+    /// Off: the rule adds nothing (the Woycord page's toggles).
+    enabled: bool = true,
     /// Matches since start, for the log.
     hits: u64 = 0,
 };
@@ -94,8 +96,14 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize, the_rules: []Rul
     try hook.attach(at(b.gpui.div_layout_closure.va), Hooks);
 }
 
+/// Div layouts since start. Layout only runs while GPUI draws a frame, so
+/// when this changes a frame has been drawn: elements use it to tell whether
+/// what they painted is still on screen.
+pub var layouts: u64 = 0;
+
 const Hooks = struct {
     pub fn enter(c: hook.Context) void {
+        layouts +%= 1;
         if (depth == 0) mem.forget();
         if (depth == stack.len) {
             overflow += 1;
@@ -115,7 +123,7 @@ const Hooks = struct {
 
         if (children == 0) return;
         for (rules) |*r| {
-            if (!matches(r.selector, id, parent, index)) continue;
+            if (!r.enabled or !matches(r.selector, id, parent, index)) continue;
             append(children, r);
         }
     }

@@ -286,3 +286,30 @@ how = "Window::layout_bounds(out &mut Bounds<Pixels>, &Window, LayoutId): first 
 kind = "data"
 hex = "00000000000000000200000002020202ffffffffffffffff02020202020202020202020202020202020202020202020200000000000080400200000000000000020000000000000000000000000000000000000000000000ffffffff00000000ff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000002020202020202020202020202020202000000000202020202020202020202020202020202000000020202020202020202020202020202020202020202020202ffffff0200000000000000000400000000000000000000000000000000000000000000000000000002020202000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002020202000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020202020200000002020202020202020202020202020202020202020202020202020202020202020000010000000000000000000000000000000000000000000000000000000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff000000000000000000000000ffffffff00000000ffffffff00000000ffffffff0000000000000000000000000000000000000000000000000000000000000000000000000200000000000000ffff00000000000000000000000000000000000000000000000000000000000000000000000000000000ff000000ff000000803f0000803f000000000000000101ffffffffff0000"
 how = "a plain Style (0x278 bytes, no heap pointers) as passed to gpui.window_request_layout: the most common pointer-free one tools/live/style-sample.js saw, with padding zeroed. Elements copy it and set size; Length is a u32 tag (0 Pixels, 2 Fraction, 0xffffffff Auto) and an f32"
+
+# --- mouse input (core/input.zig) ---
+
+[gpui.dispatch_event]
+kind = "fn"
+va = 0x149bbf520
+how = "Window::dispatch_event(window, &PlatformInput, cx). tools/live/find-input.js: the functions one WM_MOUSEMOVE through Zed::Window's class procedure reaches, filtered to those getting the cursor position (lParam / DPI scale) as two f32s; this one gets it at arg1+4 behind a u32 tag, with the same window in arg0 every call. Calls 0x149dee8e0 early and matches on the tag through jump tables"
+
+[gpui.input_mouse_down]
+kind = "field"
+value = 0xa
+how = "PlatformInput tag of MouseDown, from tools/live/input-tags.js: the tag seen once per press, with position at +8 and button at +0x18 (2 = left). Upstream variant order MouseDown, MouseUp, MousePressure, MouseMove matches tags a, b, c, d"
+
+[gpui.input_mouse_up]
+kind = "field"
+value = 0xb
+how = "PlatformInput tag of MouseUp: input_mouse_down + 1, seen once per release (input-tags.js)"
+
+[gpui.input_mouse_move]
+kind = "field"
+value = 0xd
+how = "PlatformInput tag of MouseMove: the frequent tag while the mouse moves, position at +4, pressed_button at +0xc (0xff none) (input-tags.js)"
+
+[gpui.window_refresh]
+kind = "fn"
+va = 0x149bd77c0
+how = "Window::refresh(window): 79 bytes, the smallest of the 32 callers of set_dirty 0x149b74780 (the call dispatch_event makes with the invalidator and true). Loads the invalidator Rc from window+0x37a8, checks its borrow flag and draw_phase (+0x70), sets window+0x4146 (refreshing) to 1, tail-calls set_dirty(invalidator, true)"
