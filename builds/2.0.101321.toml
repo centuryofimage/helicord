@@ -104,6 +104,7 @@ va = 0x151639868
 how = "&str 'user_settings_pages_hooks'"
 
 [settings.register_pages]
+find = "file:discord-desktop-user-settings/src/lib.rs"
 kind = "fn"
 va = 0x1402b8df6
 how = "function referencing the Location 'discord-desktop-user-settings/src/lib.rs' line 387"
@@ -134,7 +135,7 @@ how = "6 x 0x40 records: +0x08 &str 'USER_SETTINGS_*_SECTION', +0x18 &str title,
 [settings.sidebar_experience]
 kind = "data"
 va = 0x15163ad60
-how = "sidebar_sections entry whose title is 'Experience'; its page slice is at +0x30"
+how = "sidebar_sections entry whose title is 'Experience'; its page slice is at +0x30: anchor-scan USER_SETTINGS_EXPERIENCE_SECTION, the data hit whose page slice is bytes, minus 8"
 
 [settings.sidebar_render]
 kind = "fn"
@@ -149,7 +150,7 @@ how = "leas the vtable whose call slot is the row click closure (0x14010d430); b
 [settings.sidebar_visible]
 kind = "fn"
 va = 0x14037cef8
-how = "predicate called per page by the filtered iterator 0x14037db85, which sidebar_render reaches through 0x140340707"
+how = "predicate called per page by the filtered iterator 0x14037db85, which sidebar_render reaches through 0x140340707. On 2.0.101652 the iterator is inlined: in sidebar_render, the call right after the lea of sidebar_sections and the +0x30/+0x38 loads goes to a function that loops over the bytes; sidebar_visible is the call in that loop, with a pointer to the page byte in rdx and a test al after it"
 
 [settings.sidebar_key_to_page]
 kind = "fn"
@@ -171,6 +172,10 @@ how = "accesskit_consumer tree.rs; receives the same TreeUpdate as its second ar
 # Gateway events (docs/observers.md).
 
 # Functions that only help tools/find-fn.zig find the others.
+[find.party_page]
+find = "text:party-mode-settings-shake"
+how = "draws page 13; settings.claimed_renderer is a jmp to it"
+
 [find.event_filter]
 find = "text:PASSIVE_UPDATE_V2 & text:MESSAGE_CREATE"
 
@@ -291,7 +296,7 @@ how = "the page enum value of Poggermode: in the Experience slice of sidebar_sec
 [settings.claimed_renderer]
 kind = "fn"
 va = 0x1403217a0
-how = "returned by page 13's getter 0x1403bd320 (lea rax; ret); a jmp to the Poggermode body. fn(out *AnyElement, rdx, r8, r9) like the Phoenix body 0x140323060. Replacing it swaps the page body"
+how = "returned by page 13's getter 0x1403bd320 (lea rax; ret); a jmp to the Poggermode body. fn(out *AnyElement, rdx, r8, r9) like the Phoenix body 0x140323060. Replacing it swaps the page body. On 2.0.101652: anchor-scan find.party_page gives the jmp (the site is 1 past it), and the jmp has one lea, in the getter"
 
 # --- settings footer (docs/ui-components.md, "Settings footer") ---
 
@@ -457,7 +462,7 @@ how = "Where the user settings sit in State: 0x140245f04 passes guard[0] + 0x2b0
 [user_settings.own_user]
 kind = "field"
 value = 0x2610
-how = "State's pointer to a shared struct (an Arc, data at +0x10) that starts with the logged-in user: Option<u64>, tag at +0x10, id at +0x18. Found by scanning State, and one pointer further, for the author id of a message sent from a test account. Ids directly in State at +0x2588 and +0x3778 matched the user only while in voice; don't use those. [+0x8c8] has it too but is a hash table"
+how = "State's pointer to a shared struct (an Arc, data at +0x10) that starts with the logged-in user: Option<u64>, tag at +0x10, id at +0x18. Found by scanning State, and one pointer further, for the author id of a message sent from a test account. Ids directly in State at +0x2588 and +0x3778 matched the user only while in voice; don't use those. [+0x8c8] has it too but is a hash table. 2.0.101652: 0x2350, by port-build's vote and because events.decode's reads of State moved by the same -0x2c0"
 
 [user_settings.get_bool]
 kind = "fn"

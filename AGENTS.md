@@ -71,6 +71,7 @@ docs/ui-components.md Discord's UI builders we call, with calling convention and
 docs/observers.md element tree (accesskit) and gateway event stream: how plugins watch Phoenix
 docs/ported-plugins.md every ported plugin, what it lacks and how it was tested
 docs/release.md  building a release, how install and update work
+docs/new-build.md making a build file when Discord updates
 docs/gpui.md     GPUI functions and fields our own UI uses, and how to re-find them per build and platform
 core/            the injected library (Zig), `zig build test`; core/ui/ is our UI: elements, microui, fonts, input, the Woycord page, inspector
 launcher/       woycord-launcher: starts Discord and loads the core into supported builds
@@ -142,6 +143,8 @@ ported plugin:
 - **`find-fn`** (`tools/find-fn.zig`) finds build file entries in any build's exe, Linux included,
   from their `find` lines (docs/design.md, "Resolving addresses per build"). Give every new `fn`
   entry one if it can have one, and check it on 2.0.101652 in `extracted/distro` too.
+- **`port-build`** (`tools/port-build.zig`) writes the build file for a new Discord version from the
+  last one, in seconds, by matching code. docs/new-build.md has the steps.
 - **`fn-refs`** (`tools/fn-refs.zig`) is the reverse: the strings, panic locations, calls and
   function pointers a function uses, following calls `--depth N` levels. Use it to name an unknown
   function by the setting keys, translation keys or `type_name` strings it touches.

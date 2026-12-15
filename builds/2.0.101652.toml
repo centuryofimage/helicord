@@ -1,0 +1,222 @@
+# Addresses for Discord Phoenix 2.0.101652, carried over from 2.0.101321.toml by
+# tools/port-build.zig. What each entry is and how to find it is there.
+
+[build]
+version = "2.0.101652"
+pe_hash = 0x72ee2e38
+pe_checksum = 0x1fe3e97c
+size_of_image = 0x1fe42000
+
+[settings.node_size]
+value = 0xc8
+
+[settings.page_field]
+value = 0x65c
+
+[settings.sidebar_experience]
+va = 0x15309aec8 # by hand, see `how` in 2.0.101321.toml
+
+[settings.sidebar_visible]
+va = 0x1401f28b3 # by hand, see `how` in 2.0.101321.toml
+
+[a11y.send_update]
+va = 0x14e7c7750
+
+[client.typed]
+va = 0x14c92acc0
+
+[client.send]
+va = 0x14c8a23a0
+
+[client.message_text]
+value = 0xe0
+
+[events.dispatch_apply]
+va = 0x14c606880
+
+[events.decode]
+va = 0x14daa9260
+
+[events.record_sequence]
+value = 0x08
+
+[events.record_name]
+value = 0x10
+
+[events.record_json]
+value = 0x38
+
+[events.record_size]
+value = 0xb0
+
+[events.observers]
+va = 0x14c60a650
+
+[gpui.window_request_layout]
+va = 0x14a7f5250
+
+[gpui.div_layout_closure]
+va = 0x14a88d330
+
+[gpui.div_layout_env_children]
+value = 0x280
+
+[gpui.div_interactivity]
+value = 0x38
+
+[gpui.author_id]
+value = 0xd0
+
+[gpui.element_id_numbered]
+value = 5
+
+[gpui.view_layout]
+va = 0x14a9434f0
+
+[settings.page_label]
+va = 0x148ea3206
+
+[settings.claimed_page]
+value = 13
+
+[settings.claimed_renderer]
+va = 0x14018b540 # by hand, see `how` in 2.0.101321.toml
+
+[gpui.div_child_element]
+va = 0x14a5b3d20
+
+[gpui.div_children_push]
+va = 0x14a65bf20
+
+[gpui.element_id]
+value = 0x390
+
+[leyline.into_any_element]
+va = 0x14a53c4b0
+
+[gpui.paint_quad]
+va = 0x14a91f4c0
+
+[gpui.paint_svg]
+va = 0x14a93ee20
+
+[gpui.font]
+va = 0x14a62a9f0
+
+[gpui.shared_string_new]
+va = 0x14a7ba007
+
+[gpui.shape_line]
+va = 0x14a4851e0
+
+[gpui.shaped_line_paint]
+va = 0x14a681e50
+
+[gpui.shaped_line_drop]
+va = 0x1491a9d00
+
+[gpui.window_text_system]
+value = 0x37d8
+
+[gpui.layout_bounds]
+va = 0x14a929080
+
+[gpui.style_template]
+hex = "00000000000000000200000002020202ffffffffffffffff02020202020202020202020202020202020202020202020200000000000080400200000000000000020000000000000000000000000000000000000000000000ffffffff00000000ff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000002020202020202020202020202020202000000000202020202020202020202020202020202000000020202020202020202020202020202020202020202020202ffffff0200000000000000000400000000000000000000000000000000000000000000000000000002020202000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002020202000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020202020200000002020202020202020202020202020202020202020202020202020202020202020000010000000000000000000000000000000000000000000000000000000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff000000000000000000000000ffffffff00000000ffffffff00000000ffffffff0000000000000000000000000000000000000000000000000000000000000000000000000200000000000000ffff00000000000000000000000000000000000000000000000000000000000000000000000000000000ff000000ff000000803f0000803f000000000000000101ffffffffff0000"
+
+[gpui.dispatch_event]
+va = 0x14a9299d0
+
+[gpui.input_mouse_down]
+value = 0xa
+
+[gpui.input_mouse_up]
+value = 0xb
+
+[gpui.input_mouse_move]
+value = 0xd
+
+[gpui.input_key_down]
+value = 7
+
+[gpui.window_refresh]
+va = 0x14a93ec70
+
+[gpui.insert_hitbox]
+va = 0x14a928e50
+
+[gpui.mouse_hit_test]
+value = 0x4050
+
+[user_settings.state_read]
+va = 0x14c8107b0
+
+[user_settings.guard_drop]
+va = 0x140069187
+
+[user_settings.settings_field]
+value = 0x2b0
+
+[user_settings.own_user]
+value = 0x2350 # by hand, see `how` in 2.0.101321.toml
+
+[user_settings.get_bool]
+va = 0x14dca3106
+
+[user_settings.set_bool]
+va = 0x14c66faf0
+
+[user_settings.kinds]
+"status.show_current_game" = 22
+
+[slots.user_area]
+selector = "#account-row > #el"
+at = "first"
+
+[slots.settings_footer]
+selector = "#settings-footer-version > 0"
+at = "last"
+
+[slots.member_list]
+selector = "#member-list-aside"
+at = "first"
+
+[slots.member_name]
+selector = "#member"
+at = "last"
+
+[slots.dm_name]
+selector = "#dm-name-box"
+at = "last"
+
+[slots.channel_row]
+selector = "#sidebar-channel"
+at = "last"
+
+[slots.text_channel_row]
+selector = "#channel-actions-*"
+at = "first"
+
+[slots.server_list]
+selector = "#home"
+at = "last"
+
+[slots.message]
+selector = "#chat-messages-*"
+at = "last"
+
+[slots.message_text]
+selector = "#message-content-*"
+at = "first"
+
+[slots.composer_buttons]
+selector = "#composer-scroller > 0 > 2"
+at = "first"
+
+[slots.window]
+selector = "#root"
+at = "last"
+
+[slots.voice_panel]
+selector = "#rtc-panel > 0 > 0 > 1 > 0"
+at = "last"

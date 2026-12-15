@@ -1,7 +1,11 @@
 //! port-build: carry a build file's addresses over to another build of
 //! Discord for the same platform.
 //!
-//!     port-build <old exe> <old build.toml> <new exe>
+//!     port-build <old exe> <old build.toml> <new exe> [<version> <new build.toml>]
+//!
+//! With the last two it also writes the new build file, without the addresses
+//! it wasn't sure of: `zig build` then names the ones the core still needs.
+//! See docs/new-build.md.
 //!
 //! Most functions compile to nearly the same bytes from one build to the next;
 //! only the addresses in them move. So, for each entry with a `va`:
@@ -28,9 +32,10 @@
 
 const std = @import("std");
 const Binary = @import("binary.zig").Binary;
+const build_id = @import("build_id");
 
 const usage =
-    \\usage: port-build <old exe> <old build.toml> <new exe>
+    \\usage: port-build <old exe> <old build.toml> <new exe> [<version> <new build.toml>]
     \\
 ;
 
@@ -105,15 +110,18 @@ pub fn main(init: std.process.Init) !void {
     const gpa = init.arena.allocator();
     const io = init.io;
     const args = try init.minimal.args.toSlice(gpa);
-    if (args.len != 4) {
+    if (args.len != 4 and args.len != 6) {
         std.debug.print(usage, .{});
         std.process.exit(2);
     }
     const cwd = std.Io.Dir.cwd();
     const old = try Build.load(gpa, try cwd.readFileAlloc(io, args[1], gpa, .unlimited));
-    const lists = try parseEntries(gpa, try cwd.readFileAlloc(io, args[2], gpa, .unlimited));
+    const old_text = try cwd.readFileAlloc(io, args[2], gpa, .unlimited);
+    const lists = try parseEntries(gpa, old_text);
     const entries = lists.addresses;
-    const new = try Build.load(gpa, try cwd.readFileAlloc(io, args[3], gpa, .unlimited));
+    const new_bytes = try cwd.readFileAlloc(io, args[3], gpa, .unlimited);
+    const new = try Build.load(gpa, new_bytes);
+    const sure = try gpa.alloc(?u64, entries.len);
 
     const by_size = try gpa.alloc(?Match, entries.len);
     for (entries, by_size) |e, *m| {
@@ -127,7 +135,7 @@ pub fn main(init: std.process.Init) !void {
     var file_writer: std.Io.File.Writer = .init(.stdout(), io, &buf);
     const out = &file_writer.interface;
     try out.print("entry\tverdict\told\tnew\tsize\truns\trefs\tconstants\n", .{});
-    for (entries, by_size, by_runs, by_refs) |e, size, runs, refs| {
+    for (entries, by_size, by_runs, by_refs, sure) |e, size, runs, refs, *s| {
         var answer: ?u64 = null;
         var clear = false;
         var disagree = false;
@@ -152,6 +160,7 @@ pub fn main(init: std.process.Init) !void {
             } else if (strong) disagree = true;
         };
         const verdict = if (answer == null) "none" else if (clear and !disagree) "sure" else "check";
+        s.* = if (clear and !disagree) answer else null;
         try out.print("{s}\t{s}\t0x{x}\t", .{ e.name, verdict, e.va });
         if (answer) |a| try out.print("0x{x}", .{a}) else try out.print("-", .{});
         for ([_]?Match{ size, runs }) |found| {
@@ -163,6 +172,76 @@ pub fn main(init: std.process.Init) !void {
     }
     try printValues(gpa, old, new, lists.values, out);
     try out.flush();
+    if (args.len == 6) {
+        var file = try cwd.createFile(io, args[5], .{ .exclusive = true }); // never over one with fixes by hand
+        defer file.close(io);
+        var file_buf: [4096]u8 = undefined;
+        var w: std.Io.File.Writer = .init(file, io, &file_buf);
+        try writeBuild(&w.interface, old, old_text, entries, sure, new_bytes, args[4]);
+        try w.interface.flush();
+    }
+}
+
+fn value(line: []const u8) ?u64 {
+    const eq = std.mem.indexOfScalar(u8, line, '=') orelse return null;
+    const end = std.mem.indexOfScalar(u8, line, '#') orelse line.len;
+    return std.fmt.parseInt(u64, std.mem.trim(u8, line[eq + 1 .. end], " "), 0) catch null;
+}
+
+fn writeBuild(w: *std.Io.Writer, old: Build, old_text: []const u8, entries: []const Entry, sure: []const ?u64, exe: []const u8, version: []const u8) !void {
+    const id = build_id.fromHeaders(exe[0..4096]) orelse return error.NotPe;
+    const old_version = blk: {
+        const key = "\nversion = \"";
+        const at = (std.mem.indexOf(u8, old_text, key) orelse return error.BadLine) + key.len;
+        break :blk old_text[at .. std.mem.indexOfScalarPos(u8, old_text, at, '"') orelse return error.BadLine];
+    };
+    try w.print(
+        \\# Addresses for Discord Phoenix {s}, carried over from {s}.toml by
+        \\# tools/port-build.zig. What each entry is and how to find it is there.
+        \\
+        \\[build]
+        \\version = "{s}"
+        \\pe_hash = 0x{x}
+        \\pe_checksum = 0x{x}
+        \\size_of_image = 0x{x}
+        \\
+    , .{ version, old_version, version, id.pe_hash, id.pe_checksum, id.size_of_image });
+    var lines = std.mem.splitScalar(u8, old_text, '\n');
+    var table: []const u8 = "";
+    var pending = false;
+    var n: usize = 0;
+    while (lines.next()) |raw| {
+        const line = std.mem.trim(u8, raw, " \r");
+        if (line.len == 0 or line[0] == '#') continue;
+        if (line[0] == '[') {
+            table = line;
+            pending = true;
+            continue;
+        }
+        if (std.mem.eql(u8, table, "[build]")) continue;
+        // Descriptions stay in the old file, and so do `find` lines: one place to fix them.
+        for ([_][]const u8{ "how", "kind", "find" }) |key| {
+            if (std.mem.startsWith(u8, line, key) and std.mem.startsWith(u8, std.mem.trimStart(u8, line[key.len..], " "), "=")) break;
+        } else {
+            const is_va = std.mem.startsWith(u8, line, "va = ");
+            if (is_va) {
+                defer n += 1;
+                if (sure[n] == null) {
+                    // Its other lines describe the address.
+                    table = "";
+                    pending = false;
+                    try w.print("\n# not found: {s}\n", .{entries[n].name});
+                    continue;
+                }
+            }
+            if (table.len == 0) continue;
+            // Addresses noted under other names weren't looked for.
+            if (!is_va) if (value(line)) |v| if (old.inImage(v)) continue;
+            if (pending) try w.print("\n{s}\n", .{table});
+            pending = false;
+            if (is_va) try w.print("va = 0x{x}\n", .{sure[n - 1].?}) else try w.print("{s}\n", .{line});
+        }
+    }
 }
 
 fn functionCode(b: Build, va: u64) ?[]const u8 {
@@ -360,8 +439,9 @@ fn printValues(gpa: std.mem.Allocator, old: Build, new: Build, values: []const E
             if (s.bytes[p + 2] != 0 or s.bytes[p + 3] != 0) continue;
             const tally = tallies.getPtr(std.mem.readInt(u32, s.bytes[p..][0..4], .little)) orelse continue;
             // A 32-bit displacement: ModRM mod 2, maybe with a SIB byte after it.
-            const direct = s.bytes[p - 1] & 0xc0 == 0x80 and s.bytes[p - 1] & 7 != 4;
-            const sib = s.bytes[p - 2] & 0xc7 == 0x84;
+            // Not off rbp or rsp: those are places in the function's own frame.
+            const direct = s.bytes[p - 1] & 0xc0 == 0x80 and s.bytes[p - 1] & 7 != 4 and s.bytes[p - 1] & 7 != 5;
+            const sib = s.bytes[p - 2] & 0xc7 == 0x84 and s.bytes[p - 1] & 7 != 4 and s.bytes[p - 1] & 7 != 5;
             if (!direct and !sib) continue;
             var total: u32 = 0;
             for (tally.values()) |n| total += n;
