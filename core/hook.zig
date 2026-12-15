@@ -10,7 +10,7 @@
 
 const std = @import("std");
 
-pub const Error = error{AttachFailed};
+pub const Error = error{ AttachFailed, ReplaceFailed };
 
 /// Registers at the hook, as gum saved them (x86_64).
 pub const Cpu = extern struct {
@@ -47,11 +47,18 @@ pub const Context = struct {
     pub fn cpu(c: Context) *Cpu {
         return c.raw.cpu_context;
     }
+
+    /// In a `leave` callback: make the hooked function return `value`.
+    pub fn setReturn(c: Context, value: usize) void {
+        gum.gum_invocation_context_replace_return_value(c.raw, @ptrFromInt(value));
+    }
 };
 
 var interceptor: ?*gum.Interceptor = null;
 var listeners: [64]*gum.InvocationListener = undefined;
 var listener_count: usize = 0;
+var replaced: [16]usize = undefined;
+var replaced_count: usize = 0;
 
 pub fn init() void {
     if (interceptor != null) return;
@@ -86,14 +93,29 @@ pub fn attach(target: usize, comptime Hooks: type) Error!void {
     listener_count += 1;
 }
 
+/// Make calls to `target` run `replacement` instead, a function with the same
+/// signature. Returns the address that runs the original.
+pub fn replace(target: usize, replacement: *const anyopaque) Error!usize {
+    const ic = interceptor orelse return error.ReplaceFailed;
+    if (replaced_count == replaced.len) return error.ReplaceFailed;
+    var original: ?*anyopaque = null;
+    const options: gum.ReplaceOptions = .{};
+    if (gum.gum_interceptor_replace(ic, @ptrFromInt(target), @constCast(replacement), &original, &options) != 0) return error.ReplaceFailed;
+    replaced[replaced_count] = target;
+    replaced_count += 1;
+    return @intFromPtr(original.?);
+}
+
 /// Remove every hook. Code already inside a callback finishes first.
 pub fn detachAll() void {
     const ic = interceptor orelse return;
     gum.gum_interceptor_begin_transaction(ic);
     for (listeners[0..listener_count]) |l| gum.gum_interceptor_detach(ic, l);
+    for (replaced[0..replaced_count]) |t| gum.gum_interceptor_revert(ic, @ptrFromInt(t));
     gum.gum_interceptor_end_transaction(ic);
     for (listeners[0..listener_count]) |l| gum.g_object_unref(l);
     listener_count = 0;
+    replaced_count = 0;
 }
 
 /// frida-gum's C API, the part we use. Signatures from frida-gum.h of the
@@ -120,6 +142,16 @@ const gum = struct {
         listener_function_data: ?*anyopaque = null,
         ignorability: c_int = 0,
     };
+    /// GumReplaceOptions: GumInterceptorOptions inline, then replacement_data.
+    const ReplaceOptions = extern struct {
+        scratch_register: c_int = 0,
+        scenario: c_int = 0,
+        relocation_policy: c_int = 0,
+        write_redirect: ?*anyopaque = null,
+        write_redirect_data: ?*anyopaque = null,
+        redirect_space_hint: c_uint = 0,
+        replacement_data: ?*anyopaque = null,
+    };
 
     extern fn gum_init_embedded() void;
     extern fn gum_interceptor_obtain() *Interceptor;
@@ -129,5 +161,8 @@ const gum = struct {
     extern fn gum_interceptor_begin_transaction(self: *Interceptor) void;
     extern fn gum_interceptor_end_transaction(self: *Interceptor) void;
     extern fn gum_invocation_context_get_nth_argument(ctx: *InvocationContext, n: c_uint) ?*anyopaque;
+    extern fn gum_invocation_context_replace_return_value(ctx: *InvocationContext, value: ?*anyopaque) void;
+    extern fn gum_interceptor_replace(self: *Interceptor, target: *anyopaque, replacement: *anyopaque, original: *?*anyopaque, options: *const ReplaceOptions) c_int;
+    extern fn gum_interceptor_revert(self: *Interceptor, target: *anyopaque) void;
     extern fn g_object_unref(object: *anyopaque) void;
 };

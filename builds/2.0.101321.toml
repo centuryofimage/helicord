@@ -221,7 +221,12 @@ kind = "fn"
 va = 0x1483260a5
 how = "label(out *SharedString, page u8): jump table at 0x154d85ee8, one arm per page with an English fallback &str and a translation key ('Party Mode' / POGGERMODE for 13), joined at 0x14832686d. Found with anchor-scan 'Party Mode' (the exact lea). Replacing it for page 13 renames the sidebar row"
 
-[settings.page13_renderer]
+[settings.claimed_page]
+kind = "field"
+value = 13
+how = "the page enum value of Poggermode: in the Experience slice of sidebar_sections but hidden by sidebar_visible, with a registry-backed body and no panel key (docs/settings.md, 'The enum problem'). Re-derive from the page -> panel key table"
+
+[settings.claimed_renderer]
 kind = "fn"
 va = 0x1403217a0
 how = "returned by page 13's getter 0x1403bd320 (lea rax; ret); a jmp to the Poggermode body. fn(out *AnyElement, rdx, r8, r9) like the Phoenix body 0x140323060. Replacing it swaps the page body"

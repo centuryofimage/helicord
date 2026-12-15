@@ -16,6 +16,8 @@ const log = @import("log.zig");
 const build_id = @import("build_id");
 const watch = @import("watch.zig");
 const element = @import("element.zig");
+const panel = @import("panel.zig");
+const settings_page = @import("settings_page.zig");
 
 pub const version = "0.0.0";
 
@@ -58,6 +60,9 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
         return 3;
     };
     log.info("watch: started with {d} rules", .{rules.len});
+    panel.client_version = version;
+    panel.discord_build = b.build.version;
+    settings_page.init(b, &at) catch |err| log.info("settings: page not added ({t})", .{err});
     return 0;
 }
 
@@ -133,4 +138,6 @@ test {
     _ = @import("rust.zig");
     _ = @import("font.zig");
     _ = element;
+    _ = panel;
+    _ = settings_page;
 }

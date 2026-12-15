@@ -53,6 +53,13 @@ pub const Build = struct {
         text_small: Addr = .{},
         into_any_element: Addr = .{},
     } = .{},
+    settings: struct {
+        sidebar_experience: Addr = .{},
+        sidebar_visible: Addr = .{},
+        page_label: Addr = .{},
+        claimed_page: Value = .{},
+        claimed_renderer: Addr = .{},
+    } = .{},
 
     /// The image base the addresses in a build file are written against.
     pub const link_base: u64 = 0x140000000;
@@ -179,6 +186,16 @@ test "parse a build file" {
         \\va = 7
         \\[gpui.style_template]
         \\hex = "00ff"
+        \\[settings.sidebar_experience]
+        \\va = 8
+        \\[settings.sidebar_visible]
+        \\va = 9
+        \\[settings.page_label]
+        \\va = 10
+        \\[settings.claimed_page]
+        \\value = 13
+        \\[settings.claimed_renderer]
+        \\va = 11
         \\[leyline.text_small]
         \\va = 1
         \\[leyline.into_any_element]
