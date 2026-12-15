@@ -13,6 +13,10 @@
 //!     text:silentPrefix      uses exactly this string
 //!     calls:client.send      calls that entry's function
 //!     calledby:client.send   is called by it
+//!     call:3/9 client.send   is what the 3rd of its 9 direct calls calls, in
+//!                            code order. If it has more or fewer than 9, it
+//!                            changed and nothing is found, so this only
+//!                            lasts for small functions
 //!     !file:ops/outbox.rs    the opposite of any of these
 //!
 //! An entry may exist only to be named by others (`[find.<name>]`, no `va`).
@@ -28,8 +32,8 @@ const usage =
     \\
 ;
 
-const Kind = enum { file, text, calls, calledby };
-const Fact = struct { kind: Kind, what: []const u8, not: bool };
+const Kind = enum { file, text, calls, calledby, call };
+const Fact = struct { kind: Kind, what: []const u8, not: bool, nth: u32 = 0, of: u32 = 0 };
 const Set = std.AutoHashMapUnmanaged(u64, void);
 
 const Entry = struct {
@@ -92,7 +96,7 @@ fn byName(entries: []Entry, name: []const u8) ?*Entry {
 /// Whether every entry that `e` names has been looked for.
 fn known(entries: []Entry, e: Entry) !bool {
     for (e.facts) |f| {
-        if (f.kind != .calls and f.kind != .calledby) continue;
+        if (f.kind == .file or f.kind == .text) continue;
         const other = byName(entries, f.what) orelse {
             std.debug.print("{s}: no entry {s}\n", .{ e.name, f.what });
             return error.BadFind;
@@ -119,7 +123,7 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
     for (facts.items, 0..) |f, i| switch (f.kind) {
         .file, .text => try findString(gpa, bin, f, i, &strings),
         .calls => for (byName(entries, f.what).?.found) |va| try targets.append(gpa, .{ .va = va, .fact = i }),
-        .calledby => for (byName(entries, f.what).?.found) |va| {
+        .calledby, .call => for (byName(entries, f.what).?.found) |va| {
             const gop = try callers.getOrPut(gpa, va);
             if (!gop.found_existing) gop.value_ptr.* = .empty;
             try gop.value_ptr.append(gpa, i);
@@ -135,6 +139,8 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
         }
     }.lessThan);
 
+    // How many calls of each function in `callers` the scan has passed.
+    var passed: std.AutoHashMapUnmanaged(u64, u32) = .empty;
     for (bin.sections) |s| if (s.code) {
         var p: usize = 2;
         while (p + 4 <= s.bytes.len) : (p += 1) {
@@ -156,9 +162,22 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
                 const piece = bin.pieceAt(s.va + p) orelse continue;
                 const list = callers.get(piece.function) orelse continue;
                 const callee = bin.pieceAt(dest) orelse continue;
-                if (callee.begin == dest) for (list.items) |f| try sets[f].put(gpa, dest, {});
+                if (callee.begin != dest) continue;
+                const nth = try passed.getOrPutValue(gpa, piece.function, 0);
+                // Cold pieces don't count: where they sit is the linker's choice.
+                const counts = op == 0xe8 and piece.begin == piece.function;
+                if (counts) nth.value_ptr.* += 1;
+                for (list.items) |f| switch (facts.items[f].kind) {
+                    .call => if (counts and nth.value_ptr.* == facts.items[f].nth) try sets[f].put(gpa, dest, {}),
+                    else => try sets[f].put(gpa, dest, {}),
+                };
             }
         }
+    };
+
+    var each = callers.iterator();
+    while (each.next()) |c| for (c.value_ptr.items) |f| {
+        if (facts.items[f].kind == .call and (passed.get(c.key_ptr.*) orelse 0) != facts.items[f].of) sets[f].clearRetainingCapacity();
     };
 
     var i: usize = 0;
@@ -276,7 +295,15 @@ fn parseFacts(gpa: std.mem.Allocator, entry: []const u8, text: []const u8) ![]co
             std.debug.print("{s}: don't know \"{s}\"\n", .{ entry, part });
             return error.BadFind;
         };
-        try out.append(gpa, .{ .kind = kind, .what = p[colon + 1 ..], .not = not });
+        var f: Fact = .{ .kind = kind, .what = p[colon + 1 ..], .not = not };
+        if (kind == .call) {
+            const space = std.mem.indexOfScalar(u8, f.what, ' ') orelse return error.BadFind;
+            const slash = std.mem.indexOfScalar(u8, f.what[0..space], '/') orelse return error.BadFind;
+            f.nth = std.fmt.parseInt(u32, f.what[0..slash], 10) catch return error.BadFind;
+            f.of = std.fmt.parseInt(u32, f.what[slash + 1 .. space], 10) catch return error.BadFind;
+            f.what = f.what[space + 1 ..];
+        }
+        try out.append(gpa, f);
     }
     return out.items;
 }

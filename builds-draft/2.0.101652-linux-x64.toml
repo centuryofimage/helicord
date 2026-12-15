@@ -35,7 +35,7 @@ va = 0x12b459f9
 [footer.build]
 va = 0xfffad56
 
-# Not found by their `find` lines here: find.event_filter, client.send, events.decode.
+# Not found by their `find` lines here: find.event_filter, client.send, events.decode, gpui.font, gpui.shared_string_new, gpui.shape_line, gpui.shaped_line_paint, gpui.shaped_line_drop.
 # client.send has no panic location of its own on Linux, and the event names
 # find.event_filter looks for seem to be compared inline. The caller facts do
 # hold, but the one function find.poll_send and find.push_reply share there is

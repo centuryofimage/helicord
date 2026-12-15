@@ -132,13 +132,18 @@ learned writing them:
 - Use the shortest path that's still unique. `poll_create.rs` moved to another crate between
   2.0.101321 and 2.0.101652, so `file:/poll_create.rs` holds and the full path doesn't.
 - Don't use line numbers.
-- Inlining differs per platform. Every line works on both Windows builds, but `client.send` and
-  `events.decode` still need their own for Linux. `builds-draft/` has what was found there.
+- Inlining differs per platform. Every line works on both Windows builds, but `client.send`,
+  `events.decode` and the text functions still need their own for Linux. `builds-draft/` has what was found there.
 - macOS and ARM aren't supported yet: that needs a Mach-O reader and arm64 reference scanning.
 
-Functions without strings or paths of their own (most of `[gpui.*]`) need another step. The idea,
-not tried yet: let `find-fn` list the few callees of a function it can find, then compare only
-those with kuna's `bsim`. Comparing all 2 million functions would take far too long.
+Functions without strings or paths of their own (most of `[gpui.*]`) can be found by where a known
+function calls them: `call:4/9 find.draw_glyph` is the 4th of its 9 calls. The text functions are
+found this way. If the caller has a different number of calls now, nothing is found, because the
+count would point at the wrong function: the settings footer went from 50 calls to 89 in one update.
+
+Byte signatures would be as fast but break with the compiled code and don't carry over to ARM.
+Similarity matching (kuna's `bsim`, Diaphora, BinDiff) is too heavy here: `kuna bsim compare` on one
+pair of functions had taken over 100 s of CPU and 10.8 GB without finishing when it was stopped.
 
 Struct field offsets come from a reference build. We compile the matching GPUI commit with the
 pinned rustc (`739adecd...`) and read the layouts out of its debug info. Rust reorders fields per

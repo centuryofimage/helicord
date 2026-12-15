@@ -43,3 +43,18 @@ va = 0x148ea3206
 
 [footer.build]
 va = 0x1475d4930
+
+[gpui.font]
+va = 0x14a62a9f0
+
+[gpui.shared_string_new]
+va = 0x14a7ba007
+
+[gpui.shape_line]
+va = 0x14a4851e0
+
+[gpui.shaped_line_paint]
+va = 0x14a681e50
+
+[gpui.shaped_line_drop]
+va = 0x1491a9d00

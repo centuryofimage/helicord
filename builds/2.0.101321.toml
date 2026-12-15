@@ -350,26 +350,31 @@ how = "Window::paint_svg(window, &Bounds, path SharedString (moved, dropped), da
 # drops the Font, calls ShapedLine::paint, then drops the ShapedLine.
 
 [gpui.font]
+find = "call:4/9 find.draw_glyph"
 kind = "fn"
 va = 0x149cf65e0
 how = "gpui::font(family: &'static str) -> Font: (out *Font (48 bytes), ptr, len). The call right after the lea of 'AI Visual Identity Glyphs' in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25)"
 
 [gpui.shared_string_new]
+find = "call:3/9 find.draw_glyph"
 kind = "fn"
 va = 0x14aefc9a9
 how = "SmolStr::new(&str) -> SharedString: (out *SharedString, ptr, len). Inline when it fits (helper 0x14aefc880), else allocates an Arc<str> and sets the tag byte to 0x19. In leyline's ai/glyph.rs function 0x148a91350 it makes the glyph's text (rdx = ptr, r8 = len) before font() is called"
 
 [gpui.shape_line]
+find = "call:5/9 find.draw_glyph"
 kind = "fn"
 va = 0x1495ef940
 how = "#[track_caller] WindowTextSystem::shape_line(out *ShapedLine (0xba8 bytes), &WindowTextSystem, text *SharedString (moved), font_size f32, runs ptr, runs len, force_width tag u32, force_width f32, &Location) -> out. The call in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25) whose stack args end with the glyph.rs Location. It wraps the real shape_line 0x149da6450"
 
 [gpui.shaped_line_paint]
+find = "call:7/9 find.draw_glyph"
 kind = "fn"
 va = 0x149d86eb0
 how = "ShapedLine::paint(&ShapedLine, x f32, y f32, line_height f32, align u8, align_width tag u32, align_width f32, window, cx) -> anyhow::Result<()> (0 = Ok). The call after shape_line in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25); it reads layout at +0x18 and the decoration SmallVec capacity at +0xba0, then calls paint_line 0x149a9f100 (text_system/line.rs)"
 
 [gpui.shaped_line_drop]
+find = "call:8/9 find.draw_glyph"
 kind = "fn"
 va = 0x1485ea380
 how = "drop_in_place::<ShapedLine>: the last call on the ShapedLine (rbp-0x38) in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25)"
