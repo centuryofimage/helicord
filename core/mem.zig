@@ -52,6 +52,15 @@ pub fn readable(p: usize, len: usize) bool {
     return true;
 }
 
+/// True if [p, p+len) is in one region that can be written. Not cached.
+pub fn writable(p: usize, len: usize) bool {
+    if (p < 0x10000 or p > 0x7fff_ffff_ffff or len == 0) return false;
+    var info: MemoryBasicInformation = undefined;
+    if (VirtualQuery(@ptrFromInt(p), &info, @sizeOf(MemoryBasicInformation)) == 0) return false;
+    const PAGE_READWRITE = 0x04;
+    return info.state == MEM_COMMIT and info.protect == PAGE_READWRITE and p + len <= info.base + info.region_size;
+}
+
 /// Drop the cache. Called once per layout pass, so a region freed between
 /// passes is never trusted.
 pub fn forget() void {

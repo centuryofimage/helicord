@@ -26,6 +26,8 @@ pub const Event = struct {
 
 /// Whether any plugin wants events of this name. Called on worker threads.
 var wanted: *const fn (name: []const u8) bool = undefined;
+/// Lets plugins change the payload in place. Called on worker threads.
+var edit: *const fn (name: []const u8, json: []u8) void = undefined;
 var deliver: *const fn (e: *const Event) void = undefined;
 
 var record_size: usize = 0;
@@ -40,6 +42,7 @@ pub fn start(
     b: *const builds.Build,
     at: *const fn (u64) usize,
     wants: *const fn (name: []const u8) bool,
+    edits: *const fn (name: []const u8, json: []u8) void,
     to: *const fn (e: *const Event) void,
 ) hook.Error!void {
     const e = b.events;
@@ -48,6 +51,7 @@ pub fn start(
     record_name = @intCast(e.record_name.value);
     record_json = @intCast(e.record_json.value);
     wanted = wants;
+    edit = edits;
     deliver = to;
     ui_thread.init(&drain);
     try hook.attach(at(e.dispatch_apply.va), Hooks);
@@ -76,6 +80,8 @@ fn read(r: usize) bool {
     // READY's payload isn't JSON text on 2.0.101321.
     if (json[0] != '{' and json[0] != '[') return false;
     push(@as(*align(1) const u64, @ptrFromInt(r + record_sequence)).*, name, json) catch return false;
+    // After the copy, so plugins' own `event` sees what really came.
+    if (mem.writable(@intFromPtr(json.ptr), json.len)) edit(name, @constCast(json));
     return true;
 }
 

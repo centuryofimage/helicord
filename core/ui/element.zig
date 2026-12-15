@@ -52,6 +52,8 @@ const style_len = 0x278;
 const style_size = 0x1d8; // Style.size: two Lengths, width then height
 const style_flex_basis = 0x228; // a Length
 const style_flex_grow = 0x260; // f32, then flex_shrink
+const style_inset = 0x1b8; // four Lengths
+const style_position = 0x26d; // u8: 0 Relative, 1 Absolute
 const length_pixels: u32 = 0;
 const length_auto: u32 = 0xffffffff;
 
@@ -91,7 +93,8 @@ pub const Base = struct {
 };
 
 /// The `AnyElement` for one of our elements. `T` has `base: Base` as its
-/// first field and `size(*T) [2]f32` and `draw(*T, *Painter)`.
+/// first field and `size(*T) [2]f32` and `draw(*T, *Painter)`. With
+/// `overlay(*T) bool` true, it covers its parent instead of having a size.
 pub fn any(comptime T: type, el: *T) AnyElement {
     comptime std.debug.assert(@offsetOf(T, "base") == 0);
     return .{ .valid = &valid, .data = el, .vtable = &Vtable(T).table };
@@ -110,6 +113,14 @@ fn Vtable(comptime T: type) type {
             // The template is `flex: 1`; ours keep the size they ask for.
             std.mem.writeInt(u32, style[style_flex_basis..][0..4], length_auto, .little);
             @memset(style[style_flex_grow..][0..8], 0);
+            if (@hasDecl(T, "overlay") and el.overlay()) {
+                // Absolute, 0 from each side: covers the parent, takes no space.
+                style[style_position] = 1;
+                @memset(style[style_inset..][0..32], 0);
+                @memset(style[style_size..][0..16], 0);
+                std.mem.writeInt(u32, style[style_size..][0..4], length_auto, .little);
+                std.mem.writeInt(u32, style[style_size + 8 ..][0..4], length_auto, .little);
+            }
             el.base.layout_id = request_layout_fn(window, &style, null, null, cx);
             return el.base.layout_id;
         }

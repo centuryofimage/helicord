@@ -105,12 +105,14 @@ fn answer(_: usize, _: ?*anyopaque) void {
 /// The tree under the first Div called `id`, the first 8 for `id*`, or
 /// its parent for `^id`.
 fn dump(wanted: []const u8) void {
-    const many = std.mem.endsWith(u8, wanted, "*");
     const around = std.mem.startsWith(u8, wanted, "^");
-    const id = std.mem.trim(u8, wanted, "^*");
+    var id = std.mem.trimStart(u8, wanted, "^");
+    // `name*` is many of them; `name-*` one whose id ends in numbers.
+    const many = std.mem.endsWith(u8, id, "*") and !std.mem.endsWith(u8, id, "-*") or std.mem.endsWith(u8, id, "**");
+    if (many) id = id[0 .. id.len - 1];
     var n: usize = 0;
     for (recs[0..rec_count], 0..) |*r, i| {
-        if (!std.mem.eql(u8, r.id[0..r.id_len], id)) continue;
+        if (!@import("../watch.zig").idMatches(id, r.id[0..r.id_len])) continue;
         if (around and r.parent != none) {
             var buf: [256]u8 = undefined;
             log.info("inspect: {s}, the parent of #{s}:", .{ selector(r.parent, &buf), id });

@@ -139,6 +139,8 @@ pub const Build = struct {
         channel_row: Slot = .{},
         /// Above the server list, under the home button.
         server_list: Slot = .{},
+        /// A message in the chat.
+        message: Slot = .{},
     } = .{},
 
     /// The image base the addresses in a build file are written against.
@@ -329,6 +331,9 @@ test "parse a build file" {
         \\[slots.server_list]
         \\selector = "#a"
         \\at = "first"
+        \\[slots.message]
+        \\selector = "#a-*"
+        \\at = "last"
         \\[settings.sidebar_experience]
         \\va = 8
         \\[settings.sidebar_visible]

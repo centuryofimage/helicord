@@ -463,3 +463,8 @@ how = "a channel's row in the channel list; its ancestor ch-wrap carries the cha
 selector = "#home"
 at = "last"
 how = "the server rail is a list and its first item, the home button, has element_id home; what we add makes that item taller and the servers move down"
+
+[slots.message]
+selector = "#chat-messages-*"
+at = "last"
+how = "a message's outermost Div: author_id chat-messages-<channel>-<message>, element_id msg carrying the message id"

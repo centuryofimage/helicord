@@ -69,6 +69,9 @@ typedef struct WoyElementDesc {
      * has none). Set the size and return nonzero, or return 0 to add nothing
      * there. Slots whose place repeats, such as "member_name", need this. */
     int (*measure)(void *user, const WoyApi *api, uint64_t key, float *width, float *height);
+    /* Nonzero: covers the Div it's added to and takes no space, so the size is
+     * ignored. element_size gives the real one. Doesn't block clicks. */
+    int overlay;
 } WoyElementDesc;
 
 /* A gateway event: https://docs.discord.com/developers/events/gateway-events,
@@ -115,6 +118,7 @@ struct WoyApi {
      *     "channel_row"      the right end of a channel in the channel list;
      *                        key: channel id
      *     "server_list"      above the server list
+     *     "message"          a message in the chat; key: message id
      *
      * Slots are mapped per Discord build, so prefer them. `where` can also be
      * a raw watcher selector for trying things out: a chain of `#id` and child
@@ -176,6 +180,9 @@ struct WoyApi {
     /* The server and channel last shown; 0 if none yet. */
     uint64_t (*current_guild)(void);
     uint64_t (*current_channel)(void);
+
+    /* An element's size as laid out. From draw. */
+    void (*element_size)(WoyElement *e, float *width, float *height);
 };
 
 /* An author, as Equicord lists them (Devs in src/utils/constants.ts). */
@@ -211,6 +218,12 @@ typedef struct WoyPlugin {
     void (*toggled)(const WoyApi *api, int on);
     /* Nonzero: on until the user turns it off. Others start off. */
     int enabled_by_default;
+    /* Change an event from `events` before Discord sees it, in place: the JSON
+     * has to stay valid and keep its length. `event` still gets the original.
+     * Runs on Discord's own threads, several at once, with Discord waiting: be
+     * quick, share state only through atomics, and don't call the API. Neither
+     * string is NUL-terminated. Only while the plugin is on. */
+    void (*edit_event)(const char *name, size_t name_len, char *json, size_t json_len);
 } WoyPlugin;
 
 #ifdef _WIN32

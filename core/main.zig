@@ -74,7 +74,7 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
     } else |err| log.info("input: no mouse input ({t}), the Woycord page won't respond", .{err});
     user_settings.start(b, &at) catch log.info("user settings: could not hook user_settings.state_read", .{});
     plugins.startAll();
-    events.start(b, &at, &plugins.wantsEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
+    events.start(b, &at, &plugins.wantsEvent, &plugins.editEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
     // Last: rules are only added before the watcher runs.
     watch.start(b, &at) catch {
         log.info("watch: could not hook gpui.div_layout_closure, nothing added", .{});

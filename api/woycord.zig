@@ -35,6 +35,7 @@ pub const DrawFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element, d: ?*Dra
 pub const ClickFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element) callconv(.c) void;
 pub const MeasureFn = fn (user: ?*anyopaque, api: ApiPtr, key: u64, width: [*c]f32, height: [*c]f32) callconv(.c) c_int;
 pub const EventFn = fn (api: ApiPtr, e: [*c]const Event) callconv(.c) void;
+pub const EditEventFn = fn (name: [*c]const u8, name_len: usize, json: [*c]u8, json_len: usize) callconv(.c) void;
 pub const TimerFn = fn (user: ?*anyopaque, api: ApiPtr) callconv(.c) void;
 pub const StartFn = fn (api: ApiPtr) callconv(.c) c_int;
 
@@ -170,6 +171,12 @@ pub const Api = struct {
 
     pub fn themeColor(a: Api, which: ThemeColor) Color {
         return a.raw.theme_color.?(@backingInt(which));
+    }
+
+    pub fn elementSize(a: Api, e: ?*Element) [2]f32 {
+        var s: [2]f32 = .{ 0, 0 };
+        a.raw.element_size.?(e, &s[0], &s[1]);
+        return s;
     }
 
     pub fn elementKey(a: Api, e: ?*Element) u64 {

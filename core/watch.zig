@@ -10,7 +10,7 @@
 //! A Div's id is its aria author_id, else the string in its element_id
 //! (leyline components such as Button set only that). A selector is a chain
 //! of steps joined by `>`, each the direct parent of the next: `#id` (a Div
-//! with that id) or `N` (the Nth Div child of the step before), as in
+//! with that id; `#name-*` for ids ending in numbers) or `N` (the Nth Div child of the step before), as in
 //! `#account-row > #el` or `#settings-footer-version > 0`. The inspector
 //! (inspect.zig) prints them.
 //!
@@ -197,6 +197,23 @@ const Hooks = struct {
     }
 };
 
+/// `name`, or `name-*` for ids that end in numbers, like
+/// `chat-messages-<channel>-<message>`.
+pub fn idMatches(want: []const u8, have: []const u8) bool {
+    if (!std.mem.endsWith(u8, want, "*")) return std.mem.eql(u8, want, have);
+    const prefix = want[0 .. want.len - 1];
+    if (!std.mem.startsWith(u8, have, prefix) or have.len == prefix.len) return false;
+    for (have[prefix.len..]) |c| if (!std.ascii.isDigit(c) and c != '-') return false;
+    return true;
+}
+
+test "ids that end in numbers" {
+    try std.testing.expect(idMatches("chat-messages-*", "chat-messages-12-34"));
+    try std.testing.expect(!idMatches("chat-messages-*", "chat-messages-section"));
+    try std.testing.expect(!idMatches("chat-messages-*", "chat-messages-"));
+    try std.testing.expect(!idMatches("msg", "msg-1"));
+}
+
 /// Whether the innermost Divs of `frames` (the current one last) are the
 /// selector's steps.
 fn matches(s: Selector, frames: []const Frame) bool {
@@ -205,7 +222,7 @@ fn matches(s: Selector, frames: []const Frame) bool {
     for (s.steps, tail) |step, f| switch (step) {
         .id => |want| {
             const have = f.id orelse return false;
-            if (!std.mem.eql(u8, have, want)) return false;
+            if (!idMatches(want, have)) return false;
         },
         .index => |n| if (f.index != n) return false,
     };

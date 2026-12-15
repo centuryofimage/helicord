@@ -191,6 +191,15 @@ pub fn wantsEvent(name: []const u8) bool {
     return false;
 }
 
+/// On Discord's worker threads, so plugins can't call the API from here.
+pub fn editEvent(name: []const u8, json: []u8) void {
+    for (list[0..count]) |*p| {
+        if (!p.on or !takesEvents(p) or !asksFor(p, name)) continue;
+        const f = p.raw.?.edit_event orelse continue;
+        f(name.ptr, name.len, json.ptr, json.len);
+    }
+}
+
 pub fn deliverEvent(e: *const events.Event) void {
     const ev: h.WoyEvent = .{ .name = e.name.ptr, .json = e.json.ptr, .json_len = e.json.len, .sequence = e.sequence };
     for (list[0..count], 0..) |*p, i| {
@@ -217,6 +226,7 @@ var api: h.WoyApi = .{
     .theme_color = &themeColor,
     .svg = &apiSvg,
     .element_key = &elementKey,
+    .element_size = &elementSize,
     .text_styled = &textStyled,
     .text_width = &textWidth,
     .option_int = &optionInt,
@@ -229,6 +239,12 @@ var api: h.WoyApi = .{
 fn elementKey(e: ?*h.WoyElement) callconv(.c) u64 {
     const el: *Instance = @ptrCast(@alignCast(e orelse return 0));
     return el.key;
+}
+
+fn elementSize(e: ?*h.WoyElement, w: [*c]f32, hh: [*c]f32) callconv(.c) void {
+    const el: *Instance = @ptrCast(@alignCast(e orelse return));
+    w.* = el.base.bounds.w;
+    hh.* = el.base.bounds.h;
 }
 
 fn textStyled(d: ?*h.WoyDraw, x: f32, y: f32, s: [*c]const u8, c: h.WoyColor, size: f32, weight: f32) callconv(.c) void {
@@ -386,6 +402,10 @@ const Instance = struct {
 
     pub fn size(self: *Instance) [2]f32 {
         return .{ self.width, self.height };
+    }
+
+    pub fn overlay(self: *Instance) bool {
+        return self.of.desc.overlay != 0;
     }
 
     pub fn prepared(self: *Instance, window: *anyopaque) void {
