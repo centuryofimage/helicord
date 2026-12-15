@@ -217,6 +217,11 @@ pub const Api = struct {
         return a.raw.set_timer.?(ms, f, user) == 0;
     }
 
+    /// A clock that only goes forward.
+    pub fn nowMs(a: Api) u64 {
+        return a.raw.now_ms.?();
+    }
+
     pub fn currentGuild(a: Api) u64 {
         return a.raw.current_guild.?();
     }

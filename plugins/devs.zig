@@ -22,3 +22,4 @@ pub const Nickyux: Author = .{ .name = "Nickyux", .discord_id = 4271463056519987
 pub const Kyuuhachi: Author = .{ .name = "Kyuuhachi", .discord_id = 236588665420251137 };
 pub const sadan: Author = .{ .name = "sadan", .discord_id = 521819891141967883 };
 pub const f3tch: Author = .{ .name = "f3tch", .discord_id = 1016388460929626174 };
+pub const arHSM: Author = .{ .name = "arHSM", .discord_id = 841509053422632990 };

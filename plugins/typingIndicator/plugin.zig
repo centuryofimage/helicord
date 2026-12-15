@@ -18,8 +18,7 @@
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
 //
-// Not ported yet: avatars of who is typing, the tooltip with their names, and
-// leaving out muted channels and blocked or ignored users.
+// Not ported yet: avatars of who is typing, and leaving out muted channels and blocked or ignored users.
 
 const std = @import("std");
 const woy = @import("woycord");
@@ -44,7 +43,18 @@ pub const plugin: woy.Plugin = .{
 const lasts_ms = 10_000;
 const frame_ms = 150;
 
-const Typer = struct { channel: u64, user: u64, left_ms: i32 };
+const Typer = struct {
+    channel: u64,
+    user: u64,
+    left_ms: i32,
+    /// As the server shows it; empty if the event didn't say.
+    name: [128]u8 = undefined,
+    name_len: usize = 0,
+
+    fn shown(t: *const Typer) []const u8 {
+        return if (t.name_len > 0) t.name[0..t.name_len] else "Someone";
+    }
+};
 var typers: [256]Typer = undefined;
 var typer_count: usize = 0;
 var frame: u32 = 0;
@@ -55,9 +65,11 @@ fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
     var arena: std.heap.ArenaAllocator = .init(std.heap.smp_allocator);
     defer arena.deinit();
     if (woy.isEvent(e, "TYPING_START")) {
-        const T = struct { channel_id: []const u8, user_id: []const u8 };
+        const User = struct { username: []const u8 = "", global_name: ?[]const u8 = null };
+        const T = struct { channel_id: []const u8, user_id: []const u8, member: ?struct { nick: ?[]const u8 = null, user: User = .{} } = null };
         const t = woy.payload(T, arena.allocator(), e) orelse return;
-        begin(woy.id(t.channel_id), woy.id(t.user_id));
+        const name = if (t.member) |m| m.nick orelse m.user.global_name orelse m.user.username else "";
+        begin(woy.id(t.channel_id), woy.id(t.user_id), name);
         if (!ticking) ticking = api.setTimer(frame_ms, &tick, null);
     } else {
         const M = struct { channel_id: []const u8, author: struct { id: []const u8 } };
@@ -67,10 +79,16 @@ fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
     api.redraw();
 }
 
-fn begin(channel: u64, user: u64) void {
+fn begin(channel: u64, user: u64, name: []const u8) void {
     _ = finish(channel, user);
     if (typer_count == typers.len) return;
-    typers[typer_count] = .{ .channel = channel, .user = user, .left_ms = lasts_ms };
+    const t = &typers[typer_count];
+    t.* = .{ .channel = channel, .user = user, .left_ms = lasts_ms };
+    // Names are 32 characters at most, so 128 bytes; longer is bogus.
+    if (name.len <= t.name.len) {
+        @memcpy(t.name[0..name.len], name);
+        t.name_len = name.len;
+    }
     typer_count += 1;
 }
 
@@ -151,22 +169,48 @@ fn draw(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, d: ?*woy.Draw) callco
     }
 }
 
+fn describe(buf: []u8, channel: u64) ?[]const u8 {
+    var who: [3][]const u8 = undefined;
+    var n: usize = 0;
+    for (typers[0..typer_count]) |*t| if (t.channel == channel) {
+        if (n < who.len) who[n] = t.shown();
+        n += 1;
+    };
+    return switch (n) {
+        0 => null,
+        1 => std.fmt.bufPrint(buf, "{s} is typing...", .{who[0]}) catch null,
+        2 => std.fmt.bufPrint(buf, "{s} and {s} are typing...", .{ who[0], who[1] }) catch null,
+        3 => std.fmt.bufPrint(buf, "{s}, {s} and {s} are typing...", .{ who[0], who[1], who[2] }) catch null,
+        else => "Several people are typing...",
+    };
+}
+
+fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, tip: [*c]woy.Tooltip) callconv(.c) c_int {
+    var buf: [480]u8 = undefined;
+    woy.setTooltip(tip, "{s}", .{describe(&buf, woy.Api.of(raw).elementKey(self)) orelse return 0});
+    return 1;
+}
+
 fn start(raw: woy.ApiPtr) callconv(.c) c_int {
-    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure };
+    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip };
     return if (woy.Api.of(raw).addElement("channel_row", &desc) != null) 0 else 1;
 }
 
 test "typing starts, stops and runs out" {
     typer_count = 0;
-    begin(5, 1);
-    begin(5, 1);
-    begin(5, 2);
-    begin(6, 3);
+    begin(5, 1, "Ann");
+    begin(5, 1, "Ann");
+    begin(5, 2, "Bo");
+    begin(6, 3, "");
     try std.testing.expectEqual(3, typer_count);
+    var buf: [480]u8 = undefined;
+    try std.testing.expectEqualStrings("Ann and Bo are typing...", describe(&buf, 5).?);
+    try std.testing.expectEqualStrings("Someone is typing...", describe(&buf, 6).?);
+    try std.testing.expectEqual(null, describe(&buf, 7));
     try std.testing.expect(finish(6, 3));
     try std.testing.expect(!typing(6));
     expire(lasts_ms - 1);
-    begin(5, 2);
+    begin(5, 2, "Bo");
     expire(1);
     try std.testing.expectEqual(1, typer_count);
     try std.testing.expect(typing(5));

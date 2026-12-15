@@ -69,6 +69,13 @@ pub fn ensure() void {
     post();
 }
 
+extern "kernel32" fn GetTickCount64() callconv(.winapi) u64;
+
+/// Milliseconds since the machine started.
+pub fn now() u64 {
+    return GetTickCount64();
+}
+
 /// Take the window and its timers down. UI thread only; also from a timer.
 pub fn stop() void {
     const h = hwnd.swap(0, .acq_rel);

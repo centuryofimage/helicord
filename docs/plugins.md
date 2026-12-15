@@ -81,6 +81,12 @@ Key pitfalls, both seen live:
   has to take its space from the first frame, or the next item overlaps it. Adding to the side is
   safe.
 
+## Tooltips
+
+Set `tooltip` on an element and fill in the text with `woy.setTooltip`; return 0 for none. It gets
+the cursor's place in the element, and `about_*` narrows the tooltip to a part, as MemberCount does
+for each count. The core draws it over the whole window (`core/ui/tooltip.zig`).
+
 ## Options
 
 `options` takes `boolOption`, `intOption`, `selectOption` and `stringOption`. The plugin's page on

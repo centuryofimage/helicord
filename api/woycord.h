@@ -57,7 +57,7 @@ typedef struct WoyTooltip {
     /* In: where the cursor is, from the element's top left. */
     float x, y;
     /* In: the whole element. Change them to point at a part of it. */
-    float about_x, about_w;
+    float about_x, about_y, about_w, about_h;
     /* Out: NUL-terminated UTF-8; \n starts a new line. */
     char text[512];
 } WoyTooltip;
@@ -196,6 +196,9 @@ struct WoyApi {
 
     /* An element's size as laid out. From draw. */
     void (*element_size)(WoyElement *e, float *width, float *height);
+
+    /* Milliseconds on a clock that only goes forward, for measuring time. */
+    uint64_t (*now_ms)(void);
 };
 
 /* An author, as Equicord lists them (Devs in src/utils/constants.ts). */

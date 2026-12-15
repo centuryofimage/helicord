@@ -229,6 +229,7 @@ var api: h.WoyApi = .{
     .svg = &apiSvg,
     .element_key = &elementKey,
     .element_size = &elementSize,
+    .now_ms = &nowMs,
     .text_styled = &textStyled,
     .text_width = &textWidth,
     .option_int = &optionInt,
@@ -310,6 +311,10 @@ fn runTimer(i: usize, user: ?*anyopaque) void {
     calling = p.plugin;
     defer calling = null;
     f(user, &api);
+}
+
+fn nowMs() callconv(.c) u64 {
+    return ui_thread.now();
 }
 
 fn currentGuild() callconv(.c) u64 {
@@ -512,7 +517,9 @@ fn currentTip(at: [2]f32) ?tooltip.Tip {
     tip.x = at[0] - b.x;
     tip.y = at[1] - b.y;
     tip.about_x = 0;
+    tip.about_y = 0;
     tip.about_w = b.w;
+    tip.about_h = b.h;
     tip.text[0] = 0;
     calling = el.of.plugin;
     defer calling = null;
@@ -520,7 +527,7 @@ fn currentTip(at: [2]f32) ?tooltip.Tip {
     const all_text: []const u8 = @ptrCast(&tip.text);
     return .{
         .text = all_text[0 .. std.mem.indexOfScalar(u8, all_text, 0) orelse return null],
-        .about = .{ .x = b.x + tip.about_x, .y = b.y, .w = tip.about_w, .h = b.h },
+        .about = .{ .x = b.x + tip.about_x, .y = b.y + tip.about_y, .w = tip.about_w, .h = tip.about_h },
     };
 }
 var pressed: ?Target = null;
