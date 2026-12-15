@@ -18,6 +18,11 @@
 //! Output is TSV: entry, verdict, old address, new address, then each method's
 //! answer. The verdict is `sure` when a method is clear and none disagrees,
 //! `check` when there's an answer but not a clear one, `none` otherwise.
+//! An entry with a `value` (a struct offset) can't be looked up, only checked:
+//! the second table says what number now sits where the old one was, over all
+//! functions that still match. Different structs share offsets, so a split vote
+//! isn't necessarily a move.
+//!
 //! `constants` are the numbers that differ in a same-size match apart from
 //! addresses, old>new: a struct field that moved shows up there.
 
@@ -30,6 +35,7 @@ const usage =
 ;
 
 const Entry = struct { name: []const u8, va: u64 };
+const Lists = struct { addresses: []Entry, values: []Entry };
 const Match = struct { va: u64, score: f32, second: f32 = 0 };
 
 /// Below this a same-size match isn't one. Right ones score 0.8 to 1, the
@@ -105,7 +111,8 @@ pub fn main(init: std.process.Init) !void {
     }
     const cwd = std.Io.Dir.cwd();
     const old = try Build.load(gpa, try cwd.readFileAlloc(io, args[1], gpa, .unlimited));
-    const entries = try parseEntries(gpa, try cwd.readFileAlloc(io, args[2], gpa, .unlimited));
+    const lists = try parseEntries(gpa, try cwd.readFileAlloc(io, args[2], gpa, .unlimited));
+    const entries = lists.addresses;
     const new = try Build.load(gpa, try cwd.readFileAlloc(io, args[3], gpa, .unlimited));
 
     const by_size = try gpa.alloc(?Match, entries.len);
@@ -154,6 +161,7 @@ pub fn main(init: std.process.Init) !void {
         if (size) |m| if (m.score >= good and answer == m.va) try printConstants(old, new, e.va, m.va, out);
         try out.print("\n", .{});
     }
+    try printValues(gpa, old, new, lists.values, out);
     try out.flush();
 }
 
@@ -338,17 +346,69 @@ fn matchRefs(gpa: std.mem.Allocator, old: Build, new: Build, entries: []const En
     return result;
 }
 
-fn parseEntries(gpa: std.mem.Allocator, text: []const u8) ![]Entry {
+/// Offsets under this are in every second function; a vote says nothing.
+const least_value = 0x200;
+
+fn printValues(gpa: std.mem.Allocator, old: Build, new: Build, values: []const Entry, out: *std.Io.Writer) !void {
+    const Tally = std.AutoArrayHashMapUnmanaged(u32, u32);
+    var tallies: std.AutoHashMapUnmanaged(u32, Tally) = .empty;
+    for (values) |v| if (v.va >= least_value and v.va < 1 << 31) try tallies.put(gpa, @intCast(v.va), .empty);
+    const max_matches = 400;
+    for (old.bin.sections) |s| if (s.code) {
+        var p: usize = 2;
+        while (p + 4 <= s.bytes.len) : (p += 1) {
+            if (s.bytes[p + 2] != 0 or s.bytes[p + 3] != 0) continue;
+            const tally = tallies.getPtr(std.mem.readInt(u32, s.bytes[p..][0..4], .little)) orelse continue;
+            // A 32-bit displacement: ModRM mod 2, maybe with a SIB byte after it.
+            const direct = s.bytes[p - 1] & 0xc0 == 0x80 and s.bytes[p - 1] & 7 != 4;
+            const sib = s.bytes[p - 2] & 0xc7 == 0x84;
+            if (!direct and !sib) continue;
+            var total: u32 = 0;
+            for (tally.values()) |n| total += n;
+            if (total >= max_matches) continue;
+            const piece = old.bin.pieceAt(s.va + p) orelse continue;
+            const code = old.bytesAt(piece.begin, piece.end - piece.begin) orelse continue;
+            if (code.len < 32) continue;
+            const m = new.mostLike(code) orelse continue;
+            if (m.score < good or m.score - m.second < 0.1) continue;
+            const there = new.bytesAt(m.va, code.len) orelse continue;
+            const at: usize = @intCast(s.va + p - piece.begin);
+            if (at < 2 or at + 4 > there.len or code[at - 1] != there[at - 1]) continue;
+            const gop = try tally.getOrPutValue(gpa, std.mem.readInt(u32, there[at..][0..4], .little), 0);
+            gop.value_ptr.* += 1;
+        }
+    };
+    try out.print("\nvalue\told\tnow (votes)\n", .{});
+    for (values) |v| {
+        try out.print("{s}\t0x{x}\t", .{ v.name, v.va });
+        const tally = tallies.get(std.math.cast(u32, v.va) orelse 0) orelse {
+            try out.print("too common to check\n", .{});
+            continue;
+        };
+        var t = tally;
+        t.sort(struct {
+            votes: []const u32,
+            pub fn lessThan(c: @This(), a: usize, b: usize) bool {
+                return c.votes[a] > c.votes[b];
+            }
+        }{ .votes = t.values() });
+        for (t.keys()[0..@min(t.count(), 6)], t.values()[0..@min(t.count(), 6)]) |k, n| try out.print("0x{x} ({d})  ", .{ k, n });
+        try out.print("\n", .{});
+    }
+}
+
+fn parseEntries(gpa: std.mem.Allocator, text: []const u8) !Lists {
     var out: std.ArrayList(Entry) = .empty;
+    var values: std.ArrayList(Entry) = .empty;
     var name: []const u8 = "";
     var lines = std.mem.splitScalar(u8, text, '\n');
     while (lines.next()) |raw| {
         const line = std.mem.trim(u8, raw, " \r");
         if (line.len > 2 and line[0] == '[') name = line[1 .. std.mem.indexOfScalar(u8, line, ']') orelse return error.BadLine];
-        if (!std.mem.startsWith(u8, line, "va = ")) continue;
-        var number = line["va = ".len..];
+        const list = if (std.mem.startsWith(u8, line, "va = ")) &out else if (std.mem.startsWith(u8, line, "value = ")) &values else continue;
+        var number = std.mem.trim(u8, line[std.mem.indexOfScalar(u8, line, '=').? + 1 ..], " ");
         number = number[0 .. std.mem.indexOfAny(u8, number, " #") orelse number.len];
-        try out.append(gpa, .{ .name = name, .va = try std.fmt.parseInt(u64, number, 0) });
+        try list.append(gpa, .{ .name = name, .va = try std.fmt.parseInt(u64, number, 0) });
     }
-    return out.items;
+    return .{ .addresses = out.items, .values = values.items };
 }

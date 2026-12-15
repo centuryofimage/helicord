@@ -396,7 +396,7 @@ fn apiLog(message: [*c]const u8) callconv(.c) void {
 }
 
 fn color(c: h.WoyColor) element.Hsla {
-    return @import("ui/mu.zig").hsla(.{ .r = @truncate(c >> 24), .g = @truncate(c >> 16), .b = @truncate(c >> 8), .a = @truncate(c) });
+    return theme.hsla(c);
 }
 
 fn painter(d: ?*h.WoyDraw) *element.Painter {

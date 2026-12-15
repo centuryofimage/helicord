@@ -13,6 +13,7 @@ const log = @import("../log.zig");
 const element = @import("element.zig");
 const font = @import("font.zig");
 const mem = @import("../mem.zig");
+const rust = @import("../rust.zig");
 
 /// A font at one size, as microui's `mu_Font` points to it.
 pub const Face = struct {
@@ -121,11 +122,10 @@ const SharedString = extern struct { bytes: [24]u8 align(8) };
 
 var string_fn: *const fn (out: *SharedString, ptr: [*]const u8, len: usize) callconv(.c) *SharedString = undefined;
 var font_fn: *const fn (out: *Font, ptr: [*]const u8, len: usize) callconv(.c) *Font = undefined;
-var shape_fn: *const fn (out: *ShapedLine, text_system: usize, text: *SharedString, size: f32, runs: [*]const TextRun, runs_len: usize, force_width_tag: u32, force_width: f32, location: *const anyopaque) callconv(.c) *ShapedLine = undefined;
+var shape_fn: *const fn (out: *ShapedLine, text_system: usize, text: *SharedString, size: f32, runs: [*]const TextRun, runs_len: usize, force_width_tag: u32, force_width: f32, location: *const rust.Location) callconv(.c) *ShapedLine = undefined;
 var paint_fn: *const fn (line: *const ShapedLine, x: f32, y: f32, line_height: f32, align_: u8, align_width_tag: u32, align_width: f32, window: *anyopaque, cx: *anyopaque) callconv(.c) ?*anyopaque = undefined;
 var drop_fn: *const fn (line: *ShapedLine) callconv(.c) void = undefined;
 var text_system_field: usize = 0;
-var location: *const anyopaque = undefined;
 
 /// Set once the addresses are in and the first shaped line passed its check.
 var ready = false;
@@ -146,7 +146,6 @@ pub fn init(b: *const builds.Build, at: *const fn (u64) usize) void {
     paint_fn = @ptrFromInt(at(g.shaped_line_paint.va));
     drop_fn = @ptrFromInt(at(g.shaped_line_drop.va));
     text_system_field = @intCast(g.window_text_system.value);
-    location = @ptrFromInt(at(g.track_caller_location.va));
     // Discord's text is tried on the first frame that has a window.
     ready = true;
 }
@@ -192,7 +191,7 @@ fn shape(out: *ShapedLine, w: *anyopaque, f: *const Face, s: []const u8, color: 
     std.mem.writeInt(u32, run.strikethrough[0..4], 2, .little);
     std.mem.writeInt(u32, run.underline[0..4], 2, .little);
     const arc = @as(*const usize, @ptrFromInt(@intFromPtr(w) + text_system_field)).*;
-    _ = shape_fn(out, arc + 0x10, &key, f.size, @ptrCast(&run), 1, 0, 0, location);
+    _ = shape_fn(out, arc + 0x10, &key, f.size, @ptrCast(&run), 1, 0, 0, &rust.location);
     if (!checked) {
         checked = true;
         const l = layoutOf(out);

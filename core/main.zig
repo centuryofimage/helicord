@@ -16,6 +16,9 @@ const log = @import("log.zig");
 const build_id = @import("build_id");
 const watch = @import("watch.zig");
 const element = @import("ui/element.zig");
+const text = @import("ui/text.zig");
+const font = @import("ui/font.zig");
+const theme = @import("ui/theme.zig");
 const panel = @import("ui/panel.zig");
 const pages = @import("ui/pages.zig");
 const inspect = @import("ui/inspect.zig");
@@ -109,12 +112,16 @@ fn start() u32 {
     return 0;
 }
 
+/// Like the version lines above it.
+const version_face: text.Face = .{ .size = 12, .weight = 400, .line_height = 16, .fallback = &font.small };
+var version_line: element.Text = .{ .text = "Woycord " ++ version, .face = &version_face, .color = theme.hsla(theme.text_muted) };
+
 /// What the core adds by itself, listed on the Woycord page like plugins.
 fn addOwnFeatures() void {
     const slot = slots.get("settings_footer") orelse return;
     const footer = slot.selector;
     if (plugins.begin("Version line", "Shows the Woycord version under Discord's in the settings footer.")) |i| {
-        _ = watch.add(.{ .selector = footer, .add = .{ .text = "Woycord " ++ version } });
+        _ = watch.add(.{ .selector = footer, .add = .{ .element = element.any(element.Text, &version_line) } });
         plugins.end(i);
     }
 }

@@ -76,7 +76,6 @@ pub const Build = struct {
         author_id: Value = .{},
         element_id: Value = .{},
         element_id_numbered: Value = .{},
-        track_caller_location: Addr = .{},
         window_request_layout: Addr = .{},
         layout_bounds: Addr = .{},
         paint_quad: Addr = .{},
@@ -96,10 +95,6 @@ pub const Build = struct {
         input_mouse_up: Value = .{},
         input_mouse_move: Value = .{},
         input_key_down: Value = .{},
-    } = .{},
-    leyline: struct {
-        text_small: Addr = .{},
-        into_any_element: Addr = .{},
     } = .{},
     settings: struct {
         sidebar_experience: Addr = .{},
@@ -281,8 +276,6 @@ test "parse a build file" {
         \\value = 0xd0
         \\[gpui.element_id]
         \\value = 0x390
-        \\[gpui.track_caller_location]
-        \\va = 3
         \\[gpui.window_request_layout]
         \\va = 5
         \\[gpui.layout_bounds]
@@ -405,10 +398,6 @@ test "parse a build file" {
         \\[slots.settings_footer]
         \\selector = "#settings-footer-version > 0"
         \\at = "last"
-        \\[leyline.text_small]
-        \\va = 1
-        \\[leyline.into_any_element]
-        \\va = 2
         \\[not.in.schema]
         \\va = 4
     ;
@@ -421,9 +410,9 @@ test "parse a build file" {
     try std.testing.expectEqual(@as(?u64, 0x10), b.user_settings.kinds.get("a.b"));
     try std.testing.expectEqualStrings("#account-row > #el", b.slots.user_area.selector);
 
-    const short = text[0..std.mem.indexOf(u8, text, "[leyline").?];
+    const short = text[0..std.mem.indexOf(u8, text, "[user_settings.state_read").?];
     try std.testing.expectError(error.MissingEntry, parse(short, &missing));
-    try std.testing.expectEqualStrings("leyline.text_small.va", missing);
+    try std.testing.expectEqualStrings("user_settings.state_read.va", missing);
 }
 
 test "the shipped build files parse" {

@@ -76,8 +76,6 @@ fn parseSteps(text: []const u8, out: []Step) ?usize {
 pub const Rule = struct {
     selector: Selector,
     add: union(enum) {
-        /// Discord's small text, through its own builder.
-        text: []const u8,
         /// One of our elements (element.zig).
         element: AnyElement,
         /// Asked for an element at every match, with the key; null adds
@@ -98,10 +96,7 @@ var interactivity_off: usize = 0; // below &children
 var author_id_off: usize = 0;
 var element_id_off: usize = 0;
 var numbered_tag: u8 = 0;
-var text_small: *const fn (*Text, *rust.String) callconv(.c) *Text = undefined;
-var into_any: *const fn (*AnyElement, *Text, *const anyopaque) callconv(.c) *AnyElement = undefined;
 var push_child: *const fn (*anyopaque, *AnyElement) callconv(.c) void = undefined;
-var location: *const anyopaque = undefined;
 
 var rule_store: [64]Rule = undefined;
 var rule_count: usize = 0;
@@ -118,7 +113,6 @@ pub fn rules() []Rule {
     return rule_store[0..rule_count];
 }
 
-const Text = extern struct { bytes: [0x310]u8 align(16) };
 const AnyElement = element.AnyElement;
 
 const Frame = struct {
@@ -147,10 +141,7 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void 
     author_id_off = b.gpui.author_id.value;
     element_id_off = b.gpui.element_id.value;
     numbered_tag = @intCast(b.gpui.element_id_numbered.value);
-    text_small = @ptrFromInt(at(b.leyline.text_small.va));
-    into_any = @ptrFromInt(at(b.leyline.into_any_element.va));
     push_child = @ptrFromInt(at(b.gpui.div_children_push.va));
-    location = @ptrFromInt(at(b.gpui.track_caller_location.va));
     try hook.attach(at(b.gpui.div_layout_closure.va), Hooks);
 }
 
@@ -231,14 +222,6 @@ fn matches(s: Selector, frames: []const Frame) bool {
 
 fn append(children: usize, r: *Rule, key: u64) void {
     switch (r.add) {
-        .text => |t| {
-            var s = rust.String.borrowed(t);
-            var text: Text = undefined;
-            var any: AnyElement = undefined;
-            _ = text_small(&text, &s);
-            _ = into_any(&any, &text, location);
-            push_child(@ptrFromInt(children), &any);
-        },
         .element => |e| {
             var any = e;
             push_child(@ptrFromInt(children), &any);

@@ -11,10 +11,11 @@ const builds = @import("builds.zig");
 const hook = @import("hook.zig");
 const log = @import("log.zig");
 const mem = @import("mem.zig");
+const rust = @import("rust.zig");
 
 const Guard = extern struct { words: [4]usize };
 
-var state_read: *const fn (out: *Guard, client: *const usize, location: *const anyopaque) callconv(.c) *Guard = undefined;
+var state_read: *const fn (out: *Guard, client: *const usize, location: *const rust.Location) callconv(.c) *Guard = undefined;
 var guard_drop: *const fn (guard: *Guard) callconv(.c) void = undefined;
 var get_bool: *const fn (settings: usize, kind: u8) callconv(.c) u8 = undefined;
 /// Result<(), Error>: the first i32 is -1 for Ok.
@@ -23,7 +24,6 @@ var set_bool: *const fn (out: *SetResult, client: *const usize, kind: u8, value:
 var settings_field: usize = 0;
 var own_user_field: usize = 0;
 var own_id: u64 = 0;
-var location: *const anyopaque = undefined;
 
 /// The `Arc<Client>`: a pointer to its ArcInner, as Discord passes it.
 var client: usize = 0;
@@ -39,7 +39,6 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void 
     set_bool = @ptrFromInt(at(u.set_bool.va));
     settings_field = @intCast(u.settings_field.value);
     own_user_field = @intCast(u.own_user.value);
-    location = @ptrFromInt(at(b.gpui.track_caller_location.va));
     kinds = &b.user_settings.kinds;
     try hook.attach(at(u.state_read.va), Capture);
 }
@@ -75,7 +74,7 @@ pub fn kindOf(name: []const u8) ?u8 {
 pub fn get(kind: u8) ?bool {
     if (client == 0) return null;
     var g: Guard = undefined;
-    _ = state_read(&g, &client, location);
+    _ = state_read(&g, &client, &rust.location);
     defer guard_drop(&g);
     return get_bool(g.words[0] + settings_field, kind) != 0;
 }
@@ -84,7 +83,7 @@ pub fn get(kind: u8) ?bool {
 pub fn ownId() u64 {
     if (own_id != 0 or client == 0) return own_id;
     var g: Guard = undefined;
-    _ = state_read(&g, &client, location);
+    _ = state_read(&g, &client, &rust.location);
     defer guard_drop(&g);
     const shared = mem.read(usize, g.words[0] + own_user_field) orelse return 0;
     if (!mem.readable(shared + 0x10, 16)) return 0;

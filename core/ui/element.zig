@@ -17,6 +17,7 @@ const builds = @import("../builds.zig");
 const rust = @import("../rust.zig");
 const log = @import("../log.zig");
 const font = @import("font.zig");
+const text_mod = @import("text.zig");
 
 pub const Bounds = extern struct { x: f32 = 0, y: f32 = 0, w: f32 = 0, h: f32 = 0 };
 pub const Hsla = extern struct { h: f32, s: f32, l: f32, a: f32 };
@@ -104,7 +105,7 @@ pub fn any(comptime T: type, el: *T) AnyElement {
 fn Vtable(comptime T: type) type {
     return struct {
         fn requestLayout(el: *T, window: *anyopaque, cx: *anyopaque) callconv(.c) u64 {
-            @import("text.zig").setWindow(window);
+            text_mod.setWindow(window);
             // The callee takes the Style by value and drops it; the template
             // owns nothing on the heap, so a copy is safe to give away.
             var style = style_template;
@@ -246,25 +247,19 @@ pub const Quad = struct {
     }
 };
 
-/// One line of bitmap text.
+/// One line of text.
 pub const Text = struct {
     base: Base = .{},
     text: []const u8,
-    font: *const font.Font = &font.small,
-    scale: f32 = 1,
-    color: Hsla = white,
-    logged: bool = false,
+    face: *const text_mod.Face,
+    color: Hsla,
 
     pub fn size(self: *Text) [2]f32 {
-        return .{ @as(f32, @floatFromInt(self.font.width(self.text))) * self.scale, @as(f32, @floatFromInt(self.font.lineHeight())) * self.scale };
+        return .{ self.face.width(self.text), @floatFromInt(self.face.lineHeight()) };
     }
 
     pub fn draw(self: *Text, p: *Painter) void {
-        p.text(0, 0, self.text, self.font, self.scale, self.color);
-        if (!self.logged) {
-            self.logged = true;
-            log.info("element: text \"{s}\" painted with {d} quads at {d:.1},{d:.1}", .{ self.text, p.quads, p.origin.x, p.origin.y });
-        }
+        self.face.draw(p, 0, 0, self.text, self.color);
     }
 };
 

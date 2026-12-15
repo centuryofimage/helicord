@@ -28,6 +28,18 @@ pub const String = extern struct {
     }
 };
 
+/// `core::panic::Location`, which `#[track_caller]` functions take as a hidden
+/// last argument. They only keep it for panic messages and debugging.
+pub const Location = extern struct {
+    file: [*]const u8,
+    file_len: usize,
+    line: u32 = 1,
+    column: u32 = 1,
+};
+
+/// Ours, for every such call. They want a `&'static`, so it's a global.
+pub const location: Location = .{ .file = "woycord", .file_len = "woycord".len };
+
 /// GPUI's `SharedString` (a SmolStr). Byte 0 is the kind: 0..=23 inline text
 /// of that length (from byte 1), 24 a `&'static str` at +8, 25 an `Arc<str>`
 /// at +8 whose text starts 16 bytes in (after the two counts). 0xff is
