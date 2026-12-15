@@ -3,7 +3,7 @@
 //! fonts and emoji are Discord's, and each OS's font backend sits behind the
 //! same functions.
 //!
-//! All five entries come from one place in the binary: leyline's
+//! All six entries come from one place in the binary: leyline's
 //! `ai/glyph.rs` draws a glyph with exactly this sequence (see the build file).
 //! Without them, or if a self-check fails, text falls back to ProFont.
 
@@ -108,10 +108,13 @@ const TextRun = extern struct {
     }
 };
 
-/// SharedString (SmolStr, 24 bytes): first byte 0..=23 is an inline length
-/// with the text at +1; 24 is a &'static str at +8.
+/// SharedString (SmolStr, 24 bytes). We only make them with SmolStr::new,
+/// so longer text is an Arc<str> from Discord's allocator: shape_line moves
+/// ours into the ShapedLine, GPUI's line cache keeps a clone for a frame or
+/// two, and whoever drops the last one frees it.
 const SharedString = extern struct { bytes: [24]u8 align(8) };
 
+var string_fn: *const fn (out: *SharedString, ptr: [*]const u8, len: usize) callconv(.c) *SharedString = undefined;
 var font_fn: *const fn (out: *Font, ptr: [*]const u8, len: usize) callconv(.c) *Font = undefined;
 var shape_fn: *const fn (out: *ShapedLine, text_system: usize, text: *SharedString, size: f32, runs: [*]const TextRun, runs_len: usize, force_width_tag: u32, force_width: f32, location: *const anyopaque) callconv(.c) *ShapedLine = undefined;
 var paint_fn: *const fn (line: *const ShapedLine, x: f32, y: f32, line_height: f32, align_: u8, align_width_tag: u32, align_width: f32, window: *anyopaque, cx: *anyopaque) callconv(.c) ?*anyopaque = undefined;
@@ -132,6 +135,7 @@ pub var window: ?*anyopaque = null;
 
 pub fn init(b: *const builds.Build, at: *const fn (u64) usize) void {
     const g = b.gpui;
+    string_fn = @ptrFromInt(at(g.shared_string_new.va));
     font_fn = @ptrFromInt(at(g.font.va));
     shape_fn = @ptrFromInt(at(g.shape_line.va));
     paint_fn = @ptrFromInt(at(g.shaped_line_paint.va));
@@ -153,7 +157,8 @@ fn shape(out: *ShapedLine, w: *anyopaque, f: *const Face, s: []const u8, color: 
         _ = font_fn(&made, family.ptr, family.len);
         family_font = made;
     }
-    var key = sharedString(s) orelse return false;
+    var key: SharedString = undefined;
+    _ = string_fn(&key, s.ptr, s.len);
     var run: TextRun = .{
         .color = color,
         .font = family_font.?,
@@ -181,65 +186,10 @@ fn shape(out: *ShapedLine, w: *anyopaque, f: *const Face, s: []const u8, color: 
     return true;
 }
 
-// GPUI's line cache keeps the SharedString of every line it shapes, across
-// frames. Short text goes inline (copied); longer text is interned here and
-// handed over as &'static str, so it must never move or be freed.
-var arena: [64 * 1024]u8 = undefined;
-var arena_used: usize = 0;
-var interned: [1024]struct { hash: u64 = 0, start: u32 = 0, len: u32 = 0 } = @splat(.{});
-
-fn sharedString(s: []const u8) ?SharedString {
-    var out: SharedString = .{ .bytes = @splat(0) };
-    if (s.len <= 23) {
-        out.bytes[0] = @intCast(s.len);
-        @memcpy(out.bytes[1..][0..s.len], s);
-        return out;
-    }
-    const kept = intern(s) orelse {
-        logOnce(&arena_full, "text: string table full, long text not drawn");
-        return null;
-    };
-    out.bytes[0] = 24;
-    std.mem.writeInt(usize, out.bytes[8..16], @intFromPtr(kept.ptr), .little);
-    std.mem.writeInt(usize, out.bytes[16..24], kept.len, .little);
-    return out;
-}
-
-fn intern(s: []const u8) ?[]const u8 {
-    const h = std.hash.Wyhash.hash(0, s) | 1;
-    var i: usize = @intCast(h % interned.len);
-    for (0..interned.len) |_| {
-        const e = &interned[i];
-        if (e.hash == 0) {
-            if (arena_used + s.len > arena.len) return null;
-            const dest = arena[arena_used..][0..s.len];
-            @memcpy(dest, s);
-            e.* = .{ .hash = h, .start = @intCast(arena_used), .len = @intCast(s.len) };
-            arena_used += s.len;
-            return dest;
-        }
-        if (e.hash == h and std.mem.eql(u8, arena[e.start..][0..e.len], s)) return arena[e.start..][0..e.len];
-        i = (i + 1) % interned.len;
-    }
-    return null;
-}
-
 var paint_failed = false;
-var arena_full = false;
 
 fn logOnce(flag: *bool, comptime message: []const u8) void {
     if (flag.*) return;
     flag.* = true;
     log.info(message, .{});
-}
-
-test "short strings go inline, long ones are interned once" {
-    const a = sharedString("hello").?;
-    try std.testing.expectEqual(@as(u8, 5), a.bytes[0]);
-    try std.testing.expectEqualStrings("hello", a.bytes[1..6]);
-    const long = "a description longer than twenty-three bytes";
-    const b = sharedString(long).?;
-    const c = sharedString(long).?;
-    try std.testing.expectEqual(@as(u8, 24), b.bytes[0]);
-    try std.testing.expectEqualSlices(u8, &b.bytes, &c.bytes);
 }

@@ -282,7 +282,7 @@ kind = "fn"
 va = 0x149bd7970
 how = "Window::paint_svg(window, &Bounds, path SharedString (moved, dropped), data ptr, data len, &TransformationMatrix, &Hsla, &App) -> anyhow::Result<()>, 0 = Ok (kuna, matches upstream). Found from the string 'discord_mask_coverage' (svg_renderer/discord_mask_coverage.rs, in the fork only): anchor-scan gives the alpha-mask helper 0x149bedbd0; its only caller 0x149d7bce0; that one's only caller 0x149dc2cf0 has 'can't render at a zero size' (SvgRenderer::render_alpha_mask); its only caller 0x149b155e0 is the call slot of a closure vtable at 0x1552a32c0, and the one function that leas that vtable is paint_svg"
 
-# Text (core/ui/text.zig). All from one function, leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25). In order it calls
+# Text (core/ui/text.zig). All six from one function, leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25). In order it calls
 # font(family), shape_line through a #[track_caller] wrapper (Location glyph.rs:36:37 on the stack),
 # drops the Font, calls ShapedLine::paint, then drops the ShapedLine.
 
@@ -290,6 +290,11 @@ how = "Window::paint_svg(window, &Bounds, path SharedString (moved, dropped), da
 kind = "fn"
 va = 0x149cf65e0
 how = "gpui::font(family: &'static str) -> Font: (out *Font (48 bytes), ptr, len). The call right after the lea of 'AI Visual Identity Glyphs' in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25)"
+
+[gpui.shared_string_new]
+kind = "fn"
+va = 0x14aefc9a9
+how = "SmolStr::new(&str) -> SharedString: (out *SharedString, ptr, len). Inline when it fits (helper 0x14aefc880), else allocates an Arc<str> and sets the tag byte to 0x19. In leyline's ai/glyph.rs function 0x148a91350 it makes the glyph's text (rdx = ptr, r8 = len) before font() is called"
 
 [gpui.shape_line]
 kind = "fn"

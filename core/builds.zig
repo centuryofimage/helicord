@@ -81,6 +81,7 @@ pub const Build = struct {
         paint_quad: Addr = .{},
         paint_svg: Addr = .{},
         font: Addr = .{},
+        shared_string_new: Addr = .{},
         shape_line: Addr = .{},
         shaped_line_paint: Addr = .{},
         shaped_line_drop: Addr = .{},
@@ -254,6 +255,8 @@ test "parse a build file" {
         \\va = 17
         \\[gpui.font]
         \\va = 18
+        \\[gpui.shared_string_new]
+        \\va = 22
         \\[gpui.shape_line]
         \\va = 19
         \\[gpui.shaped_line_paint]
