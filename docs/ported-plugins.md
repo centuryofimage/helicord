@@ -20,7 +20,6 @@ each port. Vencord commit: `7d6d15f2`, checked out in `ref/vencord`.
 
 Most gaps above come down to a few things plugins can't do yet:
 
-- **Tooltips**: an element that floats over the rest, shown on hover.
 - **Discord's stores**: users' names and avatars, permissions, muted channels, relationships. READY
   has most of it but isn't JSON on 2.0.101321, so plugins only know what later events say.
 - **Profiles and messages**: no slots there yet.

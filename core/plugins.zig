@@ -19,6 +19,7 @@ const log = @import("log.zig");
 const user_settings = @import("user_settings.zig");
 const slots = @import("slots.zig");
 const theme = @import("ui/theme.zig");
+const tooltip = @import("ui/tooltip.zig");
 const config = @import("config.zig");
 const events = @import("events.zig");
 const ui_thread = @import("ui_thread.zig");
@@ -169,6 +170,7 @@ pub fn startAll() void {
     for (@import("bundled_plugins").list) |b| startPlugin(b.plugin, "built in");
     loadFolder();
     input.listen(.{ .mouse = &mouse });
+    tooltip.start(&currentTip);
 }
 
 // ---- Events --------------------------------------------------------------
@@ -414,8 +416,8 @@ const Instance = struct {
             const at = self.base.bounds;
             log.info("{s}: first shown at {d:.0},{d:.0}, {d:.0}x{d:.0}", .{ list[self.of.plugin].name, at.x, at.y, at.w, at.h });
         }
-        // Nothing to click: let the cursor move over it without redraws.
-        if (self.of.desc.click == null) return;
+        // Nothing to click or say: let the cursor move over it without redraws.
+        if (self.of.desc.click == null and self.of.desc.tooltip == null) return;
         const b = self.base.bounds;
         self.hitbox = input.insertHitbox(window, .{ b.x, b.y, b.w, b.h });
     }
@@ -497,6 +499,30 @@ const Target = struct {
 };
 
 var over: ?Target = null;
+
+var tip: h.WoyTooltip = undefined;
+/// A hash of the tooltip last seen by `mouse`: a new one needs a redraw.
+var tip_seen: u64 = 0;
+
+/// The tooltip of the element under the cursor (tooltip.zig asks).
+fn currentTip(at: [2]f32) ?tooltip.Tip {
+    const el = under() orelse return null;
+    const f = el.of.desc.tooltip orelse return null;
+    const b = el.base.bounds;
+    tip.x = at[0] - b.x;
+    tip.y = at[1] - b.y;
+    tip.about_x = 0;
+    tip.about_w = b.w;
+    tip.text[0] = 0;
+    calling = el.of.plugin;
+    defer calling = null;
+    if (f(el.of.desc.user, &api, @ptrCast(el), &tip) == 0) return null;
+    const all_text: []const u8 = @ptrCast(&tip.text);
+    return .{
+        .text = all_text[0 .. std.mem.indexOfScalar(u8, all_text, 0) orelse return null],
+        .about = .{ .x = b.x + tip.about_x, .y = b.y, .w = tip.about_w, .h = b.h },
+    };
+}
 var pressed: ?Target = null;
 
 fn under() ?*Instance {
@@ -509,11 +535,14 @@ fn under() ?*Instance {
     return null;
 }
 
-fn mouse(kind: input.Kind, _: [2]f32) bool {
+fn mouse(kind: input.Kind, at: [2]f32) bool {
     const el = under();
     const now: ?Target = if (el) |e| .{ .of = e.of, .key = e.key } else null;
     var changed = !Target.eql(now, over);
     over = now;
+    const seen = if (currentTip(at)) |t| std.hash.Wyhash.hash(@as(u32, @bitCast(t.about.x)), t.text) else 0;
+    changed = changed or seen != tip_seen;
+    tip_seen = seen;
     switch (kind) {
         .move => {},
         .down => pressed = now,

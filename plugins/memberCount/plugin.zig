@@ -18,7 +18,7 @@
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
 //
-// Not ported yet: the counts in the server tooltip, and the tooltips on the counts.
+// Not ported yet: the counts in the server tooltip.
 
 const std = @import("std");
 const woy = @import("woycord");
@@ -121,34 +121,59 @@ fn measure(_: ?*anyopaque, raw: woy.ApiPtr, _: u64, w: [*c]f32, h: [*c]f32) call
     return 1;
 }
 
-const Part = struct { icon: [*:0]const u8, icon_color: woy.Color, color: woy.Color, buf: [24]u8 = undefined, text: [*:0]const u8 = "", w: f32 = 0 };
+const Part = struct { kind: enum { online, total, voice }, n: u32, buf: [24]u8 = undefined, text: [*:0]const u8 = "", x: f32 = 0, w: f32 = 0 };
 
-fn draw(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
-    const api = woy.Api.of(raw);
+/// The counts shown and where, for drawing and for the tooltips.
+fn arrange(api: woy.Api, parts: *[3]Part) []Part {
     const guild = api.currentGuild();
-    const c = counts.get(guild) orelse return;
+    const c = counts.get(guild) orelse return &.{};
     const in_voice = if (api.optionBool("voiceActivity")) inVoice(guild) else 0;
-    const muted = api.themeColor(.text_muted);
-    var parts = [_]Part{
-        .{ .icon = online_icon, .icon_color = api.themeColor(.online), .color = api.themeColor(.online) },
-        .{ .icon = total_icon, .icon_color = api.themeColor(.offline), .color = muted },
-        .{ .icon = voice_icon, .icon_color = muted, .color = muted },
-    };
+    parts.* = .{ .{ .kind = .online, .n = c.online }, .{ .kind = .total, .n = c.total }, .{ .kind = .voice, .n = in_voice } };
     const shown = parts[0..if (in_voice > 0) 3 else 2];
     const gap = 12;
     var total: f32 = -gap;
-    const numbers = [_]u32{ c.online, c.total, in_voice };
-    for (shown, numbers[0..shown.len]) |*p, n| {
-        p.text = grouped(&p.buf, n);
+    for (shown) |*p| {
+        p.text = grouped(&p.buf, p.n);
         p.w = 16 + 5 + api.textWidth(p.text, 14, 400);
         total += p.w + gap;
     }
     var x = @max(4, (width - total) / 2);
-    for (shown) |p| {
-        api.svg(d, x, 11, 16, 16, p.icon, p.icon_color);
-        api.text(d, x + 21, 10, p.text, p.color);
+    for (shown) |*p| {
+        p.x = x;
         x += p.w + gap;
     }
+    return shown;
+}
+
+fn draw(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
+    const api = woy.Api.of(raw);
+    var parts: [3]Part = undefined;
+    for (arrange(api, &parts)) |p| {
+        const muted = api.themeColor(.text_muted);
+        const icon, const icon_color, const color = switch (p.kind) {
+            .online => .{ online_icon, api.themeColor(.online), api.themeColor(.online) },
+            .total => .{ total_icon, api.themeColor(.offline), muted },
+            .voice => .{ voice_icon, muted, muted },
+        };
+        api.svg(d, p.x, 11, 16, 16, icon, icon_color);
+        api.text(d, p.x + 21, 10, p.text, color);
+    }
+}
+
+fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, tip: [*c]woy.Tooltip) callconv(.c) c_int {
+    var parts: [3]Part = undefined;
+    for (arrange(woy.Api.of(raw), &parts)) |p| {
+        if (tip[0].x < p.x or tip[0].x >= p.x + p.w) continue;
+        tip[0].about_x = p.x;
+        tip[0].about_w = p.w;
+        switch (p.kind) {
+            .online => woy.setTooltip(tip, "{s} online in this channel", .{p.text}),
+            .total => woy.setTooltip(tip, "{s} total server members", .{p.text}),
+            .voice => woy.setTooltip(tip, "{s} members in voice", .{p.text}),
+        }
+        return 1;
+    }
+    return 0;
 }
 
 /// 12345 as 12,345.
@@ -169,7 +194,7 @@ fn grouped(buf: *[24]u8, n: u32) [*:0]const u8 {
 }
 
 fn start(raw: woy.ApiPtr) callconv(.c) c_int {
-    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure };
+    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip };
     return if (woy.Api.of(raw).addElement("member_list", &desc) != null) 0 else 1;
 }
 

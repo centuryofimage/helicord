@@ -19,8 +19,7 @@
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
 //
-// Not ported yet: the right-click Spotify menu, the tooltip, the old-icon
-// option and the Equicord Toolbox location.
+// Not ported yet: the right-click Spotify menu, the old-icon option and the Equicord Toolbox location.
 
 const woy = @import("woycord");
 const devs = @import("devs");
@@ -70,6 +69,12 @@ fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) cal
     }
 }
 
+fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, tip: [*c]woy.Tooltip) callconv(.c) c_int {
+    const sharing = woy.Api.of(raw).getUserSetting(setting) orelse return 0;
+    woy.setTooltip(tip, "{s} Game Activity", .{if (sharing) "Disable" else "Enable"});
+    return 1;
+}
+
 fn click(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element) callconv(.c) void {
     const api = woy.Api.of(raw);
     const sharing = api.getUserSetting(setting) orelse {
@@ -91,6 +96,7 @@ fn start(raw: woy.ApiPtr) callconv(.c) c_int {
         .height = size,
         .draw = &draw,
         .click = &click,
+        .tooltip = &tooltip,
     };
     return if (api.addElement("user_area", &button) != null) 0 else 1;
 }

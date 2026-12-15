@@ -52,6 +52,16 @@ typedef enum WoyThemeColor {
     WOY_COLOR_OFFLINE,
 } WoyThemeColor;
 
+/* A tooltip, filled in by an element's `tooltip` callback. */
+typedef struct WoyTooltip {
+    /* In: where the cursor is, from the element's top left. */
+    float x, y;
+    /* In: the whole element. Change them to point at a part of it. */
+    float about_x, about_w;
+    /* Out: NUL-terminated UTF-8; \n starts a new line. */
+    char text[512];
+} WoyTooltip;
+
 typedef struct WoyElementDesc {
     /* Size in logical pixels, unless `measure` is set. */
     float width, height;
@@ -72,6 +82,9 @@ typedef struct WoyElementDesc {
     /* Nonzero: covers the Div it's added to and takes no space, so the size is
      * ignored. element_size gives the real one. Doesn't block clicks. */
     int overlay;
+    /* Optional. What to show over the element while the cursor is on it.
+     * Return 0 for nothing. Called often: on mouse moves and while drawing. */
+    int (*tooltip)(void *user, const WoyApi *api, WoyElement *self, WoyTooltip *tip);
 } WoyElementDesc;
 
 /* A gateway event: https://docs.discord.com/developers/events/gateway-events,

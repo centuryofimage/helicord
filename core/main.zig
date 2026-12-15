@@ -181,6 +181,7 @@ test {
     _ = panel;
     _ = pages;
     _ = @import("ui/widgets.zig");
+    _ = @import("ui/tooltip.zig");
     _ = @import("ui/mu.zig");
     _ = @import("slots.zig");
     _ = @import("plugins.zig");

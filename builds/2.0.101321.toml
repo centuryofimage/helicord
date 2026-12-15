@@ -468,3 +468,8 @@ how = "the server rail is a list and its first item, the home button, has elemen
 selector = "#chat-messages-*"
 at = "last"
 how = "a message's outermost Div: author_id chat-messages-<channel>-<message>, element_id msg carrying the message id"
+
+[slots.window]
+selector = "#root"
+at = "last"
+how = "the window's outermost Div, as large as the window, with nothing above it: `tools/live/inspect.sh /`"

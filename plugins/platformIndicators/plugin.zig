@@ -18,8 +18,8 @@
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
 //
-// Not ported yet: badges in profiles, icons in messages, your own sessions, the
-// tooltips, and colorMobileIndicator. The DM list is a Woycord addition.
+// Not ported yet: badges in profiles, icons in messages, your own sessions, and
+// colorMobileIndicator. The DM list is a Woycord addition.
 
 const std = @import("std");
 const woy = @import("woycord");
@@ -178,12 +178,34 @@ fn draw(user: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) 
     }
 }
 
+fn tooltip(user: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, tip: [*c]woy.Tooltip) callconv(.c) c_int {
+    const where = lookup(@ptrCast(user.?), woy.Api.of(raw).elementKey(self)) orelse return 0;
+    var x: f32 = 4;
+    for (platforms) |p| {
+        if (where.get(p) == .none) continue;
+        if (tip[0].x < x + size + gap) {
+            tip[0].about_x = x;
+            tip[0].about_w = size;
+            woy.setTooltip(tip, "{s}", .{switch (p) {
+                .desktop => "Desktop",
+                .web => "Web",
+                .mobile => "Mobile",
+                .embedded => "Embedded (Console or Game)",
+                .vr => "VR",
+            }});
+            return 1;
+        }
+        x += size + gap;
+    }
+    return 0;
+}
+
 fn start(raw: woy.ApiPtr) callconv(.c) c_int {
     const api = woy.Api.of(raw);
     var failed: c_int = 0;
     // The option that turns each place off is its `user`.
     for ([_][2][*:0]const u8{ .{ "member_name", "list" }, .{ "dm_name", "dms" } }) |place| {
-        const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .user = @ptrCast(@constCast(place[1])) };
+        const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip, .user = @ptrCast(@constCast(place[1])) };
         if (api.addElement(place[0], &desc) == null) failed += 1;
     }
     return if (failed == 2) 1 else 0;

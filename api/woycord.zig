@@ -34,6 +34,8 @@ pub const ThemeColor = enum(c_int) {
 pub const DrawFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element, d: ?*Draw) callconv(.c) void;
 pub const ClickFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element) callconv(.c) void;
 pub const MeasureFn = fn (user: ?*anyopaque, api: ApiPtr, key: u64, width: [*c]f32, height: [*c]f32) callconv(.c) c_int;
+pub const Tooltip = c.WoyTooltip;
+pub const TooltipFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element, tip: [*c]Tooltip) callconv(.c) c_int;
 pub const EventFn = fn (api: ApiPtr, e: [*c]const Event) callconv(.c) void;
 pub const EditEventFn = fn (name: [*c]const u8, name_len: usize, json: [*c]u8, json_len: usize) callconv(.c) void;
 pub const TimerFn = fn (user: ?*anyopaque, api: ApiPtr) callconv(.c) void;
@@ -62,6 +64,14 @@ pub fn payload(comptime T: type, arena: @import("std").mem.Allocator, e: [*c]con
     const json = @import("std").json;
     const text = e[0].json[0..e[0].json_len];
     return json.parseFromSliceLeaky(T, arena, text, .{ .ignore_unknown_fields = true }) catch null;
+}
+
+/// Fill in a tooltip's text.
+pub fn setTooltip(tip: [*c]Tooltip, comptime fmt: []const u8, args: anytype) void {
+    const buf: *[512]u8 = @ptrCast(&tip[0].text);
+    _ = @import("std").fmt.bufPrintSentinel(buf, fmt, args, 0) catch {
+        buf[buf.len - 1] = 0;
+    };
 }
 
 pub fn id(s: []const u8) u64 {

@@ -104,8 +104,16 @@ fn answer(_: usize, _: ?*anyopaque) void {
 }
 
 /// The tree under the first Div called `id`, the first 8 for `id*`, or
-/// its parent for `^id`.
+/// its parent for `^id`. `/` is the top of every large tree.
 fn dump(wanted: []const u8) void {
+    if (std.mem.eql(u8, wanted, "/")) {
+        // The Divs with nothing above them: the window itself, list items.
+        for (recs[0..rec_count], 0..) |*r, i| if (r.parent == none) {
+            const b = boundsOf(r.layout) orelse element.Bounds{};
+            if (b.w >= 1000) tree(i, 5);
+        };
+        return;
+    }
     const around = std.mem.startsWith(u8, wanted, "^");
     var id = std.mem.trimStart(u8, wanted, "^");
     // `name*` is many of them; `name-*` one whose id ends in numbers.
