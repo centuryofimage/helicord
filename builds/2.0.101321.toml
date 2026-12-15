@@ -484,6 +484,11 @@ selector = "#chat-messages-*"
 at = "last"
 how = "a message's outermost Div: author_id chat-messages-<channel>-<message>, element_id msg carrying the message id"
 
+[slots.message_text]
+selector = "#message-content-*"
+at = "first"
+how = "the Div around a message's text, inside #chat-messages-*; author_id message-content-<message>: `tools/live/inspect.sh 'chat-messages-**'`"
+
 [slots.window]
 selector = "#root"
 at = "last"

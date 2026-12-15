@@ -145,6 +145,8 @@ pub const Build = struct {
         server_list: Slot = .{},
         /// A message in the chat.
         message: Slot = .{},
+        /// Above a message's text, under its author.
+        message_text: Slot = .{},
         /// Under the channel's name in the panel shown while in voice.
         voice_panel: Slot = .{},
         /// The whole window, over everything in it.
@@ -347,6 +349,9 @@ test "parse a build file" {
         \\[slots.message]
         \\selector = "#a-*"
         \\at = "last"
+        \\[slots.message_text]
+        \\selector = "#a-*"
+        \\at = "first"
         \\[slots.voice_panel]
         \\selector = "#a"
         \\at = "last"

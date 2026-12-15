@@ -63,7 +63,8 @@ typedef struct WoyTooltip {
 } WoyTooltip;
 
 typedef struct WoyElementDesc {
-    /* Size in logical pixels, unless `measure` is set. */
+    /* Size in logical pixels, unless `measure` is set. A negative width is as
+     * wide as the place allows; element_size tells draw what that came to. */
     float width, height;
     /* Handed back to the callbacks. */
     void *user;
@@ -134,6 +135,7 @@ struct WoyApi {
      *     "voice_panel"      under the channel's name while in voice
      *     "server_list"      above the server list
      *     "message"          a message in the chat; key: message id
+     *     "message_text"     above a message's text; key: message id
      *
      * Slots are mapped per Discord build, so prefer them. `where` can also be
      * a raw watcher selector for trying things out: a chain of `#id` and child

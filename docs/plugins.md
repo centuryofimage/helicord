@@ -102,8 +102,9 @@ saves them in `%APPDATA%\woycord\settings.json` next to whether the plugin is on
   to `dumps/dev-run.log`. Needed once, and after a crash or a change to the launcher. The log says
   where each plugin's element first showed up.
 - `tools/live/testserver.sh` clicks and types in Discord, only while the server in
-  `dumps/test-server.txt` is open. A webhook there can post and delete messages like someone else
-  would; the client handles your own deletions differently.
+  `dumps/test-server.txt` is open. `tools/live/bot.py` is a second person there: it posts, edits,
+  deletes (also in bulk) and types, with the token in `.env` (gitignored). The client handles your
+  own deletions differently. `tools/live/shot.ps1` takes screenshots without the server list.
 - `tools/live/inspect.sh member '^home' 'ch-wrap*'` prints the Div tree under an id with bounds:
   the first with that id, the parent of it (`^`), or the first 8 (`*`). Ids and positions only.
 - `zig build preview -- out.html [plugin name | about]` draws the Woycord page without Discord.

@@ -55,6 +55,7 @@ const style_flex_grow = 0x260; // f32, then flex_shrink
 const style_inset = 0x1b8; // four Lengths
 const style_position = 0x26d; // u8: 0 Relative, 1 Absolute
 const length_pixels: u32 = 0;
+const length_fraction: u32 = 2; // of the parent; the template's flex_basis is one
 const length_auto: u32 = 0xffffffff;
 
 var style_template: [style_len]u8 = undefined;
@@ -93,7 +94,7 @@ pub const Base = struct {
 };
 
 /// The `AnyElement` for one of our elements. `T` has `base: Base` as its
-/// first field and `size(*T) [2]f32` and `draw(*T, *Painter)`. With
+/// first field and `size(*T) [2]f32` (a negative width: as wide as the parent) and `draw(*T, *Painter)`. With
 /// `overlay(*T) bool` true, it covers its parent instead of having a size.
 pub fn any(comptime T: type, el: *T) AnyElement {
     comptime std.debug.assert(@offsetOf(T, "base") == 0);
@@ -108,7 +109,10 @@ fn Vtable(comptime T: type) type {
             // owns nothing on the heap, so a copy is safe to give away.
             var style = style_template;
             const s = el.size();
-            writeLength(&style, style_size, s[0]);
+            if (s[0] < 0) {
+                writeLength(&style, style_size, 1);
+                std.mem.writeInt(u32, style[style_size..][0..4], length_fraction, .little);
+            } else writeLength(&style, style_size, s[0]);
             writeLength(&style, style_size + 8, s[1]);
             // The template is `flex: 1`; ours keep the size they ask for.
             std.mem.writeInt(u32, style[style_flex_basis..][0..4], length_auto, .little);
