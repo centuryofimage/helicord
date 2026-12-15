@@ -1,0 +1,3 @@
+// wx.rc brings the manifest: current common controls, and sharp on any DPI.
+#define wxUSE_DPI_AWARE_MANIFEST 2
+#include "wx/msw/wx.rc"
