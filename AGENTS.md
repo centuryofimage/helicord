@@ -70,7 +70,7 @@ docs/settings.md the settings tree and page system, first UI target
 docs/ui-components.md Discord's UI builders we call, with calling convention and sizes
 docs/observers.md element tree (accesskit) and gateway event stream: how plugins watch Phoenix
 docs/gpui.md     GPUI functions and fields our own UI uses, and how to re-find them per build and platform
-core/            the injected library (Zig): a11y tree mirror so far, `zig build test`
+core/            the injected library (Zig), `zig build test`; core/ui/ is our UI: elements, microui, fonts, input, the Woycord page, inspector
 launcher/       woycord-launcher: starts Discord and loads the core into supported builds
 install/         woycord-install: status, install, uninstall
 builds/          <version>.toml address maps, each entry with a `how` recipe for re-finding it
@@ -221,7 +221,7 @@ ported plugin:
 - **Build files are compiled in:** `build.zig` embeds every `builds/*.toml` and `core/builds.zig`
   parses them at compile time against the `Build` schema, so a missing entry fails the build.
   To make the core use a new entry, add it to `Build`, then to every build file.
-- **Finding where to add UI: the inspector** (`core/inspect.zig`, dev runs only). Ctrl+Shift+click
+- **Finding where to add UI: the inspector** (`core/ui/inspect.zig`, dev runs only). Ctrl+Shift+click
   in Discord, then move the mouse; the log lists every Div under the cursor as a watcher selector
   (`#id > N`), innermost first, with bounds, and the innermost Div's children. Ids and positions
   only, no text. Try it before reading render code.

@@ -10,10 +10,10 @@ const std = @import("std");
 const element = @import("element.zig");
 const font = @import("font.zig");
 const input = @import("input.zig");
-const plugins = @import("plugins.zig");
-const actions = @import("actions.zig");
-const log = @import("log.zig");
-const ui = @import("ui.zig");
+const plugins = @import("../plugins.zig");
+const actions = @import("../actions.zig");
+const log = @import("../log.zig");
+const ui = @import("mu.zig");
 const mu = ui.mu;
 
 const muted = ui.rgb(181, 186, 193);

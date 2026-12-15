@@ -79,6 +79,7 @@ pub const Build = struct {
         window_request_layout: Addr = .{},
         layout_bounds: Addr = .{},
         paint_quad: Addr = .{},
+        paint_svg: Addr = .{},
         style_template: struct { hex: []const u8 = "" } = .{},
         dispatch_event: Addr = .{},
         window_refresh: Addr = .{},
@@ -244,6 +245,8 @@ test "parse a build file" {
         \\va = 6
         \\[gpui.paint_quad]
         \\va = 7
+        \\[gpui.paint_svg]
+        \\va = 17
         \\[gpui.style_template]
         \\hex = "00ff"
         \\[gpui.dispatch_event]

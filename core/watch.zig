@@ -20,8 +20,8 @@ const hook = @import("hook.zig");
 const log = @import("log.zig");
 const mem = @import("mem.zig");
 const rust = @import("rust.zig");
-const element = @import("element.zig");
-const inspect = @import("inspect.zig");
+const element = @import("ui/element.zig");
+const inspect = @import("ui/inspect.zig");
 
 pub const Step = union(enum) { id: []const u8, index: u32 };
 

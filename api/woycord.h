@@ -99,6 +99,12 @@ struct WoyApi {
 
     /* A color of Discord's current theme. */
     WoyColor (*theme_color)(WoyThemeColor which);
+
+    /* An SVG document (NUL-terminated text) in one color, scaled to fit the
+     * box and centered in it. Only its shape counts, not its own colors, as
+     * with Discord's icons: draw it twice for two colors. Rendered by
+     * Discord's resvg and cached after the first draw. */
+    void (*svg)(WoyDraw *d, float x, float y, float w, float h, const char *svg, WoyColor color);
 };
 
 /* An author, as Equicord lists them (Devs in src/utils/constants.ts). */

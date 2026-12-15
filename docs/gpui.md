@@ -1,6 +1,6 @@
 # GPUI entry points for our own UI
 
-What `core/element.zig`, `core/input.zig` and `core/panel.zig` call or read in Discord's GPUI fork
+What `core/ui/element.zig`, `core/ui/input.zig` and `core/ui/panel.zig` call or read in Discord's GPUI fork
 (`vendor/gpui-pre`), how each was found on Windows x64 build 2.0.101321, and what should give it
 away again on a new build or another platform. Addresses are in `builds/2.0.101321.toml`, each with
 its `how`.
@@ -31,6 +31,7 @@ its `how`.
 | entry | upstream | giveaway |
 |-------|----------|----------|
 | `gpui.paint_quad` | `Window::paint_quad(&PaintQuad)` | called thousands of times per frame with the Window and a 0x8c-byte struct with bounds at +0x4c. `find-by-args.js` from one Div paint |
+| `gpui.paint_svg` | `Window::paint_svg(bounds, path, data, transform, color, cx)` | static anchors only, no live run: the string `discord_mask_coverage` (a fork-only file in svg_renderer) leads to the mask helper; follow its only callers up to `render_alpha_mask` ("can't render at a zero size"), whose caller is a closure; the one function that loads that closure's vtable is paint_svg. resvg 0.50 is in every platform's build. We pass the SVG bytes as `data` and an inline SharedString hash as the cache key |
 | `gpui.layout_bounds` | `Window::layout_bounds(LayoutId)` | called from Div's prepaint (the vtable's prepaint slot jumps to it first) |
 | `gpui.window_request_layout` | `Window::request_layout(Style, children)` | takes a 0x278-byte Style; `style-sample.js` hooks it to sample `gpui.style_template` |
 | `gpui.dispatch_event` | `Window::dispatch_event(PlatformInput)` | every OS input event goes through it with the same Window: arg1 is a tag then the cursor position in logical pixels. `find-input.js` starts from the window procedure (Windows: the class procedure of `Zed::Window`; on macOS and Linux start from the platform's input callback instead) and looks for the position |

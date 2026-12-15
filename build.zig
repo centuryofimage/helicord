@@ -44,16 +44,16 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "build_id", .module = build_id }},
     });
     addBuildFiles(b, core_module);
-    // microui (core/microui): compiled as C, its header read through translate-c.
+    // microui (core/ui/microui): compiled as C, its header read through translate-c.
     // Its command list packs variable-length text commands back to back, so
     // commands sit at unaligned addresses; the alignment sanitizer would trap.
     const microui = b.addTranslateC(.{
-        .root_source_file = b.path("core/microui/microui.h"),
+        .root_source_file = b.path("core/ui/microui/microui.h"),
         .target = core_target,
         .optimize = optimize,
     });
     core_module.addImport("microui", microui.createModule());
-    core_module.addCSourceFile(.{ .file = b.path("core/microui/microui.c"), .flags = &.{ "-std=c99", "-fno-sanitize=alignment" } });
+    core_module.addCSourceFile(.{ .file = b.path("core/ui/microui/microui.c"), .flags = &.{ "-std=c99", "-fno-sanitize=alignment" } });
     // The plugin API (api/woycord.h) and the plugins built into the core.
     const woycord_h = b.addTranslateC(.{
         .root_source_file = b.path("api/woycord.h"),

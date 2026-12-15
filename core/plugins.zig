@@ -10,13 +10,13 @@
 const std = @import("std");
 const h = @import("woycord_h");
 const watch = @import("watch.zig");
-const element = @import("element.zig");
-const input = @import("input.zig");
-const font = @import("font.zig");
+const element = @import("ui/element.zig");
+const input = @import("ui/input.zig");
+const font = @import("ui/font.zig");
 const log = @import("log.zig");
 const user_settings = @import("user_settings.zig");
 const slots = @import("slots.zig");
-const theme = @import("theme.zig");
+const theme = @import("ui/theme.zig");
 
 pub const Plugin = struct {
     name: []const u8,
@@ -120,7 +120,12 @@ var api: h.WoyApi = .{
     .set_user_setting = &setUserSetting,
     .redraw = &redraw,
     .theme_color = &themeColor,
+    .svg = &apiSvg,
 };
+
+fn apiSvg(d: ?*h.WoyDraw, x: f32, y: f32, w: f32, hh: f32, source: [*c]const u8, c: h.WoyColor) callconv(.c) void {
+    painter(d).svg(x, y, w, hh, std.mem.span(source), color(c));
+}
 
 fn themeColor(which: h.WoyThemeColor) callconv(.c) h.WoyColor {
     return switch (which) {
@@ -138,7 +143,7 @@ fn apiLog(message: [*c]const u8) callconv(.c) void {
 }
 
 fn color(c: h.WoyColor) element.Hsla {
-    return @import("ui.zig").hsla(.{ .r = @truncate(c >> 24), .g = @truncate(c >> 16), .b = @truncate(c >> 8), .a = @truncate(c) });
+    return @import("ui/mu.zig").hsla(.{ .r = @truncate(c >> 24), .g = @truncate(c >> 16), .b = @truncate(c >> 8), .a = @truncate(c) });
 }
 
 fn painter(d: ?*h.WoyDraw) *element.Painter {

@@ -87,6 +87,11 @@ pub const Api = struct {
         a.raw.redraw.?();
     }
 
+    /// An SVG document in one color, fit and centered in the box.
+    pub fn svg(a: Api, d: ?*Draw, x: f32, y: f32, w: f32, h: f32, source: [*:0]const u8, color: Color) void {
+        a.raw.svg.?(d, x, y, w, h, source, color);
+    }
+
     pub fn themeColor(a: Api, which: ThemeColor) Color {
         return a.raw.theme_color.?(@intFromEnum(which));
     }

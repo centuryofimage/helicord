@@ -270,12 +270,17 @@ kind = "fn"
 va = 0x1499cce90
 how = "second call of each version line in footer.build: (out AnyElement 0x20, text 0x310, &Location); its output can be pushed with gpui.div_children_push"
 
-# --- custom elements (core/element.zig) ---
+# --- custom elements (core/ui/element.zig) ---
 
 [gpui.paint_quad]
 kind = "fn"
 va = 0x149bb4640
 how = "Window::paint_quad(&mut Window, &PaintQuad). tools/live/find-by-args.js: of the GPUI functions one Div paint reaches (Stalker), the one whose every call has the Window first and a PaintQuad second (bounds at +0x4c, corner radii +0x5c, solid HSLA at +0xc)"
+
+[gpui.paint_svg]
+kind = "fn"
+va = 0x149bd7970
+how = "Window::paint_svg(window, &Bounds, path SharedString (moved, dropped), data ptr, data len, &TransformationMatrix, &Hsla, &App) -> anyhow::Result<()>, 0 = Ok (kuna, matches upstream). Found from the string 'discord_mask_coverage' (svg_renderer/discord_mask_coverage.rs, in the fork only): anchor-scan gives the alpha-mask helper 0x149bedbd0; its only caller 0x149d7bce0; that one's only caller 0x149dc2cf0 has 'can't render at a zero size' (SvgRenderer::render_alpha_mask); its only caller 0x149b155e0 is the call slot of a closure vtable at 0x1552a32c0, and the one function that leas that vtable is paint_svg"
 
 [gpui.layout_bounds]
 kind = "fn"
@@ -287,7 +292,7 @@ kind = "data"
 hex = "00000000000000000200000002020202ffffffffffffffff02020202020202020202020202020202020202020202020200000000000080400200000000000000020000000000000000000000000000000000000000000000ffffffff00000000ff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000002020202020202020202020202020202000000000202020202020202020202020202020202000000020202020202020202020202020202020202020202020202ffffff0200000000000000000400000000000000000000000000000000000000000000000000000002020202000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002020202000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020202020200000002020202020202020202020202020202020202020202020202020202020202020000010000000000000000000000000000000000000000000000000000000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff000000000000000000000000ffffffff00000000ffffffff00000000ffffffff0000000000000000000000000000000000000000000000000000000000000000000000000200000000000000ffff00000000000000000000000000000000000000000000000000000000000000000000000000000000ff000000ff000000803f0000803f000000000000000101ffffffffff0000"
 how = "a plain Style (0x278 bytes, no heap pointers) as passed to gpui.window_request_layout: the most common pointer-free one tools/live/style-sample.js saw, with padding zeroed. Elements copy it and set size; Length is a u32 tag (0 Pixels, 2 Fraction, 0xffffffff Auto) and an f32"
 
-# --- mouse input (core/input.zig) ---
+# --- mouse input (core/ui/input.zig) ---
 
 [gpui.dispatch_event]
 kind = "fn"

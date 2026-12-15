@@ -15,9 +15,9 @@
 //! watcher matches on.
 
 const std = @import("std");
-const builds = @import("builds.zig");
-const hook = @import("hook.zig");
-const log = @import("log.zig");
+const builds = @import("../builds.zig");
+const hook = @import("../hook.zig");
+const log = @import("../log.zig");
 const element = @import("element.zig");
 
 extern "kernel32" fn QueryPerformanceCounter(count: *i64) callconv(.winapi) std.os.windows.BOOL;

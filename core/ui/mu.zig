@@ -1,4 +1,4 @@
-//! microui (core/microui) as the immediate-mode UI inside our elements.
+//! microui (core/ui/microui) as the immediate-mode UI inside our elements.
 //!
 //! microui does layout and widget state (hover, focus, clicks) and produces
 //! a list of draw commands; it doesn't draw. `paint` turns the commands into

@@ -82,7 +82,7 @@ switch row alone is four wrapper levels deep, keeps its state in a GPUI entity a
 closure. That is per build and per platform. So our UI draws itself instead, through a handful
 of GPUI primitives, and only placement goes through the element watcher.
 
-`core/element.zig` makes an `AnyElement` whose data and vtable are ours (decided 2026-12-14,
+`core/ui/element.zig` makes an `AnyElement` whose data and vtable are ours (decided 2026-12-14,
 working the same day: a quad drawn under the settings footer). GPUI calls it like its own:
 
 - `request_layout`: copy `gpui.style_template` (a plain 0x278-byte `Style` sampled live), set
@@ -90,7 +90,7 @@ working the same day: a quad drawn under the settings footer). GPUI calls it lik
 - `prepaint`: `Window::layout_bounds` for where layout put us.
 - `paint`: `Window::paint_quad`.
 
-Input: `core/input.zig` hooks `Window::dispatch_event` and reads `PlatformInput` (tags in the build
+Input: `core/ui/input.zig` hooks `Window::dispatch_event` and reads `PlatformInput` (tags in the build
 file). Elements record clickable regions while painting. Settings views are cached, so a frame can be
 drawn without calling our paint while we're still on screen. So the panel puts a GPUI hitbox over
 itself in prepaint (`Window::insert_hitbox`; cached views replay hitboxes) and acts only while
@@ -101,8 +101,8 @@ The GPUI entries are upstream functions, so they change less than Discord's own 
 `lab/gpui-ref` has their source and layouts. Rust types shared by all of this are in
 `core/rust.zig`.
 
-Layout and widgets come from microui (`core/microui`, MIT, compiled as C and read through
-translate-c; host in `core/ui.zig`). Its draw commands (rects, text, icons, clips, plus a
+Layout and widgets come from microui (`core/ui/microui`, MIT, compiled as C and read through
+translate-c; host in `core/ui/mu.zig`). Its draw commands (rects, text, icons, clips, plus a
 rounded-rect command of ours) become quads and ProFont text. Frames run in the input hook, not
 in GPUI's paint: an event runs microui, and the window is refreshed only if the command list
 changed, so actions never run mid-frame and cached views can replay our last paint. Text is

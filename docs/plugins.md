@@ -29,8 +29,8 @@ GameActivityToggle, sorted by layer:
 | The setting's name → kind byte (22) | build file, `[user_settings.kinds]` | if Discord reorders the settings enum |
 | The user area: `#account-row > #el`, ours first | build file, `[slots.user_area]` | when Discord renames element ids |
 | Getter, setter, state lock, `Arc<Client>` capture, the settings offset | build file `[user_settings.*]`, `core/user_settings.zig` | addresses every build, code rarely |
-| Element hosting: layout, hit test, hover, clicks, redraw | `core/plugins.zig`, `watch.zig`, `input.zig` and the `[gpui.*]` entries | addresses every build |
-| Theme colors (icon, hover, danger) | `core/theme.zig` | when Discord restyles; to be read from Discord later |
+| Element hosting: layout, hit test, hover, clicks, redraw | `core/plugins.zig`, `core/watch.zig`, `core/ui/input.zig` and the `[gpui.*]` entries | addresses every build |
+| Theme colors (icon, hover, danger) | `core/ui/theme.zig` | when Discord restyles; to be read from Discord later |
 
 So on a new build the plugin itself doesn't change. The build file needs new addresses (as for
 the rest of the core), and the slot and kind entries need checking: the inspector for the slot,

@@ -6,7 +6,7 @@
 //! rows below repeat them. Text is drawn as those rectangles through
 //! paint_quad (element.zig), so it needs nothing from GPUI's text system.
 //!
-//! Fonts: ProFont (MIT, core/fonts/LICENSE-ProFont), Gareth Redman, Carl
+//! Fonts: ProFont (MIT, core/ui/fonts/LICENSE-ProFont), Gareth Redman, Carl
 //! Osterwald, Stephen C. Gilardi, Andrew Welch; X11 build by Gareth Redman.
 
 const std = @import("std");

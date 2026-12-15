@@ -17,9 +17,9 @@
 //! with GPUI's event structs.
 
 const std = @import("std");
-const builds = @import("builds.zig");
-const hook = @import("hook.zig");
-const log = @import("log.zig");
+const builds = @import("../builds.zig");
+const hook = @import("../hook.zig");
+const log = @import("../log.zig");
 const inspect = @import("inspect.zig");
 
 const pos_move = 4;

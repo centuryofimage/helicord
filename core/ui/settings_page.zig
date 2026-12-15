@@ -9,10 +9,10 @@
 //! - Body: the claimed page's renderer is replaced; it hands back our panel.
 
 const std = @import("std");
-const builds = @import("builds.zig");
-const hook = @import("hook.zig");
-const log = @import("log.zig");
-const rust = @import("rust.zig");
+const builds = @import("../builds.zig");
+const hook = @import("../hook.zig");
+const log = @import("../log.zig");
+const rust = @import("../rust.zig");
 const element = @import("element.zig");
 const panel = @import("panel.zig");
 

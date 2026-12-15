@@ -13,9 +13,9 @@
 //! layout_as_root. Each takes (&mut self, &mut Window, &mut App).
 
 const std = @import("std");
-const builds = @import("builds.zig");
-const rust = @import("rust.zig");
-const log = @import("log.zig");
+const builds = @import("../builds.zig");
+const rust = @import("../rust.zig");
+const log = @import("../log.zig");
 const font = @import("font.zig");
 
 pub const Bounds = extern struct { x: f32 = 0, y: f32 = 0, w: f32 = 0, h: f32 = 0 };
@@ -59,6 +59,17 @@ var style_template: [style_len]u8 = undefined;
 var request_layout_fn: *const fn (window: *anyopaque, style: *[style_len]u8, begin: ?[*]const u64, end: ?[*]const u64, cx: *anyopaque) callconv(.c) u64 = undefined;
 var layout_bounds_fn: *const fn (out: *Bounds, window: *anyopaque, layout_id: u64) callconv(.c) *Bounds = undefined;
 var paint_quad_fn: *const fn (window: *anyopaque, quad: *const PaintQuad) callconv(.c) void = undefined;
+/// Window::paint_svg. Returns anyhow::Result<()>: null for Ok.
+var paint_svg_fn: *const fn (window: *anyopaque, bounds: *const Bounds, path: *SharedString, data: [*]const u8, len: usize, transform: *const Transform, color: *const Hsla, cx: *anyopaque) callconv(.c) ?*anyopaque = undefined;
+
+/// GPUI's SharedString as Discord's fork has it (a SmolStr, 24 bytes): we
+/// only make the inline form, first byte the length (at most 23), which owns
+/// nothing, so paint_svg dropping it is a no-op.
+const SharedString = extern struct { bytes: [24]u8 };
+
+/// TransformationMatrix: rotation_scale (2x2, row-major), then translation.
+const Transform = extern struct { m: [6]f32 };
+const unit_transform: Transform = .{ .m = .{ 1, 0, 0, 1, 0, 0 } };
 
 pub fn init(b: *const builds.Build, at: *const fn (u64) usize) error{BadTemplate}!void {
     const hex = b.gpui.style_template.hex;
@@ -67,6 +78,7 @@ pub fn init(b: *const builds.Build, at: *const fn (u64) usize) error{BadTemplate
     request_layout_fn = @ptrFromInt(at(b.gpui.window_request_layout.va));
     layout_bounds_fn = @ptrFromInt(at(b.gpui.layout_bounds.va));
     paint_quad_fn = @ptrFromInt(at(b.gpui.paint_quad.va));
+    paint_svg_fn = @ptrFromInt(at(b.gpui.paint_svg.va));
 }
 
 /// What every element of ours starts with. Elements live as long as the
@@ -106,8 +118,8 @@ fn Vtable(comptime T: type) type {
             if (@hasDecl(T, "prepared")) el.prepared(window);
         }
 
-        fn paint(el: *T, window: *anyopaque, _: *anyopaque) callconv(.c) void {
-            var p: Painter = .{ .window = window, .origin = el.base.bounds };
+        fn paint(el: *T, window: *anyopaque, cx: *anyopaque) callconv(.c) void {
+            var p: Painter = .{ .window = window, .cx = cx, .origin = el.base.bounds };
             el.draw(&p);
         }
 
@@ -125,6 +137,8 @@ fn Vtable(comptime T: type) type {
 /// Drawing, relative to an element's own bounds.
 pub const Painter = struct {
     window: *anyopaque,
+    /// &App, which some of GPUI's paint calls want.
+    cx: *anyopaque,
     origin: Bounds,
     quads: u32 = 0,
     /// Nothing is drawn outside this, in the same coordinates as `rect`.
@@ -153,6 +167,21 @@ pub const Painter = struct {
         p.quads += 1;
     }
 
+    /// An SVG drawn in one color: GPUI rasterizes it (resvg) into its sprite
+    /// atlas, keyed by a hash of the text and the size, so it's parsed once.
+    /// Scaled to fit the box and centered in it. Not clipped by `clip`.
+    pub fn svg(p: *Painter, x: f32, y: f32, w: f32, h: f32, source: []const u8, color: Hsla) void {
+        if (source.len == 0) return;
+        var key = svgKey(source);
+        const b: Bounds = .{ .x = p.origin.x + x, .y = p.origin.y + y, .w = w, .h = h };
+        if (paint_svg_fn(p.window, &b, &key, source.ptr, source.len, &unit_transform, &color, p.cx)) |_| {
+            // The error (an anyhow::Error) is leaked; it only happens for
+            // SVG that doesn't parse.
+            if (!svg_failed_logged) log.info("element: an SVG didn't render", .{});
+            svg_failed_logged = true;
+        }
+    }
+
     /// One line of text, top left at (x, y), each font pixel `scale` wide.
     pub fn text(p: *Painter, x: f32, y: f32, s: []const u8, f: *const font.Font, scale: f32, color: Hsla) void {
         var pen = x;
@@ -167,6 +196,22 @@ pub const Painter = struct {
         }
     }
 };
+
+var svg_failed_logged = false;
+
+/// "woy:" and 16 hex digits of the source's hash, inline (20 of 23 bytes).
+fn svgKey(source: []const u8) SharedString {
+    var key: SharedString = .{ .bytes = @splat(0) };
+    const name = std.fmt.bufPrint(key.bytes[1..], "woy:{x:0>16}", .{std.hash.Wyhash.hash(0, source)}) catch unreachable;
+    key.bytes[0] = @intCast(name.len);
+    return key;
+}
+
+test "svg keys are inline SharedStrings" {
+    const k = svgKey("<svg/>");
+    try std.testing.expectEqual(@as(u8, 20), k.bytes[0]);
+    try std.testing.expectEqualStrings("woy:", k.bytes[1..5]);
+}
 
 /// A box of one color.
 pub const Quad = struct {

@@ -37,21 +37,23 @@ pub const plugin: woy.Plugin = .{
 const setting = "status.show_current_game";
 const size = 32.0;
 
-/// A game controller, 20 x 12.
-const controller = [_]*const [20]u8{
-    "....############....",
-    "..################..",
-    ".##################.",
-    ".####.#############.",
-    ".####.########.####.",
-    ".##.....###########.",
-    ".####.##########.##.",
-    ".####.#############.",
-    ".##################.",
-    ".######......######.",
-    ".#####........#####.",
-    "..###..........###..",
-};
+// Equicord's icon (the new style), 24 x 24.
+const controller_path = "M3.06 20.4q-1.53 0-2.37-1.065T.06 16.74l1.26-9q.27-1.8 1.605-2.97T6.06 3.6h11.88q1.8 0 3.135 1.17t1.605 2.97l1.26 9q.21 1.53-.63 2.595T20.94 20.4q-.63 0-1.17-.225T18.78 19.5l-2.7-2.7H7.92l-2.7 2.7q-.45.45-.99.675t-1.17.225Zm14.94-7.2q.51 0 .855-.345T19.2 12q0-.51-.345-.855T18 10.8q-.51 0-.855.345T16.8 12q0 .51.345 .855T18 13.2Zm-2.4-3.6q.51 0 .855-.345T16.8 8.4q0-.51-.345-.855T15.6 7.2q-.51 0-.855.345T14.4 8.4q0 .51.345 .855T15.6 9.6ZM6.9 13.2h1.8v-2.1h2.1v-1.8h-2.1v-2.1h-1.8v2.1h-2.1v1.8h2.1v2.1Z";
+
+const icon_on =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" ++
+    "<path d=\"" ++ controller_path ++ "\"/></svg>";
+
+// Sharing off: the controller with a gap cut along a slash, and the slash.
+// All of it is drawn red, so it's one SVG.
+const icon_off =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" ++
+    "<mask id=\"m\"><rect fill=\"white\" x=\"0\" y=\"0\" width=\"24\" height=\"24\"/>" ++
+    "<path fill=\"black\" d=\"M23.27 4.73 19.27 .73 -.27 20.27 3.73 24.27Z\"/></mask>" ++
+    "<path mask=\"url(#m)\" d=\"" ++ controller_path ++ "\"/>" ++
+    "<path d=\"M22.7 2.7a1 1 0 0 0-1.4-1.4l-20 20a1 1 0 1 0 1.4 1.4Z\"/></svg>";
+
+const icon_size = 20.0;
 
 fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
     const api = woy.Api.of(raw);
@@ -59,29 +61,11 @@ fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) cal
     const hover = api.hovered(self);
     if (hover) api.rect(d, 0, 0, size, size, api.themeColor(.hover_bg), 8);
 
-    const danger = api.themeColor(.danger);
-    const c = if (!sharing) danger else api.themeColor(if (hover) .icon_hover else .icon);
-    const ox = (size - 20) / 2;
-    const oy = (size - @as(f32, controller.len)) / 2;
-    for (controller, 0..) |row, y| {
-        // Runs of '#' become one rect each.
-        var x: usize = 0;
-        while (x < row.len) {
-            if (row[x] != '#') {
-                x += 1;
-                continue;
-            }
-            const start_x = x;
-            while (x < row.len and row[x] == '#') x += 1;
-            api.rect(d, ox + @as(f32, @floatFromInt(start_x)), oy + @as(f32, @floatFromInt(y)), @floatFromInt(x - start_x), 1, c, 0);
-        }
-    }
-    if (!sharing) {
-        // A slash from top right to bottom left.
-        for (0..11) |i| {
-            const f: f32 = @floatFromInt(i);
-            api.rect(d, 25 - 2 * f, 5 + 2 * f, 2, 2, danger, 0);
-        }
+    const at = (size - icon_size) / 2;
+    if (sharing) {
+        api.svg(d, at, at, icon_size, icon_size, icon_on, api.themeColor(if (hover) .icon_hover else .icon));
+    } else {
+        api.svg(d, at, at, icon_size, icon_size, icon_off, api.themeColor(.danger));
     }
 }
 

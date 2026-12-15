@@ -15,13 +15,13 @@ const hook = @import("hook.zig");
 const log = @import("log.zig");
 const build_id = @import("build_id");
 const watch = @import("watch.zig");
-const element = @import("element.zig");
-const panel = @import("panel.zig");
-const inspect = @import("inspect.zig");
+const element = @import("ui/element.zig");
+const panel = @import("ui/panel.zig");
+const inspect = @import("ui/inspect.zig");
 const plugins = @import("plugins.zig");
 const user_settings = @import("user_settings.zig");
-const settings_page = @import("settings_page.zig");
-const input = @import("input.zig");
+const settings_page = @import("ui/settings_page.zig");
+const input = @import("ui/input.zig");
 const slots = @import("slots.zig");
 
 pub const version = "0.0.0";
@@ -96,7 +96,7 @@ fn addOwnFeatures() void {
 }
 
 var test_small: element.Text = .{ .text = "ProFont 12: The quick brown fox, 0123456789" };
-var test_large: element.Text = .{ .text = "Woycord", .font = &@import("font.zig").large, .color = .{ .h = 235.0 / 360.0, .s = 0.86, .l = 0.7, .a = 1 } };
+var test_large: element.Text = .{ .text = "Woycord", .font = &@import("ui/font.zig").large, .color = .{ .h = 235.0 / 360.0, .s = 0.86, .l = 0.7, .a = 1 } };
 
 extern "kernel32" fn GetModuleHandleW(name: ?[*:0]const u16) callconv(.winapi) ?*anyopaque;
 
@@ -156,10 +156,10 @@ test {
     _ = builds;
     _ = watch;
     _ = @import("rust.zig");
-    _ = @import("font.zig");
+    _ = @import("ui/font.zig");
     _ = element;
     _ = panel;
-    _ = @import("ui.zig");
+    _ = @import("ui/mu.zig");
     _ = @import("slots.zig");
     _ = @import("plugins.zig");
     _ = inspect;
