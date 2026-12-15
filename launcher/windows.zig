@@ -5,7 +5,8 @@
 
 const std = @import("std");
 const pe = @import("pe");
-const log = @import("root").log;
+const root = @import("root");
+const log = root.log;
 const Io = std.Io;
 const Dir = std.Io.Dir;
 
@@ -33,6 +34,9 @@ extern "kernel32" fn WriteProcessMemory(process: HANDLE, addr: *anyopaque, buf: 
 extern "kernel32" fn CreateRemoteThread(process: HANDLE, sa: ?*anyopaque, stack: usize, start: *const anyopaque, param: ?*anyopaque, flags: DWORD, tid: ?*DWORD) callconv(.winapi) ?HANDLE;
 extern "kernel32" fn WaitForSingleObject(h: HANDLE, ms: DWORD) callconv(.winapi) DWORD;
 extern "kernel32" fn GetExitCodeThread(thread: HANDLE, code: *DWORD) callconv(.winapi) BOOL;
+extern "kernel32" fn GetExitCodeProcess(process: HANDLE, code: *DWORD) callconv(.winapi) BOOL;
+extern "kernel32" fn GetStdHandle(which: DWORD) callconv(.winapi) ?HANDLE;
+extern "kernel32" fn SetHandleInformation(h: HANDLE, mask: DWORD, flags: DWORD) callconv(.winapi) BOOL;
 extern "kernel32" fn GetModuleHandleW(name: ?[*:0]const WCHAR) callconv(.winapi) ?HMODULE;
 extern "kernel32" fn GetProcAddress(module: HMODULE, name: [*:0]const u8) callconv(.winapi) ?*const anyopaque;
 extern "kernel32" fn GetLastError() callconv(.winapi) DWORD;
@@ -46,6 +50,11 @@ const MEM_RELEASE = 0x8000;
 const PAGE_READWRITE = 0x04;
 const WAIT_OBJECT_0 = 0;
 const LIST_MODULES_64BIT = 0x2;
+const STARTF_USESTDHANDLES = 0x100;
+const HANDLE_FLAG_INHERIT = 0x1;
+const STD_OUTPUT_HANDLE: DWORD = @bitCast(@as(i32, -11));
+const STD_ERROR_HANDLE: DWORD = @bitCast(@as(i32, -12));
+const INFINITE: DWORD = 0xffffffff;
 /// Generous: LoadLibrary here also runs Discord's process initialization.
 const remote_timeout_ms = 30_000;
 
@@ -67,6 +76,16 @@ pub fn launch(io: Io, gpa: std.mem.Allocator, exe: []const u8, folder: []const u
         log("woycord not loaded ({t}), Discord continues without it", .{err});
     }
     if (ResumeThread(pi.thread) == std.math.maxInt(DWORD)) log("ResumeThread failed: {d}", .{GetLastError()});
+    if (root.dev) waitForExit(pi.process);
+}
+
+/// Dev mode: stay attached until Discord exits, then say how.
+fn waitForExit(process: HANDLE) void {
+    log("dev mode: waiting for Discord to exit", .{});
+    _ = WaitForSingleObject(process, INFINITE);
+    var code: DWORD = 0;
+    _ = GetExitCodeProcess(process, &code);
+    log("Discord exited with code 0x{x}", .{code});
 }
 
 fn spawn(gpa: std.mem.Allocator, exe: []const u8, folder: []const u8, suspended: bool, pi: *ProcessInformation) !void {
@@ -87,7 +106,21 @@ fn spawn(gpa: std.mem.Allocator, exe: []const u8, folder: []const u8, suspended:
 
     var si = std.mem.zeroes(std.os.windows.STARTUPINFOW);
     si.cb = @sizeOf(std.os.windows.STARTUPINFOW);
-    if (CreateProcessW(exe_w, cmd_z, null, null, .FALSE, if (suspended) CREATE_SUSPENDED else 0, null, cwd_w, &si, pi) == .FALSE) {
+    // Dev mode: Discord writes to our stdout and stderr.
+    var inherit: BOOL = .FALSE;
+    if (root.dev) {
+        const out = GetStdHandle(STD_OUTPUT_HANDLE);
+        const err = GetStdHandle(STD_ERROR_HANDLE);
+        if (out != null and err != null) {
+            _ = SetHandleInformation(out.?, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+            _ = SetHandleInformation(err.?, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+            si.dwFlags = STARTF_USESTDHANDLES;
+            si.hStdOutput = out;
+            si.hStdError = err;
+            inherit = .TRUE;
+        } else log("dev mode: no stdout/stderr to share", .{});
+    }
+    if (CreateProcessW(exe_w, cmd_z, null, null, inherit, if (suspended) CREATE_SUSPENDED else 0, null, cwd_w, &si, pi) == .FALSE) {
         log("could not start {s}: error {d}", .{ exe, GetLastError() });
         return error.SpawnFailed;
     }

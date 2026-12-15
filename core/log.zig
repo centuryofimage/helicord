@@ -14,6 +14,8 @@ extern "kernel32" fn WriteFile(file: HANDLE, buf: [*]const u8, len: u32, written
 extern "kernel32" fn GetFileSizeEx(file: HANDLE, size: *i64) callconv(.winapi) std.os.windows.BOOL;
 extern "kernel32" fn CloseHandle(h: HANDLE) callconv(.winapi) std.os.windows.BOOL;
 extern "kernel32" fn GetLocalTime(t: *SystemTime) callconv(.winapi) void;
+extern "kernel32" fn GetStdHandle(which: u32) callconv(.winapi) ?HANDLE;
+extern "kernel32" fn GetEnvironmentVariableW(name: [*:0]const WCHAR, buf: ?[*]WCHAR, size: u32) callconv(.winapi) u32;
 
 const SystemTime = extern struct { year: u16, month: u16, weekday: u16, day: u16, hour: u16, minute: u16, second: u16, ms: u16 };
 
@@ -28,6 +30,10 @@ const CREATE_ALWAYS = 2;
 const INVALID: HANDLE = @ptrFromInt(std.math.maxInt(usize));
 
 var file: ?HANDLE = null;
+/// With WOYCORD_DEV set, lines also go to stderr, which `woycord-launcher`
+/// in dev mode shares with its terminal.
+var mirror: ?HANDLE = null;
+const STD_ERROR_HANDLE: u32 = @bitCast(@as(i32, -12));
 var lock: std.atomic.Value(bool) = .init(false);
 
 /// Open the log. Starts it over once it passes 1 MB.
@@ -53,6 +59,11 @@ pub fn open() void {
         if (f == INVALID) return;
     }
     file = f;
+    if (GetEnvironmentVariableW(std.unicode.utf8ToUtf16LeStringLiteral("WOYCORD_DEV"), null, 0) != 0) {
+        if (GetStdHandle(STD_ERROR_HANDLE)) |h| {
+            if (h != INVALID) mirror = h;
+        }
+    }
 }
 
 pub fn close() void {
@@ -70,4 +81,8 @@ pub fn info(comptime fmt: []const u8, args: anytype) void {
     defer lock.store(false, .release);
     var written: u32 = 0;
     _ = WriteFile(f, line.ptr, @intCast(line.len), &written, null);
+    if (mirror) |m| {
+        _ = WriteFile(m, "woycord ", 8, &written, null);
+        _ = WriteFile(m, line.ptr, @intCast(line.len), &written, null);
+    }
 }

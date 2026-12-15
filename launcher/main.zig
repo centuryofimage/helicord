@@ -7,6 +7,12 @@
 //! loading fails, Discord starts unmodified. Arguments are passed through, and
 //! what happened goes to launcher.log next to this exe.
 //!
+//! Dev mode: with WOYCORD_DEV set, Discord shares this process's stdout and
+//! stderr (Rust panics, and the core's log lines), the launcher's own log
+//! lines go to stderr too, and it waits for Discord to exit and reports how.
+//! Discord's own logging takes DISCORD_DESKTOP_LOG (a filter like RUST_LOG)
+//! and DISCORD_DESKTOP_LOG_DIR from the environment.
+//!
 //! woycord.dll and the build files are found next to this exe (builds\ beside
 //! it or one level up, which covers both %APPDATA%\woycord and zig-out\bin).
 //!
@@ -27,11 +33,13 @@ const platform = switch (builtin.os.tag) {
 var log_file: ?Io.File = null;
 var log_io: Io = undefined;
 var log_end: u64 = 0;
+pub var dev = false;
 
 pub fn log(comptime fmt: []const u8, args: anytype) void {
-    const f = log_file orelse return;
     var buf: [1024]u8 = undefined;
     const line = std.fmt.bufPrint(&buf, fmt ++ "\n", args) catch return;
+    if (dev) std.debug.print("launcher {s}", .{line});
+    const f = log_file orelse return;
     f.writePositionalAll(log_io, line, log_end) catch return;
     log_end += line.len;
 }
@@ -41,6 +49,7 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     log_io = io;
 
+    dev = init.environ_map.get("WOYCORD_DEV") != null;
     const here = try std.process.executableDirPathAlloc(io, gpa);
     openLog(io, gpa, here) catch {};
     defer if (log_file) |f| f.close(io);

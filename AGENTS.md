@@ -209,6 +209,20 @@ ported plugin:
   registers, both of which we need. Don't hook a function from a frida script while the core
   hooks it too.
 - The core logs to `woycord.log` next to `woycord.dll` (`%APPDATA%\woycord` when installed).
+- **Dev runs:** quit Discord, `zig-out/bin/woycord-install.exe install`, then start
+  `WOYCORD_DEV=1 "$APPDATA/woycord/woycord-launcher.exe" > dumps/dev-run.log 2>&1 &`. Discord then
+  shares the launcher's stdout and stderr: Discord's own logs (as text; `DISCORD_DESKTOP_LOG` is
+  the filter, like `RUST_LOG`), Rust panics, the core's log lines (prefixed `woycord`), and the
+  launcher's own, ending with Discord's exit code. Crashes from native faults leave no panic
+  line; look for a WER dump in `%LOCALAPPDATA%\Discord\phoenix\crashes` and open it with
+  `cdb -z` (WinDbg's console debugger, in the WinDbg Store package's `amd64` folder).
+- **Making Discord repaint** for live scripts: `tools/live/jiggle.sh [rounds]` raises Discord
+  and scrolls and switches servers with headed `agent-desktop` input. It stops as soon as Discord
+  isn't the focused window, so input never lands in another app. Don't snapshot or read the
+  window's contents: the user's messages are private.
+- **Frida `Interceptor.attach` can crash small leaf functions**: it overwrites the first 5
+  bytes, and a loop that jumps back into them runs garbage (crashed Discord at `0x149c3996f`).
+  Only hook functions that start with a normal prologue (`find-by-args.js` checks).
 - **Build files are compiled in:** `build.zig` embeds every `builds/*.toml` and `core/builds.zig`
   parses them at compile time against the `Build` schema, so a missing entry fails the build.
   To make the core use a new entry, add it to `Build`, then to every build file.
