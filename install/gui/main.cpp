@@ -108,7 +108,7 @@ private:
     void uninstall() {
         wxRichMessageDialog ask(this, "Remove Woycord?", "Woycord Setup", wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
         ask.SetYesNoLabels("Uninstall", "Cancel");
-        ask.ShowCheckBox("Also remove logs and plugins");
+        ask.ShowCheckBox("Also remove settings, logs and plugins");
         if (ask.ShowModal() == wxID_YES) run(ask.IsCheckBoxChecked() ? WOY_PURGE : WOY_UNINSTALL, "Uninstalling...");
     }
 

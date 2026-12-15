@@ -10,11 +10,11 @@ const usage =
     \\
     \\  status       what's installed, and whether this Discord build is supported
     \\  install      install Woycord, or replace the installed version
-    \\  uninstall    remove it; logs and plugins stay
+    \\  uninstall    remove it; settings, logs and plugins stay
     \\  check        see whether there's a newer version
     \\  update       download and install it
     \\
-    \\  --purge              uninstall: remove logs and plugins too
+    \\  --purge              uninstall: remove settings, logs and plugins too
     \\  --from <url|path>    check, update: the release's .json file
     \\  --home <dir>         where Woycord goes (%APPDATA%\woycord)
     \\  --payload <dir>      the release folder (where this exe is)

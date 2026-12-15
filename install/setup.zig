@@ -3,7 +3,7 @@
 //!
 //! Everything lives in one folder, %APPDATA%\woycord by default. installed.json
 //! there records the version and the hash of every file we put in it; any
-//! other file (logs, plugins\) is the user's and is never touched, except by a
+//! other file (settings.json, logs, plugins\) is the user's and is never touched, except by a
 //! purge. Nothing under the Discord folder is ever written.
 //!
 //! A change is staged in .update-<n>\ first and then moved into place one
@@ -27,6 +27,8 @@ const user_agent = "woycord-update/" ++ version;
 const shortcut_name = "Woycord.lnk";
 pub const record_name = "installed.json";
 pub const manifest_name = "manifest.json";
+/// The core's, written while Discord runs.
+const settings_name = "settings.json";
 const journal_name = "journal.json";
 const work_prefix = ".update-";
 const max_manifest = 1 << 20;
@@ -571,14 +573,14 @@ pub const Setup = struct {
         );
     }
 
-    /// Removes what the record lists. `purge` also removes logs and plugins.
+    /// Removes what the record lists. `purge` also removes settings, logs and plugins.
     pub fn uninstall(s: *Setup, purge: bool) Error!void {
         const home = try s.openHome(false) orelse return s.fail("Woycord isn't installed.", .{});
         {
             defer s.closeHome(home);
             try s.uninstallFrom(home.dir);
             // By name, not the whole folder: WOYCORD_HOME could be anything.
-            if (purge) for ([_][]const u8{ "plugins", "woycord.log", "launcher.log" }) |name|
+            if (purge) for ([_][]const u8{ "plugins", settings_name, "woycord.log", "launcher.log" }) |name|
                 home.dir.deleteTree(s.io, name) catch {};
         }
         if (s.paths.start_menu) |menu|
@@ -736,7 +738,7 @@ fn validPath(path: []const u8) bool {
     }
     if (std.ascii.startsWithIgnoreCase(path, "plugins/")) return false;
     if (std.ascii.endsWithIgnoreCase(path, ".log")) return false;
-    return !std.ascii.eqlIgnoreCase(path, record_name);
+    return !std.ascii.eqlIgnoreCase(path, record_name) and !std.ascii.eqlIgnoreCase(path, settings_name);
 }
 
 /// Whether `path` is `parent` or below it.
@@ -769,7 +771,7 @@ test {
 
 test "validPath" {
     for ([_][]const u8{ "woycord.dll", "builds/2.0.101321.toml", "licenses/frida-gum.txt" }) |p| try std.testing.expect(validPath(p));
-    for ([_][]const u8{ "", "/x", "../x", "a/../b", "a//b", "C:/x", "a\\b", "plugins/x.dll", "Plugins/x.dll", "woycord.log", "installed.json", ".update-0/x", "x." }) |p|
+    for ([_][]const u8{ "", "/x", "../x", "a/../b", "a//b", "C:/x", "a\\b", "plugins/x.dll", "Plugins/x.dll", "woycord.log", "installed.json", "settings.json", ".update-0/x", "x." }) |p|
         try std.testing.expect(!validPath(p));
 }
 

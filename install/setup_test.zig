@@ -105,16 +105,17 @@ test "install, update, uninstall" {
     try w.tmp.dir.createDirPath(io, "home/plugins");
     try w.tmp.dir.writeFile(io, .{ .sub_path = "home/plugins/mine.dll", .data = "x" });
     try w.tmp.dir.writeFile(io, .{ .sub_path = "home/woycord.log", .data = "x" });
+    try w.tmp.dir.writeFile(io, .{ .sub_path = "home/settings.json", .data = "{}" });
     var s2 = try w.at("r2");
     try s2.install();
-    try w.expectHome(&v2, 2);
+    try w.expectHome(&v2, 3);
     const st = try s2.status();
     try expectEqualStrings("2.0.0", st.installed.?);
     try std.testing.expectEqual(0, st.damaged);
 
     try s2.uninstall(false);
     try expect(!w.has("home/woycord.dll") and !w.has("home/builds") and !w.has("home/installed.json") and !w.has("menu/Woycord.lnk"));
-    try expect(w.has("home/plugins/mine.dll") and w.has("home/woycord.log"));
+    try expect(w.has("home/plugins/mine.dll") and w.has("home/woycord.log") and w.has("home/settings.json"));
     try std.testing.expectError(error.Failed, s2.uninstall(false));
 
     try s2.install();

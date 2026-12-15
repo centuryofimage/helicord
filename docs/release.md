@@ -67,9 +67,9 @@ with `install/gui/` the window (wxWidgets, C++), both thin.
 
 Everything goes in `%APPDATA%\woycord`, plus a "Woycord" shortcut to the launcher in the Start menu.
 `installed.json` there is the release's manifest: it says which files are ours. Uninstalling removes
-those and leaves logs and `plugins\`, unless asked (`--purge`, or the box in the window). Files the
-new version no longer has are removed on update. A manifest may not name anything in `plugins\`, a
-log, or a path outside the folder.
+those and leaves `settings.json`, logs and `plugins\`, unless asked (`--purge`, or the box in the window). Files the
+new version no longer has are removed on update. A manifest may not name anything in `plugins\`,
+`settings.json`, a log, or a path outside the folder.
 
 Nothing is written under Discord's folder. The installer refuses a home folder inside it, including
 through a junction.
