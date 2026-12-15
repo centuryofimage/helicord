@@ -195,6 +195,8 @@ fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, woycord_h: *std.Bui
         .imports = &.{.{ .name = "woycord", .module = binding }},
     });
 
+    // zig caches what this file set up; a new folder has to undo that.
+    b.dependOnDirectoryContents(b.path("plugins"));
     var ids: std.ArrayList([]const u8) = .empty;
     var dir = b.root.root_dir.handle.openDir(io, b.pathJoin(&.{ b.root.sub_path, "plugins" }), .{ .iterate = true }) catch @panic("can't open plugins/");
     defer dir.close(io);
@@ -242,6 +244,7 @@ fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, woycord_h: *std.Bui
 /// at compile time, so a broken build file fails the build.
 fn addBuildFiles(b: *std.Build, module: *std.Build.Module) void {
     const io = b.graph.io;
+    b.dependOnDirectoryContents(b.path("builds"));
     var names: std.ArrayList([]const u8) = .empty;
     var dir = b.root.root_dir.handle.openDir(io, b.pathJoin(&.{ b.root.sub_path, "builds" }), .{ .iterate = true }) catch @panic("can't open builds/");
     defer dir.close(io);

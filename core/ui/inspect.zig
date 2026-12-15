@@ -4,7 +4,7 @@
 //!
 //! Without the mouse: write ids to `inspect.txt` beside woycord.dll, one per
 //! line, and the log gets the tree under the first Div with each id (or
-//! the first 8, for `id*`), with bounds (tools/live/inspect.sh). The file is removed once it's read.
+//! the first 8, for `id*`, or its parent, for `^id`), with bounds (tools/live/inspect.sh). The file is removed once it's read.
 //!
 //! How: the click asks for an uncached frame (Window::refresh). During it,
 //! the watcher's Div hook reports each Div's id and place in the tree, and
@@ -102,25 +102,32 @@ fn answer(_: usize, _: ?*anyopaque) void {
     log.info("inspect: done, {d} Divs in the frame", .{rec_count});
 }
 
-/// The tree under the first Div called `id`, or under the first 8 for `id*`.
+/// The tree under the first Div called `id`, the first 8 for `id*`, or
+/// its parent for `^id`.
 fn dump(wanted: []const u8) void {
     const many = std.mem.endsWith(u8, wanted, "*");
-    const id = std.mem.trimEnd(u8, wanted, "*");
+    const around = std.mem.startsWith(u8, wanted, "^");
+    const id = std.mem.trim(u8, wanted, "^*");
     var n: usize = 0;
     for (recs[0..rec_count], 0..) |*r, i| {
         if (!std.mem.eql(u8, r.id[0..r.id_len], id)) continue;
-        tree(i);
+        if (around and r.parent != none) {
+            var buf: [256]u8 = undefined;
+            log.info("inspect: {s}, the parent of #{s}:", .{ selector(r.parent, &buf), id });
+            tree(r.parent, 2);
+        } else tree(i, 40);
         n += 1;
         if (n == @as(usize, if (many) 8 else 1)) break;
     }
     if (n == 0) log.info("inspect: no #{s} in this frame", .{id});
 }
 
-fn tree(first: usize) void {
+fn tree(first: usize, max_depth: u16) void {
     const pad: [40]u8 = @splat(' ');
     for (recs[first..rec_count], 0..) |*r, n| {
         if (n > 0 and r.depth <= recs[first].depth) break;
-        if (n == 80) return log.info("inspect:   ...", .{});
+        if (r.depth - recs[first].depth > max_depth) continue;
+        if (n == 400) return log.info("inspect:   ...", .{});
         const b = boundsOf(r.layout) orelse element.Bounds{};
         const in = @min(pad.len, 2 * (r.depth - recs[first].depth));
         log.info("inspect:   {s}{d} {s}{s}  ({d:.0},{d:.0} {d:.0}x{d:.0})", .{ pad[0..in], r.index, if (r.id_len > 0) "#" else "", r.id[0..r.id_len], b.x, b.y, b.w, b.h });

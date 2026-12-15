@@ -458,3 +458,8 @@ how = "the name's box in a DM list row; element_id dm-name-box carries the chann
 selector = "#sidebar-channel"
 at = "last"
 how = "a channel's row in the channel list; its ancestor ch-wrap carries the channel id"
+
+[slots.server_list]
+selector = "#home"
+at = "last"
+how = "the server rail is a list and its first item, the home button, has element_id home; what we add makes that item taller and the servers move down"

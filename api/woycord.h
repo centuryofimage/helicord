@@ -114,7 +114,7 @@ struct WoyApi {
      *     "dm_name"          after a name in the DM list; key: channel id
      *     "channel_row"      the right end of a channel in the channel list;
      *                        key: channel id
-     *
+     *     "server_list"      above the server list
      *
      * Slots are mapped per Discord build, so prefer them. `where` can also be
      * a raw watcher selector for trying things out: a chain of `#id` and child

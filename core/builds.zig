@@ -137,6 +137,8 @@ pub const Build = struct {
         dm_name: Slot = .{},
         /// The right end of a channel's row in the channel list.
         channel_row: Slot = .{},
+        /// Above the server list, under the home button.
+        server_list: Slot = .{},
     } = .{},
 
     /// The image base the addresses in a build file are written against.
@@ -324,6 +326,9 @@ test "parse a build file" {
         \\[slots.channel_row]
         \\selector = "#a"
         \\at = "last"
+        \\[slots.server_list]
+        \\selector = "#a"
+        \\at = "first"
         \\[settings.sidebar_experience]
         \\va = 8
         \\[settings.sidebar_visible]
