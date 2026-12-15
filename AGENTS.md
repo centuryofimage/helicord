@@ -228,6 +228,25 @@ ported plugin:
   (`#id > N`), innermost first, with bounds, and the innermost Div's children. Ids and positions
   only, no text. Try it before reading render code.
 
+- **WinDbg is installed** (Store package). Its console debugger `cdb` is in the package's `amd64`
+  folder; `cdb -z <dump>` opens a crash dump. Find the folder with
+  `(Get-AppxPackage Microsoft.WinDbg).InstallLocation` in PowerShell.
+
+## Working with the user
+
+- **Never read their messages.** Don't screenshot or snapshot Discord's window. The accessibility
+  tree is fine for element ids and positions, filtered so that names and text aren't printed.
+- **Input goes through `agent-desktop` mouse and key commands** (`mouse-move`, `mouse-wheel`,
+  `press`, as in `tools/live/jiggle.sh`). Clicking and scrolling by accessibility ref doesn't work
+  in Phoenix. Stop when Discord loses focus: the user may have clicked away.
+- **Port from Vencord first** (`ref/vencord`), then Equicord: Vencord's plugins are cleaner and
+  better designed, Equicord accepts nearly everything. Pick ones that need few questions.
+- **Track every port in `docs/ported-plugins.md`**, including the features that aren't done.
+- **Stay out of compiled GPUI** where possible. It's inlined everywhere and hard to work with.
+  Watch the element tree and append our elements, and hook buses and dispatchers: things a few
+  scans find again on every release, of which there are many.
+- Python through `uv`, never pip.
+
 ## Commits
 
 Don't add attribution to commits, PRs or comments: no `Co-Authored-By: Claude` trailer, no
