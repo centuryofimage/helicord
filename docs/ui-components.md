@@ -33,8 +33,6 @@ These are Rust functions, but for the shapes used here they behave like Win64 C:
 | text element | 0x310 | from `0x149665e00` |
 | `Button` | 0x330 | from `Button::new` |
 
-A static `SharedString` is just `{ 24u8, pad, ptr, len }` pointing at text that outlives the UI.
-
 ## Builders
 
 | address | call | what it does |
@@ -74,10 +72,8 @@ made by the same four calls:
 | `0x1463cf89b` | `(out, &f32, element)` | wraps it in a div with that gap |
 | `0x149a432b0` | `(out Div, Div, child)` | `.child()` |
 
-Line 2's `.child()` returns at `0x14644d75f` with the new row `Div` at `rbp+0xe40` and the
-gap at `rbp+0x1750`. `tools/live/footer-version.js` stops there and adds a third line the same
-way (working, 2026-12-14). That's the pattern for adding to any view: stop after the view's last
-`.child()`, build ours with the same calls, `.child()` it onto the same `Div`.
+The core adds a line here with the element watcher instead (`core/watch.zig`): it finds the
+version button's `Div` by its element id and pushes the same text element onto its children.
 
 ## Page renderer
 

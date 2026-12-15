@@ -43,13 +43,11 @@ pub const Build = struct {
         div_interactivity: Value = .{},
         author_id: Value = .{},
         element_id: Value = .{},
+        track_caller_location: Addr = .{},
     } = .{},
     leyline: struct {
         text_small: Addr = .{},
         into_any_element: Addr = .{},
-    } = .{},
-    footer: struct {
-        version_line_location: Addr = .{},
     } = .{},
 
     /// The image base the addresses in a build file are written against.
@@ -167,12 +165,12 @@ test "parse a build file" {
         \\value = 0xd0
         \\[gpui.element_id]
         \\value = 0x390
+        \\[gpui.track_caller_location]
+        \\va = 3
         \\[leyline.text_small]
         \\va = 1
         \\[leyline.into_any_element]
         \\va = 2
-        \\[footer.version_line_location]
-        \\va = 3
         \\[not.in.schema]
         \\va = 4
     ;

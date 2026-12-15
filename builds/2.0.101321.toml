@@ -174,7 +174,7 @@ how = "only user of the tracing callsite 0x15c7b2a98 (target 'libdiscord::client
 
 [events.record]
 kind = "field"
-va = 0
+value = 0x08
 how = "dispatch_apply arg1+0x08 -> record: +0x08 u64 sequence, +0x10 String name (cap, ptr, len), +0x38 ptr / +0x40 len raw JSON payload. Checked live with tools/live/events.js"
 
 [events.observers]
@@ -233,40 +233,15 @@ kind = "fn"
 va = 0x14644d1c0
 how = "the function whose strings include 'settings-footer-version' and 'Click to copy version' (anchor-scan); its panic locations name discord-desktop/src/nav/settings/user/footer.rs"
 
-[footer.after_version_line2]
-kind = "site"
-va = 0x14644d75f
-how = "in footer.build: the instruction after the third call to row.child (0x149a432b0) before 'Click to copy version' is loaded; the new row Div is at rbp+0xe40"
-
-[footer.version_row_div]
-kind = "field"
-value = 0xe40
-how = "rbp offset of the row Div that footer.after_version_line2 just wrote (rcx of that .child call)"
-
-[footer.version_line_spacing]
-kind = "field"
-value = 0x1750
-how = "rbp offset of the f32 passed as rdx to 0x1463cf89b for each version line"
-
-[footer.version_line_location]
+[gpui.track_caller_location]
 kind = "data"
 va = 0x153cc2e60
-how = "the &Location loaded into r8 for line 2's 0x1499cce90 call (footer.rs:142:40)"
+how = "any &'static core::panic::Location works for #[track_caller] builders; this is footer.rs:142:40, loaded into r8 for the second version line's 0x1499cce90 call in footer.build"
 
 [leyline.text_small]
 kind = "fn"
 va = 0x1463cf851
-how = "first call of each version line in footer.build: (out 0x310, &SharedString), wraps 0x14cf0f036 with variant 0x18"
-
-[leyline.into_element]
-kind = "fn"
-va = 0x1499cce90
-how = "second call of each version line in footer.build: (out 0x20, text, &Location)"
-
-[leyline.spaced]
-kind = "fn"
-va = 0x1463cf89b
-how = "third call of each version line in footer.build: (out, &f32, element), wraps the element in a div with that gap"
+how = "first call of each version line in footer.build: (out 0x310, &mut String) with the String moved in (copied, then dropped), wraps 0x14cf0f036 with variant 0x18"
 
 [gpui.div_child_element]
 kind = "fn"
@@ -288,4 +263,4 @@ how = "Interactivity.element_id, from lab/gpui-ref layouts (ElementId, 40 bytes:
 [leyline.into_any_element]
 kind = "fn"
 va = 0x1499cce90
-how = "same as leyline.into_element: (out AnyElement 0x20, text 0x310, &Location); its output can be pushed with gpui.div_children_push"
+how = "second call of each version line in footer.build: (out AnyElement 0x20, text 0x310, &Location); its output can be pushed with gpui.div_children_push"

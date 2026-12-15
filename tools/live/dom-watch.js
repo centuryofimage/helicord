@@ -39,7 +39,8 @@ const pushChild = new NativeFunction(at("0x149d664c0"), "void", ["pointer", "poi
 const text = new NativeFunction(at("0x1463cf851"), "pointer", ["pointer", "pointer"], "win64");
 const intoAny = new NativeFunction(at("0x1499cce90"), "pointer", ["pointer", "pointer", "pointer"], "win64");
 const LOCATION = at("0x153cc2e60"); // any &'static Location will do (footer.rs:142:40)
-// Text for a capacity-0 String (see footer-version.js). The builder copies it.
+// The text builder takes a Rust String {cap, ptr, len}, copies it and drops it.
+// Capacity 0 makes that drop free nothing (docs/ui-components.md, String).
 const VirtualAlloc = new NativeFunction(Process.getModuleByName("kernel32.dll").getExportByName("VirtualAlloc"), "pointer", ["pointer", "size_t", "uint32", "uint32"], "win64");
 const page = VirtualAlloc(NULL, 0x1000, 0x3000, 0x04);
 const ss = Memory.alloc(0x18);

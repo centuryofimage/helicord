@@ -1,4 +1,4 @@
-//! Which Discord.exe a build file is for. Shared by the shim (which checks the
+//! Which Discord.exe a build file is for. Shared by the launcher (which checks the
 //! running exe) and the installer (which checks the exe on disk), so both agree.
 //!
 //! Three values from the PE headers must all match the [build] table:

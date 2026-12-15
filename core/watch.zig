@@ -95,7 +95,7 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize, the_rules: []Rul
     text_small = @ptrFromInt(at(b.leyline.text_small.va));
     into_any = @ptrFromInt(at(b.leyline.into_any_element.va));
     push_child = @ptrFromInt(at(b.gpui.div_children_push.va));
-    location = @ptrFromInt(at(b.footer.version_line_location.va));
+    location = @ptrFromInt(at(b.gpui.track_caller_location.va));
     rules = the_rules;
     try hook.attach(at(b.gpui.div_layout_closure.va), Hooks);
 }

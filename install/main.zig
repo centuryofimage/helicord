@@ -8,10 +8,6 @@
 //! %APPDATA%\woycord. Nothing goes under %LOCALAPPDATA%\Discord: the launcher
 //! starts Discord with the core loaded (launcher/main.zig).
 //!
-//! Earlier versions put a version.dll shim next to Discord.exe. Phoenix never
-//! loads it (DependentLoadFlags 0x800), so install and uninstall remove ours
-//! wherever they find it, and leave any version.dll that isn't ours alone.
-//!
 //! Files come from next to this exe, and the build files from builds\ beside
 //! it or one level up (zig-out\builds).
 
@@ -25,14 +21,10 @@ const usage =
     \\
 ;
 
-/// Marks a leftover version.dll shim as ours: its forwarding table's export name.
-const shim_marker = "woy_shim_real";
-
 const Phoenix = struct {
     name: []const u8, // phoenix-2.0.101321
     version: []const u8, // 2.0.101321
     identity: ?build_id.Identity,
-    shim: enum { none, ours, foreign }, // a leftover version.dll
 };
 
 const Ctx = struct {
@@ -143,7 +135,6 @@ fn listPhoenix(ctx: *const Ctx) ![]Phoenix {
             .name = name,
             .version = name["phoenix-".len..],
             .identity = identity,
-            .shim = try shimState(ctx, dir, name),
         });
     }
     std.mem.sort(Phoenix, list.items, {}, newerFirst);
@@ -163,15 +154,6 @@ fn newerFirst(_: void, a: Phoenix, b: Phoenix) bool {
     }
 }
 
-fn shimState(ctx: *const Ctx, discord: Dir, folder: []const u8) !@FieldType(Phoenix, "shim") {
-    const path = try std.fs.path.join(ctx.gpa, &.{ folder, "version.dll" });
-    const bytes = discord.readFileAlloc(ctx.io, path, ctx.gpa, .limited(16 * 1024 * 1024)) catch |err| switch (err) {
-        error.FileNotFound => return .none,
-        else => return .foreign,
-    };
-    return if (std.mem.indexOf(u8, bytes, shim_marker) != null) .ours else .foreign;
-}
-
 fn status(ctx: *Ctx) !void {
     const out = ctx.out;
     try out.print("build files: {d}", .{ctx.builds.len});
@@ -188,11 +170,6 @@ fn status(ctx: *Ctx) !void {
             if (i == 0) " (newest)" else "",
             if (supported) "supported" else "no build file",
         });
-        switch (p.shim) {
-            .none => {},
-            .ours => try out.writeAll(", old woycord version.dll still there (install or uninstall removes it)"),
-            .foreign => try out.writeAll(", has a version.dll that isn't ours"),
-        }
         try out.writeByte('\n');
     }
 
@@ -238,8 +215,6 @@ fn install(ctx: *Ctx) !void {
         try Dir.copyFile(builds_in, entry.name, builds_out, entry.name, ctx.io, .{});
     }
 
-    _ = try removeShims(ctx);
-
     try out.print(
         \\installed to {s}
         \\Start Discord through {s}\woycord-launcher.exe (point your shortcut at it).
@@ -256,28 +231,8 @@ fn install(ctx: *Ctx) !void {
     }
 }
 
-/// Deletes our leftover version.dll shims. Returns how many it removed.
-fn removeShims(ctx: *Ctx) !usize {
-    const out = ctx.out;
-    var discord = Dir.cwd().openDir(ctx.io, ctx.discord, .{}) catch return 0;
-    defer discord.close(ctx.io);
-    var removed: usize = 0;
-    for (try listPhoenix(ctx)) |p| {
-        if (p.shim != .ours) continue;
-        const path = try std.fs.path.join(ctx.gpa, &.{ p.name, "version.dll" });
-        discord.deleteFile(ctx.io, path) catch |err| {
-            try out.print("could not remove old shim {s}\\version.dll: {t}\n", .{ p.name, err });
-            continue;
-        };
-        try out.print("removed old shim {s}\\version.dll\n", .{p.name});
-        removed += 1;
-    }
-    return removed;
-}
-
 fn uninstall(ctx: *Ctx) !void {
     const out = ctx.out;
-    _ = try removeShims(ctx);
     var home = Dir.cwd().openDir(ctx.io, ctx.home, .{}) catch {
         try out.writeAll("not installed\n");
         return;
