@@ -25,7 +25,7 @@ matters more than it looks.
 
 ## How it went: 2.0.101321 to 2.0.101652
 
-Of the 25 addresses the core uses, 22 were found and marked sure. The 3 left were all on the
+Of the 26 addresses the core uses, 23 were found and marked sure. The 3 left were all on the
 settings page: Discord recompiled that crate differently, with more inlined. One offset had moved
 (`user_settings.own_user`). Not run live yet.
 

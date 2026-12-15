@@ -113,8 +113,8 @@ fn start() u32 {
 }
 
 /// Like the version lines above it.
-const version_face: text.Face = .{ .size = 12, .weight = 400, .line_height = 16, .fallback = &font.small };
-var version_line: element.Text = .{ .text = "Woycord " ++ version, .face = &version_face, .color = theme.hsla(theme.text_muted) };
+const version_face: text.Face = .{ .size = 10.5, .weight = 400, .line_height = 16, .fallback = &font.small };
+var version_line: element.Text = .{ .text = "Woycord " ++ version, .face = &version_face, .color = theme.hsla(0x94959cff) };
 
 /// What the core adds by itself, listed on the Woycord page like plugins.
 fn addOwnFeatures() void {
