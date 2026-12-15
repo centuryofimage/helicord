@@ -90,6 +90,12 @@ working the same day: a quad drawn under the settings footer). GPUI calls it lik
 - `prepaint`: `Window::layout_bounds` for where layout put us.
 - `paint`: `Window::paint_quad`.
 
+Input: `core/input.zig` hooks `Window::dispatch_event` and reads `PlatformInput` (tags in the build
+file). Elements record clickable regions while painting. Settings views are cached, so a frame can be
+drawn without calling our paint while we're still on screen; a stale event asks `Window::refresh`
+for one uncached frame, and the click is handled in our prepaint if we're in it (`core/panel.zig`).
+GPUI's own hitboxes would be cleaner, but `insert_hitbox` is inlined at hundreds of sites.
+
 The GPUI entries are upstream functions, so they change less than Discord's own code, and
 `lab/gpui-ref` has their source and layouts. Next: text (GPUI's text system, or our own
 shaping), mouse input, then a layout library such as Clay

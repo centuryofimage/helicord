@@ -22,8 +22,13 @@ const SW_SHOWNORMAL = 1;
 
 /// `woycord.dll`'s folder followed by `name`, null-terminated, in `buf`.
 fn besideDll(buf: *[600]WCHAR, comptime name: []const u8) ?[:0]WCHAR {
+    // The module is found by an address inside it: a plain function's. A
+    // generic one (like this, with its comptime parameter) has none.
     var me: ?*anyopaque = null;
-    if (GetModuleHandleExW(0x4 | 0x2, @ptrCast(&besideDll), &me) == .FALSE) return null;
+    if (GetModuleHandleExW(0x4 | 0x2, @ptrCast(&openLog), &me) == .FALSE) {
+        log.info("actions: could not find woycord.dll's module", .{});
+        return null;
+    }
     const n = GetModuleFileNameW(me, buf, 520);
     if (n == 0 or n >= 520) return null;
     const slash = std.mem.lastIndexOfScalar(WCHAR, buf[0..n], '\\') orelse return null;
