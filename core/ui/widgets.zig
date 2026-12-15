@@ -17,6 +17,8 @@ pub const colors = struct {
     pub const card = ui.rgb(43, 45, 49);
     pub const card_hover = ui.rgb(49, 51, 56);
     pub const field = ui.rgb(30, 31, 34);
+    /// `field` is nearly the page's own colour, and a slider has no border.
+    pub const track = ui.rgb(78, 80, 88);
     pub const blurple = ui.rgb(88, 101, 242);
     pub const blurple_hover = ui.rgb(71, 82, 196);
     pub const green = ui.rgb(35, 165, 90);
@@ -119,7 +121,7 @@ pub fn slider(c: Ctx, key: []const u8, value: c_int, min: c_int, max: c_int) ?c_
         v = min + @divTrunc(at * range + @divTrunc(w - 16, 2), w - 16);
     }
     const pos = @divTrunc((v - min) * (w - 16), range);
-    ui.roundRect(c, .{ .x = r.x, .y = r.y + 8, .w = w, .h = 8 }, colors.field, 4);
+    ui.roundRect(c, .{ .x = r.x, .y = r.y + 8, .w = w, .h = 8 }, colors.track, 4);
     ui.roundRect(c, .{ .x = r.x, .y = r.y + 8, .w = pos + 8, .h = 8 }, colors.blurple, 4);
     ui.roundRect(c, .{ .x = r.x + pos, .y = r.y + 4, .w = 16, .h = 16 }, colors.white, 8);
     var buf: [16]u8 = undefined;

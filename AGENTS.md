@@ -240,8 +240,13 @@ ported plugin:
 
 ## Working with the user
 
-- **Never read their messages.** Don't screenshot or snapshot Discord's window. The accessibility
-  tree is fine for element ids and positions, filtered so that names and text aren't printed.
+- **Never read their messages** on their own account: no screenshots or snapshots of Discord's
+  window, and the accessibility tree only for element ids and positions, filtered so that names and
+  text aren't printed. On the **test account** (its server is in `dumps/test-server.txt`),
+  screenshots, the accessibility tree, sending messages and joining voice are fine, except the
+  server list on the left: `tools/live/shot.ps1` crops it, and don't print its names. Don't open
+  other servers. Check which account is logged in first; `tools/live/testserver.sh` refuses input
+  unless the test server is open.
 - **Input goes through `agent-desktop` mouse and key commands** (`mouse-move`, `mouse-wheel`,
   `press`, as in `tools/live/jiggle.sh`). Clicking and scrolling by accessibility ref doesn't work
   in Phoenix. Stop when Discord loses focus: the user may have clicked away.

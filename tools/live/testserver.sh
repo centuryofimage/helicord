@@ -43,7 +43,7 @@ case $cmd in
     where ;;
   type)
     check
-    printf '%s' "$1" | fold -w1 | while IFS= read -r c; do
+    printf '%s' "$1" | fold -w1 | while IFS= read -r c || [ -n "$c" ]; do
       focused || die "Discord isn't focused"
       [ "$c" = " " ] && c=space
       desktop press "$c" --app Discord
