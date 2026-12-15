@@ -33,7 +33,8 @@ pub fn row(c: Ctx, h: c_int) Rect {
 
 /// Extra vertical space, on top of the spacing between rows.
 pub fn space(c: Ctx, h: c_int) void {
-    _ = row(c, @max(0, h - c.style.*.spacing));
+    // At least 1: microui takes 0 as its default height.
+    _ = row(c, @max(1, h - c.style.*.spacing));
 }
 
 pub fn line(c: Ctx, s: []const u8, f: *const text.Face, color: Color) void {

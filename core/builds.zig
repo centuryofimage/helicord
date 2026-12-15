@@ -369,7 +369,7 @@ test "parse a build file" {
     try std.testing.expectEqual(@as(?u64, 0x10), b.user_settings.kinds.get("a.b"));
     try std.testing.expectEqualStrings("#account-row > #el", b.slots.user_area.selector);
 
-    const short = text[0 .. std.mem.indexOf(u8, text, "[leyline").?];
+    const short = text[0..std.mem.indexOf(u8, text, "[leyline").?];
     try std.testing.expectError(error.MissingEntry, parse(short, &missing));
     try std.testing.expectEqualStrings("leyline.text_small.va", missing);
 }

@@ -1,0 +1,173 @@
+// TypingIndicator: animated dots on a channel in the channel list while someone
+// is typing there.
+//
+// Ported from Vencord: src/plugins/typingIndicator
+// (https://github.com/Vendicated/Vencord, commit 7d6d15f29979cd557232362909290060dbc22cdc).
+//
+// Copyright (c) 2022 Vendicated and contributors
+// Original authors: Nuckyz, fawn, Sqaaakoi
+// Woycord port: bep
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// Not ported yet: avatars of who is typing, the tooltip with their names, and
+// leaving out muted channels and blocked or ignored users.
+
+const std = @import("std");
+const woy = @import("woycord");
+const devs = @import("devs");
+
+pub const plugin: woy.Plugin = .{
+    .api_version = woy.api_version,
+    .name = "TypingIndicator",
+    .description = "Adds an indicator if someone is typing on a channel.",
+    .authors = woy.authors(&.{ devs.Nuckyz, devs.fawn, devs.Sqaaakoi, devs.bep }),
+    .tags = woy.tags(&.{ "Notifications", "Appearance", "Servers" }),
+    .options = woy.options(&.{
+        woy.boolOption("includeCurrentChannel", "Show the typing indicator for the currently selected channel", true),
+    }),
+    .events = woy.events(&.{ "TYPING_START", "MESSAGE_CREATE" }),
+    .event = &event,
+    .toggled = &toggled,
+    .start = &start,
+};
+
+/// Discord's clients take someone as typing for 10 seconds after each TYPING_START.
+const lasts_ms = 10_000;
+const frame_ms = 150;
+
+const Typer = struct { channel: u64, user: u64, left_ms: i32 };
+var typers: [256]Typer = undefined;
+var typer_count: usize = 0;
+var frame: u32 = 0;
+var ticking = false;
+
+fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
+    const api = woy.Api.of(raw);
+    var arena: std.heap.ArenaAllocator = .init(std.heap.smp_allocator);
+    defer arena.deinit();
+    if (woy.isEvent(e, "TYPING_START")) {
+        const T = struct { channel_id: []const u8, user_id: []const u8 };
+        const t = woy.payload(T, arena.allocator(), e) orelse return;
+        begin(woy.id(t.channel_id), woy.id(t.user_id));
+        if (!ticking) ticking = api.setTimer(frame_ms, &tick, null);
+    } else {
+        const M = struct { channel_id: []const u8, author: struct { id: []const u8 } };
+        const m = woy.payload(M, arena.allocator(), e) orelse return;
+        if (!finish(woy.id(m.channel_id), woy.id(m.author.id))) return;
+    }
+    api.redraw();
+}
+
+fn begin(channel: u64, user: u64) void {
+    _ = finish(channel, user);
+    if (typer_count == typers.len) return;
+    typers[typer_count] = .{ .channel = channel, .user = user, .left_ms = lasts_ms };
+    typer_count += 1;
+}
+
+fn finish(channel: u64, user: u64) bool {
+    for (typers[0..typer_count], 0..) |t, i| if (t.channel == channel and t.user == user) {
+        typer_count -= 1;
+        typers[i] = typers[typer_count];
+        return true;
+    };
+    return false;
+}
+
+fn expire(ms: i32) void {
+    var i: usize = 0;
+    while (i < typer_count) {
+        typers[i].left_ms -= ms;
+        if (typers[i].left_ms > 0) {
+            i += 1;
+            continue;
+        }
+        typer_count -= 1;
+        typers[i] = typers[typer_count];
+    }
+}
+
+fn typing(channel: u64) bool {
+    for (typers[0..typer_count]) |t| if (t.channel == channel) return true;
+    return false;
+}
+
+/// Channels whose dots were drawn since the last tick: redrawing the window
+/// for an animation nobody can see would be a waste.
+var drawn = false;
+var had: usize = 0;
+
+fn tick(_: ?*anyopaque, raw: woy.ApiPtr) callconv(.c) void {
+    const api = woy.Api.of(raw);
+    had = typer_count;
+    expire(frame_ms);
+    frame +%= 1;
+    if (drawn or had != typer_count) api.redraw();
+    drawn = false;
+    ticking = typer_count > 0 and api.setTimer(frame_ms, &tick, null);
+}
+
+/// The timer doesn't run while the plugin is off, so start over.
+fn toggled(_: woy.ApiPtr, _: c_int) callconv(.c) void {
+    typer_count = 0;
+    ticking = false;
+}
+
+const dot: f32 = 5;
+const spacing: f32 = 3;
+
+fn measure(_: ?*anyopaque, raw: woy.ApiPtr, channel: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
+    const api = woy.Api.of(raw);
+    if (!typing(channel)) return 0;
+    if (channel == api.currentChannel() and !api.optionBool("includeCurrentChannel")) return 0;
+    w.* = 3 * dot + 2 * spacing + 4;
+    h.* = 16;
+    return 1;
+}
+
+fn draw(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
+    const api = woy.Api.of(raw);
+    drawn = true;
+    for (0..3) |i| {
+        // Each dot brightens in turn, like Discord's own.
+        const phase = (frame + 6 - @as(u32, @intCast(i))) % 6;
+        const alpha: u32 = switch (phase) {
+            0 => 0xff,
+            1, 5 => 0xb0,
+            else => 0x60,
+        };
+        const c = api.themeColor(.text) & 0xffffff00 | alpha;
+        const x = 2 + @as(f32, @floatFromInt(i)) * (dot + spacing);
+        api.rect(d, x, (16 - dot) / 2, dot, dot, c, dot / 2);
+    }
+}
+
+fn start(raw: woy.ApiPtr) callconv(.c) c_int {
+    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure };
+    return if (woy.Api.of(raw).addElement("channel_row", &desc) != null) 0 else 1;
+}
+
+test "typing starts, stops and runs out" {
+    typer_count = 0;
+    begin(5, 1);
+    begin(5, 1);
+    begin(5, 2);
+    begin(6, 3);
+    try std.testing.expectEqual(3, typer_count);
+    try std.testing.expect(finish(6, 3));
+    try std.testing.expect(!typing(6));
+    expire(lasts_ms - 1);
+    begin(5, 2);
+    expire(1);
+    try std.testing.expectEqual(1, typer_count);
+    try std.testing.expect(typing(5));
+}

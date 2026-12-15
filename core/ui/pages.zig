@@ -35,7 +35,7 @@ pub fn build(c: Ctx) void {
     ui.text(c, "Woycord", &text.title, r.x, r.y + 3, colors.text_);
     const labels = [_][]const u8{ "Plugins", "About" };
     const widths = w.buttonWidth(labels[0]) + w.buttonWidth(labels[1]) + 8;
-    if (w.segments(c, "tab", r.x + r.w - widths, r.y, &labels, @intFromEnum(tab))) |t| tab = @enumFromInt(t);
+    if (w.segments(c, "tab", r.x + r.w - widths, r.y, &labels, @backingInt(tab))) |t| tab = @fromBackingInt(@intCast(t));
     w.space(c, 12);
     switch (tab) {
         .plugins => pluginList(c),
@@ -75,7 +75,7 @@ fn pluginList(c: Ctx) void {
 
     const f = w.row(c, 32);
     const names = [_][]const u8{ "All", "Enabled", "Disabled" };
-    if (w.segments(c, "filter", f.x, f.y, &names, @intFromEnum(filter))) |n| filter = @enumFromInt(n);
+    if (w.segments(c, "filter", f.x, f.y, &names, @backingInt(filter))) |n| filter = @fromBackingInt(@intCast(n));
 
     // By name, whatever order they started in.
     var order: [128]usize = undefined;

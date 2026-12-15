@@ -95,7 +95,6 @@ fn addOwnFeatures() void {
     }
 }
 
-
 extern "kernel32" fn GetModuleHandleW(name: ?[*:0]const u16) callconv(.winapi) ?*anyopaque;
 
 var exe_base: usize = 0;

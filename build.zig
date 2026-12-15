@@ -61,7 +61,8 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     }).createModule();
     core_module.addImport("woycord_h", woycord_h);
-    addBundledPlugins(b, core_module, woycord_h);
+    const test_step = b.step("test", "Run core, plugin and launcher tests");
+    addBundledPlugins(b, core_module, woycord_h, test_step);
     core_module.addObjectFile(b.path("deps/frida-gum/frida-gum.lib"));
     // What frida-gum.h pulls in with #pragma comment(lib), plus Windows basics.
     const core_libs = [_][]const u8{ "dnsapi", "iphlpapi", "psapi", "shlwapi", "winmm", "ws2_32", "advapi32", "ole32", "user32", "shell32" };
@@ -122,7 +123,6 @@ pub fn build(b: *std.Build) void {
         .include_extensions = &.{".toml"},
     });
 
-    const test_step = b.step("test", "Run core and launcher tests");
     const core_tests = b.addTest(.{ .root_module = core_module });
     // Build files and the build_id parser also get tested on the host.
     test_step.dependOn(&b.addRunArtifact(core_tests).step);
@@ -134,7 +134,7 @@ pub fn build(b: *std.Build) void {
 /// only "woycord" (api/woycord.zig, the header's binding) and "devs", never
 /// the core. The generated module "bundled_plugins" lists them for
 /// core/plugins.zig.
-fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, woycord_h: *std.Build.Module) void {
+fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, woycord_h: *std.Build.Module, test_step: *std.Build.Step) void {
     const io = b.graph.io;
     const binding = b.createModule(.{
         .root_source_file = b.path("api/woycord.zig"),
@@ -172,6 +172,17 @@ fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, woycord_h: *std.Bui
         m.addImport("woycord", binding);
         m.addImport("devs", devs);
         list.addImport(b.fmt("plugin:{s}", .{id}), m);
+
+        // Its tests run on their own: they need only the API's types.
+        const t = b.createModule(.{
+            .root_source_file = b.path(b.fmt("plugins/{s}/plugin.zig", .{id})),
+            .target = core.resolved_target,
+            .optimize = core.optimize,
+            .link_libc = true,
+        });
+        t.addImport("woycord", binding);
+        t.addImport("devs", devs);
+        test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = id, .root_module = t })).step);
     }
     core.addImport("bundled_plugins", list);
 }

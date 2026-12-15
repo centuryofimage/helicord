@@ -121,7 +121,6 @@ pub fn rules() []Rule {
 const Text = extern struct { bytes: [0x310]u8 align(16) };
 const AnyElement = element.AnyElement;
 
-
 const Frame = struct {
     id: ?[]const u8,
     /// Index among the parent's Div children.

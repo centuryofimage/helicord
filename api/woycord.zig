@@ -55,6 +55,22 @@ pub fn tags(comptime list: []const [*:0]const u8) [*c]const [*c]const u8 {
     return &all;
 }
 
+/// An event's payload as a `T`, ignoring fields `T` doesn't have. Ids are
+/// strings in JSON; `id` reads them. Null if it doesn't fit.
+pub fn payload(comptime T: type, arena: @import("std").mem.Allocator, e: [*c]const Event) ?T {
+    const json = @import("std").json;
+    const text = e[0].json[0..e[0].json_len];
+    return json.parseFromSliceLeaky(T, arena, text, .{ .ignore_unknown_fields = true }) catch null;
+}
+
+pub fn id(s: []const u8) u64 {
+    return @import("std").fmt.parseInt(u64, s, 10) catch 0;
+}
+
+pub fn isEvent(e: [*c]const Event, name: []const u8) bool {
+    return @import("std").mem.eql(u8, @import("std").mem.span(e[0].name), name);
+}
+
 /// `Plugin.events`.
 pub const events = tags;
 
@@ -153,7 +169,7 @@ pub const Api = struct {
     }
 
     pub fn themeColor(a: Api, which: ThemeColor) Color {
-        return a.raw.theme_color.?(@intFromEnum(which));
+        return a.raw.theme_color.?(@backingInt(which));
     }
 
     pub fn elementKey(a: Api, e: ?*Element) u64 {

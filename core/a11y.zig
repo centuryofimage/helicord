@@ -80,8 +80,8 @@ pub const Node = extern struct {
     _pad2: [3]u8,
 
     fn get(n: *const Node, prop: Property) ?*const PropertyValue {
-        const i = n.indices[@intFromEnum(prop)];
-        if (i == @intFromEnum(Property.unset)) return null;
+        const i = n.indices[@backingInt(prop)];
+        if (i == @backingInt(Property.unset)) return null;
         const values = n.values.items();
         if (i >= values.len) return null;
         return &values[i];
@@ -89,19 +89,19 @@ pub const Node = extern struct {
 
     pub fn string(n: *const Node, prop: Property) ?[]const u8 {
         const v = n.get(prop) orelse return null;
-        if (v.tag != @intFromEnum(PropertyValue.Tag.string)) return null;
+        if (v.tag != @backingInt(PropertyValue.Tag.string)) return null;
         return v.as(Vec(u8)).items();
     }
 
     pub fn children(n: *const Node) []const NodeId {
         const v = n.get(.children) orelse return &.{};
-        if (v.tag != @intFromEnum(PropertyValue.Tag.node_id_vec)) return &.{};
+        if (v.tag != @backingInt(PropertyValue.Tag.node_id_vec)) return &.{};
         return v.as(Vec(NodeId)).items();
     }
 
     pub fn bounds(n: *const Node) ?Rect {
         const v = n.get(.bounds) orelse return null;
-        if (v.tag != @intFromEnum(PropertyValue.Tag.rect)) return null;
+        if (v.tag != @backingInt(PropertyValue.Tag.rect)) return null;
         return v.as(Rect).*;
     }
 };
@@ -256,22 +256,22 @@ fn rustString(s: []const u8) Vec(u8) {
 fn testNode(values: []const PropertyValue, props: []const Property, role: u8) Node {
     var n = std.mem.zeroes(Node);
     n.values = .{ .cap = values.len, .ptr = values.ptr, .len = values.len };
-    @memset(&n.indices, @intFromEnum(Property.unset));
-    for (props, 0..) |p, i| n.indices[@intFromEnum(p)] = @intCast(i);
+    @memset(&n.indices, @backingInt(Property.unset));
+    for (props, 0..) |p, i| n.indices[@backingInt(p)] = @intCast(i);
     n.role = role;
     return n;
 }
 
 fn stringValue(s: []const u8) PropertyValue {
     var v = std.mem.zeroes(PropertyValue);
-    v.tag = @intFromEnum(PropertyValue.Tag.string);
+    v.tag = @backingInt(PropertyValue.Tag.string);
     @as(*Vec(u8), @ptrCast(@alignCast(&v.payload))).* = rustString(s);
     return v;
 }
 
 fn childrenValue(ids: []const NodeId) PropertyValue {
     var v = std.mem.zeroes(PropertyValue);
-    v.tag = @intFromEnum(PropertyValue.Tag.node_id_vec);
+    v.tag = @backingInt(PropertyValue.Tag.node_id_vec);
     @as(*Vec(NodeId), @ptrCast(@alignCast(&v.payload))).* = .{ .cap = ids.len, .ptr = ids.ptr, .len = ids.len };
     return v;
 }
