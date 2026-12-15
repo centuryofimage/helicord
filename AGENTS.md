@@ -179,6 +179,8 @@ ported plugin:
   capacity word, not `0x8000…`.
 - `std::any::type_name` strings are in the binary (`discord_desktop_user_settings::nav::...::MessagingPage`).
   Search for a crate path prefix to list a crate's named types.
+- Python's text mode on Windows writes CRLF: pass `newline=""` when rewriting repo files
+  (they're LF, `.gitattributes` has `eol=lf`).
 - Python on this machine defaults to cp1252. Use `open(p, encoding="utf-8")` or `PYTHONUTF8=1`. A
   failed write after `open(p, "w")` has already emptied the file.
 - The reversing toolkit is `~/.local/bin/kuna.exe`, a Ghidra-like CLI (decompile, xrefs, strings,
