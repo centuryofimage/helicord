@@ -313,23 +313,27 @@ pub const Setup = struct {
     /// write, keeps a second installer out, and finishes what a killed one
     /// left behind.
     fn openHome(s: *Setup, create: bool) Error!?Home {
-        // Before creating anything, by name; then again by what the path
-        // really leads to, in case of a junction.
-        if (inside(try std.fs.path.resolveAlloc(s.gpa, &.{s.paths.home}), s.paths.discord)) return s.refuseHome();
         const cwd = Dir.cwd();
-        if (create) cwd.createDirPath(s.io, s.paths.home) catch |err|
+        const path = try std.fs.path.resolveAlloc(s.gpa, &.{s.paths.home});
+        if (inside(path, s.paths.discord)) return s.refuseHome();
+        // By where it really leads too, in case of a junction, and before
+        // creating anything: the part of the path that exists decides.
+        if (absolute(s.gpa, s.io, s.paths.discord)) |discord| {
+            var part: ?[]const u8 = path;
+            while (part) |p| : (part = std.fs.path.dirname(p)) {
+                const real = absolute(s.gpa, s.io, p) catch continue;
+                if (inside(real, discord)) return s.refuseHome();
+                break;
+            }
+        } else |_| {}
+        if (create and !exists(s.io, cwd, path)) cwd.createDirPath(s.io, path) catch |err|
             return s.fail("Could not create {s}: {t}", .{ s.paths.home, err });
         // Iterable, for finding leftovers.
-        var dir = cwd.openDir(s.io, s.paths.home, .{ .iterate = true }) catch |err| switch (err) {
+        var dir = cwd.openDir(s.io, path, .{ .iterate = true }) catch |err| switch (err) {
             error.FileNotFound => return null,
             else => return s.fail("Could not open {s}: {t}", .{ s.paths.home, err }),
         };
         errdefer dir.close(s.io);
-        if (absolute(s.gpa, s.io, s.paths.discord)) |discord| {
-            const real = absolute(s.gpa, s.io, s.paths.home) catch |err|
-                return s.fail("Could not open {s}: {t}", .{ s.paths.home, err });
-            if (inside(real, discord)) return s.refuseHome();
-        } else |_| {}
 
         const lock = dir.createFile(s.io, ".lock", .{ .lock = .exclusive, .lock_nonblocking = true, .truncate = false }) catch |err| switch (err) {
             error.WouldBlock => return s.fail("Another Woycord installer is running.", .{}),
