@@ -1,7 +1,7 @@
 const std = @import("std");
 
 /// Command-line tools under tools/. Each gets an exe and a `zig build <name>` run step.
-const tools = [_][]const u8{ "anchor-scan", "fn-refs", "vtables" };
+const tools = [_][]const u8{ "anchor-scan", "fn-refs", "vtables", "pe-info" };
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -23,12 +23,31 @@ pub fn build(b: *std.Build) void {
         b.step(name, "Run " ++ name).dependOn(&run.step);
     }
 
-    // The core, loaded into Phoenix. No libc: it allocates with Zig's own allocator.
-    const core_module = b.createModule(.{
-        .root_source_file = b.path("core/main.zig"),
+    // Shared by the launcher, the installer and the core: which exe a build
+    // file is for. No target of its own, so it builds for whoever imports it.
+    const build_id = b.createModule(.{ .root_source_file = b.path("launcher/build_id.zig") });
+    const pe = b.createModule(.{
+        .root_source_file = b.path("tools/pe.zig"),
         .target = target,
         .optimize = optimize,
     });
+
+    // The core, loaded into Phoenix. Built for the MSVC ABI because it links the
+    // frida-gum devkit (deps/frida-gum, see AGENTS.md), which is an MSVC static
+    // library built with /MT.
+    const core_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .msvc });
+    const core_module = b.createModule(.{
+        .root_source_file = b.path("core/main.zig"),
+        .target = core_target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{.{ .name = "build_id", .module = build_id }},
+    });
+    addBuildFiles(b, core_module);
+    core_module.addObjectFile(b.path("deps/frida-gum/frida-gum.lib"));
+    // What frida-gum.h pulls in with #pragma comment(lib), plus Windows basics.
+    for ([_][]const u8{ "dnsapi", "iphlpapi", "psapi", "shlwapi", "winmm", "ws2_32", "advapi32", "ole32", "user32", "shell32" }) |lib|
+        core_module.linkSystemLibrary(lib, .{});
     const core = b.addLibrary(.{
         .name = "woycord",
         .linkage = .dynamic,
@@ -36,6 +55,68 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(core);
 
+    // Starts Discord with the core loaded (launcher/main.zig). A GUI-subsystem
+    // exe, so a shortcut to it doesn't flash a console window.
+    const launcher_module = b.createModule(.{
+        .root_source_file = b.path("launcher/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "build_id", .module = build_id },
+            .{ .name = "pe", .module = pe },
+        },
+    });
+    const launcher = b.addExecutable(.{ .name = "woycord-launcher", .root_module = launcher_module });
+    launcher.subsystem = .windows;
+    b.installArtifact(launcher);
+
+    const installer = b.addExecutable(.{
+        .name = "woycord-install",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("install/main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "build_id", .module = build_id }},
+        }),
+    });
+    b.installArtifact(installer);
+    // The installer finds build files in zig-out/builds.
+    b.installDirectory(.{
+        .source_dir = b.path("builds"),
+        .install_dir = .prefix,
+        .install_subdir = "builds",
+        .include_extensions = &.{".toml"},
+    });
+
+    const test_step = b.step("test", "Run core and launcher tests");
     const core_tests = b.addTest(.{ .root_module = core_module });
-    b.step("test", "Run core tests").dependOn(&b.addRunArtifact(core_tests).step);
+    // Build files and the build_id parser also get tested on the host.
+    test_step.dependOn(&b.addRunArtifact(core_tests).step);
+    const launcher_tests = b.addTest(.{ .root_module = launcher_module });
+    test_step.dependOn(&b.addRunArtifact(launcher_tests).step);
+}
+
+/// Every builds/*.toml becomes an import named "build:<file>" (for @embedFile),
+/// and the module "build_files" lists the names. core/builds.zig parses them
+/// at compile time, so a broken build file fails the build.
+fn addBuildFiles(b: *std.Build, module: *std.Build.Module) void {
+    const io = b.graph.io;
+    var names: std.ArrayList([]const u8) = .empty;
+    var dir = b.root.root_dir.handle.openDir(io, b.pathJoin(&.{ b.root.sub_path, "builds" }), .{ .iterate = true }) catch @panic("can't open builds/");
+    defer dir.close(io);
+    var it = dir.iterate();
+    while (it.next(io) catch @panic("can't list builds/")) |entry| {
+        if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".toml")) continue;
+        const name = b.dupe(entry.name);
+        names.append(b.allocator, name) catch @panic("OOM");
+        module.addAnonymousImport(b.fmt("build:{s}", .{name}), .{ .root_source_file = b.path(b.fmt("builds/{s}", .{name})) });
+    }
+    std.mem.sort([]const u8, names.items, {}, struct {
+        fn lt(_: void, x: []const u8, y: []const u8) bool {
+            return std.mem.lessThan(u8, x, y);
+        }
+    }.lt);
+    const options = b.addOptions();
+    options.addOption([]const []const u8, "names", names.items);
+    module.addOptions("build_files", options);
 }

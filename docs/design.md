@@ -12,18 +12,68 @@ tested against a running client yet.
 
 ## How it loads
 
-1. `woycord-loader.exe` (ours) finds the newest `%LOCALAPPDATA%\Discord\phoenix-*` folder, starts
-   `Discord.exe` suspended, injects `woycord.dll` and resumes it. Users point their shortcut at the
-   loader.
-2. `woycord.dll` identifies the build: folder version, PE timestamp, and a hash of `.text`.
-3. It loads `builds/<version>.toml`. If there's no file, or the hash doesn't match, it runs the
-   resolver (below) against the live image and caches the result under `%APPDATA%\woycord\builds\`.
-4. Hooks are installed in memory. The exe on disk is never modified, so updates, signature checks and
-   the updater's `exediff` delta patches keep working.
+Discord is started through our launcher; the user points their shortcut at it.
 
-The exe imports `version.dll`, so a proxy `version.dll` would load us with no launcher. The catch is
-that every update creates a new `phoenix-<ver>` folder, so the proxy has to be redeployed after each
-update. We start with the launcher and keep this as an option.
+1. `woycord-install install` (`install/main.zig`) copies `woycord-launcher.exe`, the core
+   (`woycord.dll`) and the build files to `%APPDATA%\woycord`. Nothing goes under
+   `%LOCALAPPDATA%\Discord`.
+2. `woycord-launcher.exe` (`launcher/main.zig`) picks the newest `phoenix-<version>\Discord.exe` and
+   reads its identity from the PE headers: `pe_hash` (the COFF timestamp, which Discord's
+   reproducible builds fill with a content hash), `pe_checksum` and `size_of_image`. It compares
+   them with the `[build]` table of every build file (`launcher/build_id.zig`).
+3. No match: it starts Discord normally, so an unsupported build runs unmodified.
+4. Match (`launcher/windows.zig`): it starts Discord suspended, calls `LoadLibraryW(woycord.dll)` on
+   a remote thread, then the core's `woycord_init` export on a second one, and resumes the main
+   thread. `woycord_init` runs outside the loader lock and before any of Discord's own code. If a
+   step fails, Discord is resumed without woycord. Arguments pass through, and the outcome goes to
+   `launcher.log`.
+
+Why a launcher: Phoenix's load config sets `DependentLoadFlags = 0x800`
+(`LOAD_LIBRARY_SEARCH_SYSTEM32`), so its imports only load from System32 and a proxy DLL next to the
+exe is never picked up. That's a hardening choice we respect. A `version.dll` shim was built on
+2026-12-13 and dropped on 2026-12-14 for this reason; the installer removes any copy it left behind.
+
+The cost of starting it ourselves: Discord's own relaunches (after an update, from autostart,
+from the tray's restart) skip the launcher and start without woycord. Some antivirus products also
+flag unsigned exes that load DLLs into a child process; proxy DLLs get flagged too, so there's no
+quieter option.
+
+Other platforms come later and get their own `launch` next to `windows.zig`: on Linux
+probably `LD_PRELOAD` on the child we start, on macOS `DYLD_INSERT_LIBRARIES` if the hardened
+runtime allows it. Keep the platform-neutral part (finding the install, matching the build,
+logging) in `launcher/main.zig`.
+
+Each Discord update creates a new `phoenix-<version>` folder. The launcher always takes the newest,
+and starts it without woycord until a build file for it exists. Fetching build files from the web
+and updating woycord itself come later.
+
+The exe on disk is never modified, so updates, signature checks and the updater's `exediff` delta
+patches keep working.
+
+## Element watcher
+
+The main way plugins add UI. Instead of hooking the function that renders a feature (inlined,
+different in every build, found by hand), we watch GPUI's element tree as it's laid out and add
+our elements to the ones a selector picks. Prototype: `tools/live/dom-watch.js`, which put a line
+in the settings footer with `#settings-footer-version > 0` and no footer-specific addresses
+(2026-12-14).
+
+- **One hook:** the closure inside `Div::request_layout` runs once per `Div` per layout, before
+  its children are laid out, with `&mut Div.children` in its environment. A child's call is nested
+  inside its parent's, so a stack pushed on entry and popped on exit gives each `Div`'s ancestry.
+- **Identity:** the `Div`'s `aria.author_id`, else its `element_id` (leyline components set only
+  that). These strings come from Discord's source and are the stable part.
+- **Selectors:** `#id` and `#id > N` (Nth `Div` child) so far. Elements without ids are reached
+  through an ancestor that has one. Leyline text is a `Div` with id `mana-text`.
+- **Mutation:** push an `AnyElement` onto `children` on entry. Layout, paint, hit-testing and the
+  accessibility tree all walk the same list, so they all see it.
+- **Per-build cost:** the closure, two field offsets, the push function and the builders we
+  draw with. All generic, shared by every plugin.
+
+Limits found so far: only `Div`s pass through the closure; a view is only laid out while it's on
+screen (the footer showed up only after scrolling to it); elements we build during layout get no
+`cx`, so anything stateful (click handlers) still needs more. Site hooks stay for behavior the
+tree can't express.
 
 ## Resolving addresses per build
 
@@ -98,22 +148,6 @@ crashes because of it.
 
 ## Language
 
-Rust is out: almost everything here is raw pointer work against someone else's binary.
-
-| | Zig | C | D |
-|---|---|---|---|
-| Offset accessors and ABI shims from build data | comptime, in the language | separate codegen script | templates/CTFE, good |
-| C interop, building C deps (MinHook, QuickJS) | first class, `zig cc` | native | ok |
-| Stability of the language itself | pre-1.0, breaks between releases | stable forever | stable |
-| Contributors who can read it | some | everyone | few |
-| Windows DLL / injection tooling | good | best | thin |
-
-D adds little that Zig doesn't, has the smallest community, and the thinnest Windows hooking
-ecosystem.
-
-Decided 2026-12-12: Zig. Plugins are native for now, and an embedded script language (Lua, Dyon or
-Gluon) comes later. The original recommendation follows.
-
 Recommendation: Zig for the loader and core, pinned to one compiler version in `build.zig.zon`,
 with the plugin boundary as a plain C header (`api/woycord.h`). Plugins can then be Zig or C, and we
 can embed a JS runtime (QuickJS) later if porting Equicord plugins one-for-one turns out to matter.
@@ -140,7 +174,7 @@ restitching equally. What inlining can't remove, in order of preference:
 Code hooks go through one small interface in the core (`core/hook.zig`: attach at a function
 entry, replace a function, patch bytes or a pointer, undo all). The backend behind it is swappable.
 
-**Proposed: frida-gum** (C library, the engine under Frida; wxWindows licence, which is LGPL with a
+**Chosen: frida-gum** (2026-12-14; C library, the engine under Frida; wxWindows licence, which is LGPL with a
 static-linking exception and fine for GPL code). Ships as a "devkit": one static lib and one header,
 usable from Zig through `@cImport`. What it gives us over a minimal hooker such as MinHook:
 

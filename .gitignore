@@ -17,3 +17,6 @@ build/
 
 # public reference repos (zed/gpui, equicord, vencord)
 ref/
+
+# third-party binaries: frida-gum devkit (see AGENTS.md, "Hook backend")
+deps/

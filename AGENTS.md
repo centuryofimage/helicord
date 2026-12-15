@@ -6,14 +6,13 @@ list in `todo.md`.
 
 ## Hard rules
 
-1. **Never upload anything derived from the Discord binary.** Phoenix is a Nitro-only build, so we
-   treat it as paid software. That covers the exe, disassembly, decompiled output, string dumps and
-   `extracted/`. Don't put it in gists, artifacts, issues, PRs, pastebins or web searches. What we
-   ship is tooling, patch specs and per-build address data that the user's machine regenerates or
-   checks against their own install.
+1. **Don't redistribute the Discord binary.** The exe and bulk dumps of it (`extracted/`, full
+   decompiles, whole string lists) stay local and gitignored. Quoting what a finding needs is fine:
+   addresses, a string, a short disassembly or decompiled excerpt, with the build and address it
+   came from. What we ship is tooling, patch specs and per-build address data that the user's
+   machine regenerates or checks against their own install.
 2. **We never distribute a Discord executable, patched or not.** Woycord loads into the user's own
-   install at runtime. Nothing on disk under `%LOCALAPPDATA%\Discord` gets modified, apart from an
-   optional loader shim that is deleted cleanly on uninstall.
+   install at runtime. Nothing on disk under `%LOCALAPPDATA%\Discord` gets modified.
 3. **License: GPL-3.0-or-later**, to match Equicord and Vencord. When a plugin is ported from them,
    keep the original authors in the file header and link the source plugin. See "Porting" below.
 4. **Write like a person.** Comments explain why, not what. Avoid filler words ("comprehensive",
@@ -59,8 +58,7 @@ Source paths are embedded in the binary (`extracted/srcfiles.txt`). Useful landm
   2.0.101321, and all of them check files on disk, never Discord's own code in memory:
   - `0x1501c3067`: `games-scan/src/executable.rs`, Authenticode check of detected game executables.
   - `0x14faadf45`: refuses an NVIDIA overlay DLL (`OverlayInstallPath`) unless NVIDIA signed it.
-  - `0x14dd15c20`: a worker that batch-verifies a list of files. Which files is unknown. If it
-    covers the install folder, it could flag a `version.dll` proxy.
+  - `0x14dd15c20`: a worker that batch-verifies a list of files. Which files is unknown.
 
 ## Repo layout
 
@@ -72,16 +70,18 @@ docs/settings.md the settings tree and page system, first UI target
 docs/ui-components.md Discord's UI builders we call, with calling convention and sizes
 docs/observers.md element tree (accesskit) and gateway event stream: how plugins watch Phoenix
 core/            the injected library (Zig): a11y tree mirror so far, `zig build test`
+launcher/       woycord-launcher: starts Discord and loads the core into supported builds
+install/         woycord-install: status, install, uninstall
 builds/          <version>.toml address maps, each entry with a `how` recipe for re-finding it
-tools/           Zig analysis tools: anchor-scan, fn-refs, shared pe.zig; tools/live: frida scripts
+tools/           Zig analysis tools: anchor-scan, fn-refs, pe-info, shared pe.zig; tools/live: frida scripts;
+                 tools/distro: fetch and unpack Phoenix `.distro` packages for every platform (uv)
 lab/             Rust built with Phoenix's exact compiler, for layouts and codegen comparison
-extracted/       binary-derived dumps. gitignored, never uploaded
+extracted/       binary-derived dumps. gitignored, kept local
 ```
 
 Planned, created as each part starts:
 
 ```
-loader/          starts Discord.exe and injects the core
 api/woycord.h    the stable C ABI that plugins build against
 plugins/<name>/  plugin.* (behavior) and patches.toml (build-specific parts)
 ```
@@ -93,8 +93,10 @@ the core only through the C header `api/woycord.h`. A scripting language (Lua, D
 embedded later for fast iteration, so don't design anything that a script binding couldn't wrap.
 Rust was ruled out: the work is mostly raw pointers into someone else's Rust binary.
 
-Loading: a launcher exe plus an opt-in `version.dll` proxy, with runtime injection (decided
-2026-12-12). Hooks jump out to our code and back. Prefer data patches (static tables, registries,
+Loading: `woycord-launcher` starts Discord suspended, loads the core and resumes it, only for
+builds we have a build file for (decided 2026-12-14; a `version.dll` proxy can't work, see
+`docs/design.md`). Windows only for now, but macOS and Linux come later: keep platform code in
+`launcher/<os>.zig` and the core's OS calls behind small interfaces. Hooks jump out to our code and back. Prefer data patches (static tables, registries,
 vtables) over code hooks wherever one exists. Settings are a static data tree: see `docs/settings.md`.
 
 ## Porting from Equicord
@@ -116,7 +118,10 @@ ported plugin:
   start with `external/+desktop_crates+...`, so Discord builds with Bazel (rules_rust). Small
   constants are loaded with `push imm8; pop reg`, which LLVM only does for minsize code, so the
   release profile is probably `opt-level = "z"`.
-- Ask the user before re-reading the binary. The strings are already in `extracted/`.
+- Reading the binary is fine. Strings already dumped are in `extracted/`. It's a 500-600 MB image
+  that almost nothing short of IDA handles whole, so only read and decompile parts of it: kuna on
+  known addresses, rizin `pd` for linear disassembly, our tools for scans. Never run whole-program
+  analysis.
 - kuna keeps no analysis state between invocations. On this 500 MB, 2.0M-function binary,
   `strings --no-xrefs` takes 20 s, but every `xrefs` call re-analyzes the image and a full
   `decompile-project` would take around 28 h. Use it for string scans and decompiling known addresses.
@@ -156,6 +161,14 @@ ported plugin:
 - **Before hunting for a function, check the observers** (`docs/observers.md`). `events.js` shows
   which gateway event a feature reacts to. `a11y-tree.js` or `uia-dump.py` shows the element IDs
   Discord gave a view. Both are cheaper than tracing render code.
+- **To add UI, use the element watcher before hunting for render code** (`docs/design.md`,
+  "Element watcher"). `run.py dom-watch.js --param dump=<id>` prints the `Div` subtree under an
+  id (author_id or element_id; the view must be on screen, so scroll to it). Then
+  `--param "append=#id > N"` tests adding to it. Site hooks into a render function are the
+  fallback for behavior the tree can't express.
+- Use kuna to read code, not to find it: `kuna decompile` takes about 20 s for one function and
+  reads far better than disassembly, but `kuna xrefs` took about 5 minutes per query on this
+  binary against about 1 s for `anchor-scan` and `fn-refs`.
 - When a Rust layout question comes up (enum niches, field order), ask the lab rather than guessing.
   This compiler puts niches *below* the valid range: `Option<String>::None` stores -1 in the
   capacity word, not `0x8000…`.
@@ -183,5 +196,19 @@ ported plugin:
   `__guard_dispatch_icall_fptr`), so jumps we patch in are unaffected. Code Discord calls through a
   pointer must be a valid target: a DLL built without CFG and `VirtualAlloc` memory both are. No
   `SetProcessMitigationPolicy` import, so no signed-DLL-only or no-dynamic-code policy.
-- Hook backend: frida-gum is proposed (see `docs/design.md`, "The hook backend"); MinHook is the
-  fallback. Keep it behind `core/hook.zig`.
+- **No DLL proxying.** Phoenix's load config sets `DependentLoadFlags = 0x800`
+  (`LOAD_LIBRARY_SEARCH_SYSTEM32`; `zig-out/bin/pe-info <exe>` shows it), so its imports, `version.dll`
+  included, only ever load from System32. A DLL placed next to the exe is ignored (tested
+  2026-12-14). That's a deliberate hardening choice, so we don't try to get around it.
+- **Hook backend: frida-gum** (decided 2026-12-14), statically linked into `woycord.dll` behind
+  `core/hook.zig`. It's the official Windows x86_64 devkit (`frida-gum.lib` + `frida-gum.h`,
+  built by Frida's CI on 2026-12-08), unpacked into `deps/frida-gum/` (gitignored). The core is
+  built for `x86_64-windows-msvc` because the devkit is an MSVC `/MT` library; Visual Studio 2022
+  Build Tools must be installed. `hook.zig` declares the few gum functions it uses by hand rather
+  than translating the 2 MB header. Dobby was considered: no exit callbacks and no `xmm`
+  registers, both of which we need. Don't hook a function from a frida script while the core
+  hooks it too.
+- The core logs to `woycord.log` next to `woycord.dll` (`%APPDATA%\woycord` when installed).
+- **Build files are compiled in:** `build.zig` embeds every `builds/*.toml` and `core/builds.zig`
+  parses them at compile time against the `Build` schema, so a missing entry fails the build.
+  To make the core use a new entry, add it to `Build`, then to every build file.

@@ -10,6 +10,12 @@
 
 [build]
 version = "2.0.101321"
+# Exe identity, read from the PE headers. The launcher loads woycord only into an exe
+# whose three values all match a build file. pe_hash is the COFF TimeDateStamp,
+# which this toolchain fills with a hash of the build (reproducible builds).
+pe_hash = 0x8ba1fa0c
+pe_checksum = 0x1df2e928
+size_of_image = 0x1df38000
 rustc = "739adecd444342128b4ef32cbbd8352856cb1651" # nightly-2026-11-25, see lab/rust-toolchain.toml
 
 # --- settings tree (docs/settings.md) ---
@@ -188,14 +194,19 @@ kind = "fn"
 va = 0x149b06ce0
 how = "the closure inside Div::request_layout: lays out each child (32-byte items, SmallVec inline 2), stores the ids, memcpys the 0x278-byte Style and calls gpui.window_request_layout. Busiest caller of it (tools/live run counting return addresses while scrolling). Env: Style at +0, &mut child_layout_ids at +0x278, &mut Div.children at +0x280. Called from 0x149aa7c27 and 0x149aa7cb0"
 
+[gpui.div_layout_env_children]
+kind = "field"
+value = 0x280
+how = "offset in gpui.div_layout_closure's environment (its first argument) of &mut Div.children; see that entry's how"
+
 [gpui.div_interactivity]
 kind = "field"
-va = 0
+value = 0x38
 how = "the InteractivityBox's Interactivity pointer is 0x38 below &Div.children. Found by scanning below the children pointer for element ids (tools/live/find-author-id.js); about 15% of closure calls hold something else there, so validate what you read"
 
 [gpui.author_id]
 kind = "field"
-va = 0
+value = 0xd0
 how = "Interactivity +0xd0 is aria.author_id, Option<SharedString> (same offset as upstream). SharedString is SmolStr; first byte 0..=23 inline length with text at +1, 24 Static (&str at +8), 25 Heap (Arc<str> at +8, text 16 bytes in), 0xff None (lab/probe smol_*). element_id (Option<ElementId>) holds its strings around +0x3a0. Checked live with tools/live/div-ids.js: user-panels, user-panel-mute, win-close, sidebar-channel, chat-messages-<id>-<id>"
 
 [gpui.view_layout]
@@ -214,3 +225,67 @@ how = "label(out *SharedString, page u8): jump table at 0x154d85ee8, one arm per
 kind = "fn"
 va = 0x1403217a0
 how = "returned by page 13's getter 0x1403bd320 (lea rax; ret); a jmp to the Poggermode body. fn(out *AnyElement, rdx, r8, r9) like the Phoenix body 0x140323060. Replacing it swaps the page body"
+
+# --- settings footer (docs/ui-components.md, "Settings footer") ---
+
+[footer.build]
+kind = "fn"
+va = 0x14644d1c0
+how = "the function whose strings include 'settings-footer-version' and 'Click to copy version' (anchor-scan); its panic locations name discord-desktop/src/nav/settings/user/footer.rs"
+
+[footer.after_version_line2]
+kind = "site"
+va = 0x14644d75f
+how = "in footer.build: the instruction after the third call to row.child (0x149a432b0) before 'Click to copy version' is loaded; the new row Div is at rbp+0xe40"
+
+[footer.version_row_div]
+kind = "field"
+value = 0xe40
+how = "rbp offset of the row Div that footer.after_version_line2 just wrote (rcx of that .child call)"
+
+[footer.version_line_spacing]
+kind = "field"
+value = 0x1750
+how = "rbp offset of the f32 passed as rdx to 0x1463cf89b for each version line"
+
+[footer.version_line_location]
+kind = "data"
+va = 0x153cc2e60
+how = "the &Location loaded into r8 for line 2's 0x1499cce90 call (footer.rs:142:40)"
+
+[leyline.text_small]
+kind = "fn"
+va = 0x1463cf851
+how = "first call of each version line in footer.build: (out 0x310, &SharedString), wraps 0x14cf0f036 with variant 0x18"
+
+[leyline.into_element]
+kind = "fn"
+va = 0x1499cce90
+how = "second call of each version line in footer.build: (out 0x20, text, &Location)"
+
+[leyline.spaced]
+kind = "fn"
+va = 0x1463cf89b
+how = "third call of each version line in footer.build: (out, &f32, element), wraps the element in a div with that gap"
+
+[gpui.div_child_element]
+kind = "fn"
+va = 0x149a432b0
+how = "fourth call of each version line in footer.build: (out Div, Div, child)"
+
+# --- element watcher (docs/design.md, "Element watcher"; tools/live/dom-watch.js) ---
+
+[gpui.div_children_push]
+kind = "fn"
+va = 0x149d664c0
+how = "Div::child (gpui.div_child_element) calls 0x149d62b30(&mut Div, &AnyElement), which adds 0x40 (Div.children) and tail-jumps here: push one AnyElement onto SmallVec<[AnyElement; 2]>"
+
+[gpui.element_id]
+kind = "field"
+value = 0x390
+how = "Interactivity.element_id, from lab/gpui-ref layouts (ElementId, 40 bytes: tag byte, SharedString at +8 for Name, +0x10 for NamedInteger/NamedChild). Leyline components such as Button set this, not aria.author_id: settings-footer-version only shows up here"
+
+[leyline.into_any_element]
+kind = "fn"
+va = 0x1499cce90
+how = "same as leyline.into_element: (out AnyElement 0x20, text 0x310, &Location); its output can be pushed with gpui.div_children_push"

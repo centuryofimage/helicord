@@ -28,7 +28,8 @@ These are Rust functions, but for the shapes used here they behave like Win64 C:
 | `Div` | 0x88 | `+0x00` arena flag, `+0x08` `*Interactivity` (0x4f0 bytes), `+0x40` children `SmallVec<[AnyElement; 2]>` |
 | `AnyElement` | 0x20 | what page renderers return and what `children` holds |
 | `Interactivity` | 0x4f0 | `+0xd0` `aria.author_id`, `+0x410` `*StyleRefinement` (the base style) |
-| `SharedString` | 0x18 | a `SmolStr`; first byte 0..=23 inline length, 24 static (`&str` at +8), 25 heap (`Arc<str>`), 0xff `None` in an `Option` |
+| `SharedString` | 0x18 | a `SmolStr`; first byte 0..=23 inline length, 24 static (`&str` at +8), 25 heap (`Arc<str>`), 0xff `None` in an `Option`. The text builders don't take one, see `String` |
+| `String` | 0x18 | `{cap, ptr, len}`. The text builders (`0x1463cf851` and the like) take `impl Into<SharedString>` as a String by value: they copy the bytes and then drop it, freeing `ptr` when `cap != 0`. Pass `cap = 0` with a pointer to our own text |
 | text element | 0x310 | from `0x149665e00` |
 | `Button` | 0x330 | from `Button::new` |
 
@@ -58,6 +59,25 @@ A static `SharedString` is just `{ 24u8, pad, ptr, len }` pointing at text that 
 | `0x1403217f5` | `(out Div, &title, &subtitle, Button)` | settings row: title and subtitle on the left, button on the right |
 | `0x1402555c1` | `(out Div, Div)` | wraps a row in the settings card (padding, rounded background) |
 | `0x14d511628` | `(out, key ptr, key len, Div, cx)` | ties a row to a settings-tree leaf key (`phoenix_client`), for search and scroll-to |
+
+## Settings footer
+
+`0x14644d1c0` (`discord-desktop/src/nav/settings/user/footer.rs`) builds the footer: the version
+button (`settings-footer-version`, click copies the text from `0x14db4370d`), Privacy Policy,
+Terms of Service and More. The version button holds a row `Div` with one child per line, each
+made by the same four calls:
+
+| address | call | what it does |
+|---------|------|--------------|
+| `0x1463cf851` | `(out 0x310, &mut String)` (moved in) | small text (calls `0x14cf0f036` with variant 0x18) |
+| `0x1499cce90` | `(out 0x20, text, &Location)` | into an element |
+| `0x1463cf89b` | `(out, &f32, element)` | wraps it in a div with that gap |
+| `0x149a432b0` | `(out Div, Div, child)` | `.child()` |
+
+Line 2's `.child()` returns at `0x14644d75f` with the new row `Div` at `rbp+0xe40` and the
+gap at `rbp+0x1750`. `tools/live/footer-version.js` stops there and adds a third line the same
+way (working, 2026-12-14). That's the pattern for adding to any view: stop after the view's last
+`.child()`, build ours with the same calls, `.child()` it onto the same `Div`.
 
 ## Page renderer
 

@@ -1,0 +1,192 @@
+//! Build files: which addresses and offsets the core uses on one Discord build.
+//!
+//! `Build` is the schema: every entry the core needs, as a Zig struct. A build
+//! file (builds/<version>.toml) has more than that, for tools and notes; only
+//! entries named here are read, and `how` is never read.
+//!
+//! The same parser runs in two places:
+//! - at compile time over the build files shipped in the dll (`known`), so a
+//!   missing or misspelled entry is a compile error, not a crash in Discord;
+//! - at runtime over build files the user's machine regenerated for a newer
+//!   Discord (`parse`), where a missing entry is an error the caller logs.
+//!
+//! The TOML subset is what build files use: `[a.b]` tables, `key = integer`,
+//! `key = "string"`, comments. Anything that needs more than data belongs in
+//! Zig, not in a build file.
+
+const std = @import("std");
+const build_files = @import("build_files");
+
+/// A function entry or an instruction (kind "fn", "site", "data").
+pub const Addr = struct {
+    va: u64 = unset,
+};
+
+/// A struct field offset or other constant (kind "field").
+pub const Value = struct {
+    value: u64 = unset,
+};
+
+const unset = std.math.maxInt(u64);
+
+pub const Build = struct {
+    build: struct {
+        version: []const u8 = "",
+        pe_hash: u64 = unset,
+        pe_checksum: u64 = unset,
+        size_of_image: u64 = unset,
+    } = .{},
+    gpui: struct {
+        div_layout_closure: Addr = .{},
+        div_children_push: Addr = .{},
+        div_layout_env_children: Value = .{},
+        div_interactivity: Value = .{},
+        author_id: Value = .{},
+        element_id: Value = .{},
+    } = .{},
+    leyline: struct {
+        text_small: Addr = .{},
+        into_any_element: Addr = .{},
+    } = .{},
+    footer: struct {
+        version_line_location: Addr = .{},
+    } = .{},
+
+    /// The image base the addresses in a build file are written against.
+    pub const link_base: u64 = 0x140000000;
+};
+
+pub const Error = error{ BadLine, MissingEntry };
+
+/// Parse a build file into `Build`. `text` must outlive the result: strings
+/// point into it. On `error.MissingEntry`, `missing` names the entry.
+pub fn parse(text: []const u8, missing: *[]const u8) Error!Build {
+    var b: Build = .{};
+    var table: []const u8 = "";
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw| {
+        const line = std.mem.trim(u8, stripComment(raw), " \t\r");
+        if (line.len == 0) continue;
+        if (line[0] == '[') {
+            if (line[line.len - 1] != ']') return error.BadLine;
+            table = line[1 .. line.len - 1];
+            continue;
+        }
+        const eq = std.mem.indexOfScalar(u8, line, '=') orelse return error.BadLine;
+        const key = std.mem.trim(u8, line[0..eq], " \t");
+        const value = std.mem.trim(u8, line[eq + 1 ..], " \t");
+        set(Build, &b, table, key, value);
+    }
+    if (firstUnset(Build, &b, "")) |name| {
+        missing.* = name;
+        return error.MissingEntry;
+    }
+    return b;
+}
+
+/// A `#` outside a string starts a comment.
+fn stripComment(line: []const u8) []const u8 {
+    var in_string = false;
+    for (line, 0..) |c, i| {
+        if (c == '"') in_string = !in_string;
+        if (c == '#' and !in_string) return line[0..i];
+    }
+    return line;
+}
+
+/// Store `key = value` of table `path` (dotted) into the matching field of
+/// `T`, if the schema has one. Entries the schema doesn't name are skipped.
+fn set(comptime T: type, dest: *T, path: []const u8, key: []const u8, value: []const u8) void {
+    const head_end = std.mem.indexOfScalar(u8, path, '.') orelse path.len;
+    const head = path[0..head_end];
+    const rest = if (head_end < path.len) path[head_end + 1 ..] else "";
+    const info = @typeInfo(T).@"struct";
+    inline for (info.field_names, info.field_types) |name, F| {
+        if (@typeInfo(F) == .@"struct") {
+            if (std.mem.eql(u8, name, head)) set(F, &@field(dest, name), rest, key, value);
+        } else if (path.len == 0 and std.mem.eql(u8, name, key)) {
+            switch (F) {
+                u64 => @field(dest, name) = std.fmt.parseInt(u64, value, 0) catch unset,
+                []const u8 => @field(dest, name) = std.mem.trim(u8, value, "\""),
+                else => @compileError("build schema: unsupported field type " ++ @typeName(F)),
+            }
+        }
+    }
+}
+
+/// Dotted name of the first entry the file didn't set, or null.
+fn firstUnset(comptime T: type, v: *const T, comptime prefix: []const u8) ?[]const u8 {
+    const info = @typeInfo(T).@"struct";
+    inline for (info.field_names, info.field_types) |field, F| {
+        const name = prefix ++ field;
+        switch (@typeInfo(F)) {
+            .@"struct" => if (firstUnset(F, &@field(v, field), name ++ ".")) |m| return m,
+            else => switch (F) {
+                u64 => if (@field(v, field) == unset) return name,
+                []const u8 => if (@field(v, field).len == 0) return name,
+                else => unreachable,
+            },
+        }
+    }
+    return null;
+}
+
+/// The build files compiled into the dll, parsed at compile time.
+pub const known: [build_files.names.len]Build = blk: {
+    @setEvalBranchQuota(10_000_000);
+    var out: [build_files.names.len]Build = undefined;
+    for (build_files.names, 0..) |name, i| {
+        const text = @embedFile("build:" ++ name);
+        var missing: []const u8 = "";
+        out[i] = parse(text, &missing) catch |err| switch (err) {
+            error.MissingEntry => @compileError("builds/" ++ name ++ ": missing " ++ missing),
+            error.BadLine => @compileError("builds/" ++ name ++ ": a line isn't `[table]` or `key = value`"),
+        };
+    }
+    break :blk out;
+};
+
+test "parse a build file" {
+    const text =
+        \\[build]
+        \\version = "1.2.3" # trailing comment
+        \\pe_hash = 0x10
+        \\pe_checksum = 0x20
+        \\size_of_image = 0x30
+        \\[gpui.div_layout_closure]
+        \\kind = "fn"
+        \\va = 0x140001000
+        \\how = "a # in a string is not a comment"
+        \\[gpui.div_children_push]
+        \\va = 0x140002000
+        \\[gpui.div_layout_env_children]
+        \\value = 0x280
+        \\[gpui.div_interactivity]
+        \\value = 0x38
+        \\[gpui.author_id]
+        \\value = 0xd0
+        \\[gpui.element_id]
+        \\value = 0x390
+        \\[leyline.text_small]
+        \\va = 1
+        \\[leyline.into_any_element]
+        \\va = 2
+        \\[footer.version_line_location]
+        \\va = 3
+        \\[not.in.schema]
+        \\va = 4
+    ;
+    var missing: []const u8 = "";
+    const b = try parse(text, &missing);
+    try std.testing.expectEqualStrings("1.2.3", b.build.version);
+    try std.testing.expectEqual(@as(u64, 0x140001000), b.gpui.div_layout_closure.va);
+    try std.testing.expectEqual(@as(u64, 0x390), b.gpui.element_id.value);
+
+    const short = text[0 .. std.mem.indexOf(u8, text, "[leyline").?];
+    try std.testing.expectError(error.MissingEntry, parse(short, &missing));
+    try std.testing.expectEqualStrings("leyline.text_small.va", missing);
+}
+
+test "the shipped build files parse" {
+    try std.testing.expect(known.len > 0);
+}

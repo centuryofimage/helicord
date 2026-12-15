@@ -1,4 +1,5 @@
-//! Minimal PE32+ reader: sections and the exception table, nothing else.
+//! Minimal PE32+ reader: sections, data directories, the exception table,
+//! imports and the load-config fields that decide how an exe loads its DLLs.
 //!
 //! Works on a file read from disk or on an image the Windows loader already
 //! mapped, so the injected core can reuse it against its own process.
@@ -36,6 +37,11 @@ pub const Image = struct {
     bytes: []const u8,
     mapped: bool,
     image_base: u64,
+    /// IMAGE_DLLCHARACTERISTICS_*: ASLR, NX, CFG (0x4000), FORCE_INTEGRITY (0x80).
+    dll_characteristics: u16,
+    /// Offset of the first data directory entry, and how many there are.
+    dirs_at: usize,
+    dir_count: u32,
     sections: []Section,
     pdata: []align(1) const RuntimeFunction,
 
@@ -74,20 +80,15 @@ pub const Image = struct {
             .bytes = bytes,
             .mapped = mapped,
             .image_base = image_base,
+            .dll_characteristics = read(u16, bytes, opt + 70) orelse return error.Truncated,
+            .dirs_at = opt + 112,
+            .dir_count = dir_count,
             .sections = sections,
             .pdata = &.{},
         };
 
-        const exception_dir = 3;
-        if (dir_count > exception_dir) {
-            const dir = opt + 112 + exception_dir * 8;
-            const rva = read(u32, bytes, dir).?;
-            const size = read(u32, bytes, dir + 4).?;
-            if (img.offsetOf(rva)) |off| {
-                if (off + size <= bytes.len)
-                    img.pdata = std.mem.bytesAsSlice(RuntimeFunction, bytes[off..][0..size]);
-            }
-        }
+        if (img.directory(.exception)) |data|
+            img.pdata = std.mem.bytesAsSlice(RuntimeFunction, data[0 .. data.len - data.len % @sizeOf(RuntimeFunction)]);
         return img;
     }
 
@@ -115,6 +116,88 @@ pub const Image = struct {
         const len = @min(s.raw_size, s.virtual_size);
         const end = @min(@as(usize, s.raw_offset) + len, img.bytes.len);
         return img.bytes[s.raw_offset..end];
+    }
+
+    pub const Directory = enum(u32) {
+        exports = 0,
+        imports = 1,
+        exception = 3,
+        load_config = 10,
+        delay_imports = 13,
+    };
+
+    /// The bytes a data directory points at, or null when it's absent or
+    /// falls outside the file.
+    pub fn directory(img: Image, which: Directory) ?[]const u8 {
+        const index = @intFromEnum(which);
+        if (index >= img.dir_count) return null;
+        const at = img.dirs_at + index * 8;
+        const rva = read(u32, img.bytes, at) orelse return null;
+        const size = read(u32, img.bytes, at + 4) orelse return null;
+        if (rva == 0 or size == 0) return null;
+        const off = img.offsetOf(rva) orelse return null;
+        if (off + size > img.bytes.len) return null;
+        return img.bytes[off..][0..size];
+    }
+
+    /// LOAD_LIBRARY_SEARCH_* flags the loader applies to the image's own
+    /// imports (IMAGE_LOAD_CONFIG_DIRECTORY64.DependentLoadFlags, offset 0x4E).
+    /// 0x800 means System32 only: DLLs next to the exe are never picked up.
+    pub fn dependentLoadFlags(img: Image) ?u16 {
+        const lc = img.directory(.load_config) orelse return null;
+        // The directory's own Size field says which fields this image has.
+        const size = read(u32, lc, 0) orelse return null;
+        if (size < 0x50) return null;
+        return read(u16, lc, 0x4e);
+    }
+
+    /// RVA of an export by name. Forwarded exports aren't followed.
+    pub fn exportRva(img: Image, name: []const u8) ?u32 {
+        const ed = img.directory(.exports) orelse return null;
+        const count = read(u32, ed, 24) orelse return null;
+        const functions = img.offsetOf(read(u32, ed, 28) orelse return null) orelse return null;
+        const names = img.offsetOf(read(u32, ed, 32) orelse return null) orelse return null;
+        const ordinals = img.offsetOf(read(u32, ed, 36) orelse return null) orelse return null;
+        for (0..count) |i| {
+            const name_rva = read(u32, img.bytes, names + i * 4) orelse return null;
+            const n = img.stringAt(name_rva) orelse continue;
+            if (!std.mem.eql(u8, n, name)) continue;
+            const ordinal = read(u16, img.bytes, ordinals + i * 2) orelse return null;
+            return read(u32, img.bytes, functions + @as(usize, ordinal) * 4);
+        }
+        return null;
+    }
+
+    /// The NUL-terminated string at `rva`.
+    pub fn stringAt(img: Image, rva: u32) ?[]const u8 {
+        const off = img.offsetOf(rva) orelse return null;
+        const rest = img.bytes[off..];
+        return rest[0 .. std.mem.indexOfScalar(u8, rest, 0) orelse return null];
+    }
+
+    pub const ImportIterator = struct {
+        img: Image,
+        table: []const u8,
+        stride: usize,
+        name_at: usize,
+        i: usize = 0,
+
+        pub fn next(it: *ImportIterator) ?[]const u8 {
+            const at = it.i * it.stride;
+            if (at + it.stride > it.table.len) return null;
+            const name_rva = read(u32, it.table, at + it.name_at) orelse return null;
+            if (name_rva == 0) return null;
+            it.i += 1;
+            return it.img.stringAt(name_rva) orelse "?";
+        }
+    };
+
+    /// DLL names in the import table, or the delay-load table.
+    pub fn importedDlls(img: Image, which: enum { imports, delay_imports }) ImportIterator {
+        return switch (which) {
+            .imports => .{ .img = img, .table = img.directory(.imports) orelse &.{}, .stride = 20, .name_at = 12 },
+            .delay_imports => .{ .img = img, .table = img.directory(.delay_imports) orelse &.{}, .stride = 32, .name_at = 4 },
+        };
     }
 
     pub fn rvaToVa(img: Image, rva: u64) u64 {

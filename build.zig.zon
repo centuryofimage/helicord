@@ -9,5 +9,8 @@
         "build.zig.zon",
         "tools",
         "core",
+        "launcher",
+        "install",
+        "builds",
     },
 }
