@@ -128,8 +128,10 @@ struct WoyApi {
      *     "member_list"      above the member list
      *     "member_name"      after a name in the member list; key: user id
      *     "dm_name"          after a name in the DM list; key: channel id
-     *     "channel_row"      the right end of a channel in the channel list;
-     *                        key: channel id
+     *     "channel_row"      the right end of a voice channel in the channel
+     *                        list; key: channel id
+     *     "text_channel_row" the same for text channels
+     *     "voice_panel"      under the channel's name while in voice
      *     "server_list"      above the server list
      *     "message"          a message in the chat; key: message id
      *

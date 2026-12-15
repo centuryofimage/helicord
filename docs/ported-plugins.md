@@ -11,11 +11,11 @@ each port. Vencord commit: `7d6d15f2`, checked out in `ref/vencord`.
 | GameActivityToggle | Equicord | button, icon states, click, tooltip | right-click Spotify menu, old icon option, location in the Toolbox | used by hand |
 | CallTimer | Vencord | timer in the voice panel, both formats | other people's time in their hover card | seen live under the channel name, unit tests |
 | MemberCount | Vencord | online, total and voice counts above the member list, tooltips | counts in the server tooltip | seen live, unit tests |
-| MessageLatency | Vencord | icon and tooltip on late messages, clock ahead, old Android clients | the icon is left of the text, not before the name | icon seen live by the user; `ignoreSelf` in no test yet, unit tests for the rest |
-| MessageLogger | Vencord | deleted messages stay, with a red overlay; `ignoreBots` for messages seen since login | edits, deleted attachments, red text style, collapsing, the other ignore options, menu items to clear the log | overlay seen live; hiding a deletion only in unit tests. **Paused** until someone can delete test messages |
+| MessageLatency | Vencord | icon and tooltip on late messages, clock ahead, old Android clients, `ignoreSelf` | the icon is left of the text, not before the name | seen live, `ignoreSelf` too; unit tests |
+| MessageLogger | Vencord | deleted messages stay, with a red overlay; `ignoreBots`, `ignoreSelf` | edits, deleted attachments, red text style, collapsing, the other ignore options, menu items to clear the log. Your own deletions always go: the client removes them itself, so `ignoreSelf` only matters for ones made on another device | real deletions by a webhook, with `ignoreBots` on and off; bulk deletions and `ignoreSelf` only in unit tests |
 | PlatformIndicators | Vencord | icons in the member list and (ours) the DM list, in status colors, tooltips | profile badges, icons in messages, your own sessions, `colorMobileIndicator` | seen live, unit tests |
 | ServerListIndicators | Vencord | online friends, servers, or both under the home button | servers you've asked to join; a new mode needs a resize or restart to lay out | seen live, unit tests |
-| TypingIndicator | Vencord | dots on a channel's row, tooltip with names | avatars, `includeMutedChannels`, blocked and ignored users, threads | unit tests only |
+| TypingIndicator | Vencord | dots on a channel's row, tooltip with names | avatars, `includeMutedChannels`, blocked and ignored users, threads | dots seen live on a text channel with our own typing (now skipped, as in Vencord); voice channel rows and the tooltip only in unit tests |
 | UserVoiceShow | Vencord | speaker, muted and deafened icons in the member and DM lists | messages, profiles, friends list, tooltip, click to open or join, locked speaker. People in channels you can't see get an icon too; Vencord hides those | seen live in both lists, unit tests |
 
 ## What's missing in the core
@@ -28,10 +28,15 @@ Most gaps above come down to a few things plugins can't do yet:
 - **Context menus**: no way to add items.
 - **Images**: avatars.
 
+## Looked at, not ported
+
+- **ReplyTimestamp** (Vencord): a reply's preview has no readable id of the message it answers, only
+  hashes. MESSAGE_CREATE has it, but older messages would get no timestamp.
+- **NoF1** (Vencord): no F1 binding was found in Phoenix.
+
 ## Next
 
-RelationshipNotifier needs names for friends and servers, and a way to notify. NoF1 only if Phoenix
-turns out to bind F1; no binding was found in its strings. MessageLogger when there is a channel to delete test messages in.
+RelationshipNotifier needs names for friends and servers, and a way to notify.
 
 Plugins that change or send messages (SilentTyping, ClearURLs, SilentMessageToggle) need a hook on
 outgoing requests and a channel where test messages are fine.

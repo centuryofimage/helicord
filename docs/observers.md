@@ -82,10 +82,11 @@ What it doesn't cover yet:
   stream plus their own cache is enough, the way many Vencord plugins only
   listen to Flux.
 - **Changing events** works when the length stays the same: plugins' `edit_event`
-  gets the raw JSON in place, on Discord's worker threads, before dispatch_apply.
-  Dropping one isn't possible, but pointing it at an id that doesn't exist should
-  have the same effect (MessageLogger, not tested with a real deletion). Longer
-  JSON would need the record's ownership rules.
+  gets the raw JSON in place, on Discord's worker threads. It's called from a
+  hook on `events.decode`, which turns the JSON into typed changes;
+  dispatch_apply is too late, the chat goes by those. Dropping an event isn't
+  possible, but pointing it at an id that doesn't exist has the same effect
+  (MessageLogger). Longer JSON would need the buffer's ownership rules.
 
 ## What a plugin looks like on top of this
 
