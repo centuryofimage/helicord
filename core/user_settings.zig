@@ -21,6 +21,8 @@ var get_bool: *const fn (settings: usize, kind: u8) callconv(.c) u8 = undefined;
 const SetResult = extern struct { tag: i32, rest: [0x7c]u8 align(4) };
 var set_bool: *const fn (out: *SetResult, client: *const usize, kind: u8, value: u8) callconv(.c) *SetResult = undefined;
 var settings_field: usize = 0;
+var own_id_field: usize = 0;
+var own_id: u64 = 0;
 var location: *const anyopaque = undefined;
 
 /// The `Arc<Client>`: a pointer to its ArcInner, as Discord passes it.
@@ -36,6 +38,7 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void 
     get_bool = @ptrFromInt(at(u.get_bool.va));
     set_bool = @ptrFromInt(at(u.set_bool.va));
     settings_field = @intCast(u.settings_field.value);
+    own_id_field = @intCast(u.own_id.value);
     location = @ptrFromInt(at(b.gpui.track_caller_location.va));
     kinds = &b.user_settings.kinds;
     try hook.attach(at(u.state_read.va), Capture);
@@ -75,6 +78,19 @@ pub fn get(kind: u8) ?bool {
     _ = state_read(&g, &client, location);
     defer guard_drop(&g);
     return get_bool(g.words[0] + settings_field, kind) != 0;
+}
+
+/// The logged-in user, or 0 before that's known. Read once: switching
+/// accounts needs a restart of Discord before we notice.
+pub fn ownId() u64 {
+    if (own_id != 0 or client == 0) return own_id;
+    var g: Guard = undefined;
+    _ = state_read(&g, &client, location);
+    defer guard_drop(&g);
+    const id = mem.read(u64, g.words[0] + own_id_field) orelse return 0;
+    // Before login it may be anything; real ids lie between these.
+    if (id > 1 << 50 and id < 1 << 62) own_id = id;
+    return own_id;
 }
 
 /// Change it, as the settings switch does. UI thread only.

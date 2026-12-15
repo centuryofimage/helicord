@@ -199,6 +199,9 @@ struct WoyApi {
 
     /* Milliseconds on a clock that only goes forward, for measuring time. */
     uint64_t (*now_ms)(void);
+
+    /* The logged-in user's id, or 0 while it isn't known yet. */
+    uint64_t (*current_user)(void);
 };
 
 /* An author, as Equicord lists them (Devs in src/utils/constants.ts). */

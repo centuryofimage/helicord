@@ -230,6 +230,7 @@ var api: h.WoyApi = .{
     .element_key = &elementKey,
     .element_size = &elementSize,
     .now_ms = &nowMs,
+    .current_user = &currentUser,
     .text_styled = &textStyled,
     .text_width = &textWidth,
     .option_int = &optionInt,
@@ -311,6 +312,10 @@ fn runTimer(i: usize, user: ?*anyopaque) void {
     calling = p.plugin;
     defer calling = null;
     f(user, &api);
+}
+
+fn currentUser() callconv(.c) u64 {
+    return user_settings.ownId();
 }
 
 fn nowMs() callconv(.c) u64 {

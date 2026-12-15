@@ -217,6 +217,11 @@ pub const Api = struct {
         return a.raw.set_timer.?(ms, f, user) == 0;
     }
 
+    /// You, or 0 while that isn't known yet.
+    pub fn currentUser(a: Api) u64 {
+        return a.raw.current_user.?();
+    }
+
     /// A clock that only goes forward.
     pub fn nowMs(a: Api) u64 {
         return a.raw.now_ms.?();

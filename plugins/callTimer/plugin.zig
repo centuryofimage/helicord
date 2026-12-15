@@ -19,8 +19,8 @@
 //
 // Not ported yet: the time others have been connected, in their hover card.
 //
-// Plugins can't ask who you are, so the first join tells: Discord sends
-// VOICE_SERVER_UPDATE only to whoever joins, right after their voice state.
+// The timer starts at VOICE_SERVER_UPDATE, which Discord sends only to whoever
+// joins, right after their voice state.
 
 const std = @import("std");
 const woy = @import("woycord");
@@ -55,6 +55,7 @@ var next_join: usize = 0;
 /// How long after a join its VOICE_SERVER_UPDATE may come.
 const join_window = 5000;
 
+/// Guessed from the first join if the core doesn't know.
 var me: u64 = 0;
 var since: ?Join = null;
 
@@ -62,6 +63,8 @@ const State = struct { guild_id: ?[]const u8 = null, user_id: []const u8, channe
 
 fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
     const api = woy.Api.of(raw);
+    const own = api.currentUser();
+    if (own != 0) me = own;
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     if (handle(arena.allocator(), e, api.nowMs()) catch false) api.redraw();
@@ -77,11 +80,7 @@ fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event, now: u64) !bool {
         if (since) |j| if (j.guild == guild) return false;
         var latest: ?Join = null;
         for (joins) |j| {
-            if (j.user == 0 or j.guild != guild or now -| j.at > join_window) continue;
-            if (j.user == me) {
-                latest = j;
-                break;
-            }
+            if (j.user == 0 or (me != 0 and j.user != me) or j.guild != guild or now -| j.at > join_window) continue;
             if (latest == null or j.at >= latest.?.at) latest = j;
         }
         since = latest orelse return false;

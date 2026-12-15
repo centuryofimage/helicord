@@ -112,6 +112,7 @@ pub const Build = struct {
         state_read: Addr = .{},
         guard_drop: Addr = .{},
         settings_field: Value = .{},
+        own_id: Value = .{},
         get_bool: Addr = .{},
         set_bool: Addr = .{},
         /// Setting name (as plugins ask for it) to the kind byte.
@@ -360,6 +361,8 @@ test "parse a build file" {
         \\va = 21
         \\[user_settings.settings_field]
         \\value = 0x2b0
+        \\[user_settings.own_id]
+        \\value = 0x2588
         \\[user_settings.get_bool]
         \\va = 22
         \\[user_settings.set_bool]

@@ -9,9 +9,9 @@ each port. Vencord commit: `7d6d15f2`, checked out in `ref/vencord`.
 | Plugin | From | Works | Not done | Tested |
 |--------|------|-------|----------|--------|
 | GameActivityToggle | Equicord | button, icon states, click, tooltip | right-click Spotify menu, old icon option, location in the Toolbox | used by hand |
-| CallTimer | Vencord | timer in the voice panel, both formats | other people's time in their hover card | unit tests only: **needs someone in a voice channel** to check the place (`voice_panel` slot) |
+| CallTimer | Vencord | timer in the voice panel, both formats | other people's time in their hover card | seen live under the channel name, unit tests |
 | MemberCount | Vencord | online, total and voice counts above the member list, tooltips | counts in the server tooltip | seen live, unit tests |
-| MessageLatency | Vencord | icon and tooltip on late messages, clock ahead, old Android clients | `ignoreSelf`; the icon is left of the text, not before the name | icon seen live by the user, unit tests |
+| MessageLatency | Vencord | icon and tooltip on late messages, clock ahead, old Android clients | the icon is left of the text, not before the name | icon seen live by the user; `ignoreSelf` in no test yet, unit tests for the rest |
 | MessageLogger | Vencord | deleted messages stay, with a red overlay; `ignoreBots` for messages seen since login | edits, deleted attachments, red text style, collapsing, the other ignore options, menu items to clear the log | overlay seen live; hiding a deletion only in unit tests. **Paused** until someone can delete test messages |
 | PlatformIndicators | Vencord | icons in the member list and (ours) the DM list, in status colors, tooltips | profile badges, icons in messages, your own sessions, `colorMobileIndicator` | seen live, unit tests |
 | ServerListIndicators | Vencord | online friends, servers, or both under the home button | servers you've asked to join; a new mode needs a resize or restart to lay out | seen live, unit tests |
@@ -22,8 +22,6 @@ each port. Vencord commit: `7d6d15f2`, checked out in `ref/vencord`.
 
 Most gaps above come down to a few things plugins can't do yet:
 
-- **Who you are**: your own user id. READY_SUPPLEMENTAL doesn't give it away (checked), so options like
-  `ignoreSelf` are missing.
 - **Discord's stores**: users' names and avatars, permissions, muted channels, relationships. READY
   has most of it but isn't JSON on 2.0.101321, so plugins only know what later events say.
 - **Profiles and messages**: no slots there yet.

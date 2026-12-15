@@ -17,8 +17,6 @@
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
 //
-// Not ported yet: ignoreSelf (we don't know who you are).
-//
 // A message's id has the time the server got it, and its nonce, made by the
 // sender's client, the time it was sent. Only messages that arrive while
 // Discord runs have a nonce.
@@ -37,6 +35,7 @@ pub const plugin: woy.Plugin = .{
         woy.intOption("latency", "Threshold in seconds for latency indicator", 2, 0, 60),
         woy.boolOption("detectDiscordKotlin", "Detect old Discord Android clients", true),
         woy.boolOption("showMillis", "Show milliseconds", false),
+        woy.boolOption("ignoreSelf", "Don't add indicator to your own messages", false),
     }),
     .events = woy.events(&.{"MESSAGE_CREATE"}),
     .event = &event,
@@ -47,7 +46,7 @@ const gpa = std.heap.smp_allocator;
 
 /// Server time minus the sender's time in ms, by message. All of them, not
 /// just the late ones, because the threshold can change. UI thread only.
-var deltas: std.AutoHashMapUnmanaged(u64, i64) = .empty;
+var deltas: std.AutoHashMapUnmanaged(u64, struct { ms: i64, author: u64 }) = .empty;
 /// The order they came in, to forget the oldest.
 var order: [4096]u64 = @splat(0);
 var next: usize = 0;
@@ -59,7 +58,7 @@ fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
 }
 
 fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
-    const M = struct { id: []const u8, nonce: std.json.Value = .null, author: struct { bot: bool = false } };
+    const M = struct { id: []const u8, nonce: std.json.Value = .null, author: struct { id: []const u8, bot: bool = false } };
     const m = woy.payload(M, arena, e) orelse return false;
     // Bots' nonces are rarely snowflakes.
     if (m.author.bot) return false;
@@ -74,7 +73,7 @@ fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
     if (order[next] != 0) _ = deltas.remove(order[next]);
     order[next] = id;
     next = (next + 1) % order.len;
-    try deltas.put(gpa, id, timestamp(id) - timestamp(nonce));
+    try deltas.put(gpa, id, .{ .ms = timestamp(id) - timestamp(nonce), .author = woy.id(m.author.id) });
     return true;
 }
 
@@ -165,7 +164,9 @@ const bar_2 = "<path d=\"M9.6 7.13C9.6 6.73 9.31 6.4 8.96 6.4H7.04C6.69 6.4 6.4 
 const bar_3 = "<path d=\"M14.4 2.31C14.4 1.92 14.11 1.6 13.76 1.6H11.84C11.49 1.6 11.2 1.92 11.2 2.31V13.69C11.2 14.08 11.49 14.4 11.84 14.4H13.76C14.11 14.4 14.4 14.08 14.4 13.69Z\"/>";
 
 fn verdict(api: woy.Api, message: u64) ?Verdict {
-    return judge(deltas.get(message) orelse return null, .of(api));
+    const d = deltas.get(message) orelse return null;
+    if (api.optionBool("ignoreSelf") and d.author == api.currentUser()) return null;
+    return judge(d.ms, .of(api));
 }
 
 fn measure(_: ?*anyopaque, raw: woy.ApiPtr, message: u64, _: [*c]f32, _: [*c]f32) callconv(.c) c_int {
@@ -236,7 +237,7 @@ test "only snowflake nonces from people count" {
     const a = arena.allocator();
     // 3000 ms apart.
     try std.testing.expect(try T.take(a, "{\"id\":\"1300000012582912000\",\"nonce\":\"1300000000000000000\",\"author\":{\"id\":\"1\"}}"));
-    try std.testing.expectEqual(3000, deltas.get(1300000012582912000).?);
+    try std.testing.expectEqual(3000, deltas.get(1300000012582912000).?.ms);
     try std.testing.expect(!try T.take(a, "{\"id\":\"1300000012582912001\",\"nonce\":\"1300000000000000000\",\"author\":{\"id\":\"1\",\"bot\":true}}"));
     try std.testing.expect(!try T.take(a, "{\"id\":\"1300000012582912002\",\"nonce\":\"abc\",\"author\":{\"id\":\"1\"}}"));
     try std.testing.expect(!try T.take(a, "{\"id\":\"1300000012582912003\",\"author\":{\"id\":\"1\"}}"));

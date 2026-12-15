@@ -86,10 +86,6 @@ What it doesn't cover yet:
   Dropping one isn't possible, but pointing it at an id that doesn't exist should
   have the same effect (MessageLogger, not tested with a real deletion). Longer
   JSON would need the record's ownership rules.
-- **The user's own id.** Not in READY_SUPPLEMENTAL's merged_members. State (from
-  `user_settings.state_read`) holds user ids at +0x2588 and +0x3778 on
-  2.0.101321, unidentified: compare them with CallTimer's `me` after joining a
-  voice channel.
 
 ## What a plugin looks like on top of this
 

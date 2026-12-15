@@ -406,6 +406,11 @@ kind = "field"
 value = 0x2b0
 how = "Where the user settings sit in State: 0x140245f04 passes guard[0] + 0x2b0 to the getter"
 
+[user_settings.own_id]
+kind = "field"
+value = 0x2588
+how = "The logged-in user's id in State (also at +0x3778). Found by joining a voice channel, which gives CallTimer the id from VOICE_SERVER_UPDATE, and scanning State's first 0x8000 bytes for it"
+
 [user_settings.get_bool]
 kind = "fn"
 va = 0x14c7b47bd
