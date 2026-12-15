@@ -382,7 +382,7 @@ pub const Setup = struct {
             else => &.{},
         };
         for (steps) |step| if (!validPath(step.path) and !std.mem.eql(u8, step.path, record_name)) return error.BadJournal;
-        try s.undo(home, work, steps);
+        try s.undo(home, .{ .dir = work, .name = name }, steps);
         try work.deleteFile(s.io, journal_name);
     }
 
@@ -395,9 +395,9 @@ pub const Setup = struct {
     };
 
     /// Move `steps` into place from a filled `work`\new, or put everything back.
-    fn commit(s: *Setup, home: Dir, work: Dir, steps: []const Step) Error!void {
+    fn commit(s: *Setup, home: Dir, work: Work, steps: []const Step) Error!void {
         const journal = try std.json.Stringify.valueAlloc(s.gpa, steps, .{});
-        work.writeFile(s.io, .{ .sub_path = journal_name, .data = journal }) catch |err|
+        work.dir.writeFile(s.io, .{ .sub_path = journal_name, .data = journal }) catch |err|
             return s.fail("Could not write to {s}: {t}", .{ s.paths.home, err });
 
         for (steps, 0..) |step, i| {
@@ -407,12 +407,12 @@ pub const Setup = struct {
                     "{s} could not be replaced ({t}), and the old files could not all be put back ({t}). Quit Discord and try again.",
                     .{ step.path, err, undo_err },
                 );
-                work.deleteFile(s.io, journal_name) catch {};
+                work.dir.deleteFile(s.io, journal_name) catch {};
                 return s.fail("{s} could not be replaced ({t}). Nothing was changed. Quit Discord and try again.", .{ step.path, err });
             };
         }
         // The change counts once the journal is gone.
-        work.deleteFile(s.io, journal_name) catch |err| {
+        work.dir.deleteFile(s.io, journal_name) catch |err| {
             s.undo(home, work, steps) catch {};
             return s.fail("Could not finish ({t}). Try again.", .{err});
         };
@@ -422,29 +422,29 @@ pub const Setup = struct {
         };
     }
 
-    fn move(s: *Setup, home: Dir, work: Dir, step: Step, i: usize) !void {
+    fn move(s: *Setup, home: Dir, work: Work, step: Step, i: usize) !void {
         if (step.replaces) {
             const old = try std.mem.concat(s.gpa, u8, &.{ "old/", step.path });
-            try work.createDirPath(s.io, std.fs.path.dirnamePosix(old).?);
-            try home.rename(step.path, work, old, s.io);
+            try work.dir.createDirPath(s.io, std.fs.path.dirnamePosix(old).?);
+            try os.rename(s.gpa, try s.homePath(step.path), try s.workPath(work, "old", step.path));
         }
         // Between the two renames is the worst place to stop.
         if (s.fault) |f| if (f.at_step == i) return error.TestFault;
         if (step.adds) {
             if (std.fs.path.dirnamePosix(step.path)) |parent| try home.createDirPath(s.io, parent);
-            try work.rename(try std.mem.concat(s.gpa, u8, &.{ "new/", step.path }), home, step.path, s.io);
+            try os.rename(s.gpa, try s.workPath(work, "new", step.path), try s.homePath(step.path));
         }
     }
 
     /// Works from any point in commit, and can be repeated.
-    fn undo(s: *Setup, home: Dir, work: Dir, steps: []const Step) !void {
+    fn undo(s: *Setup, home: Dir, work: Work, steps: []const Step) !void {
         var i = steps.len;
         while (i > 0) {
             i -= 1;
             const step = steps[i];
             if (step.replaces) {
                 // Not in old\: this step never ran, or is already undone.
-                work.rename(try std.mem.concat(s.gpa, u8, &.{ "old/", step.path }), home, step.path, s.io) catch |err| switch (err) {
+                os.rename(s.gpa, try s.workPath(work, "old", step.path), try s.homePath(step.path)) catch |err| switch (err) {
                     error.FileNotFound => {},
                     else => return err,
                 };
@@ -545,7 +545,7 @@ pub const Setup = struct {
         try steps.append(s.gpa, .{ .path = record_name, .replaces = exists(s.io, home, record_name), .adds = true });
 
         try s.checkNotInUse(steps.items);
-        try s.commit(home, work.dir, steps.items);
+        try s.commit(home, work, steps.items);
 
         s.message = try std.fmt.allocPrint(s.gpa, "Woycord {s} is installed.", .{m.version});
         s.writeShortcut() catch {
@@ -610,7 +610,7 @@ pub const Setup = struct {
         try s.checkNotInUse(steps.items);
         const work = try s.openWork(home);
         defer s.closeWork(home, work);
-        try s.commit(home, work.dir, steps.items);
+        try s.commit(home, work, steps.items);
     }
 
     // --- updates ---
@@ -688,6 +688,10 @@ pub const Setup = struct {
         Dir.cwd().access(s.io, exe, .{}) catch return s.fail("Woycord isn't installed.", .{});
         os.start(s.gpa, exe, s.paths.home) catch return s.fail("Could not start {s}.", .{exe});
         s.message = "Starting Discord.";
+    }
+
+    fn workPath(s: *Setup, work: Work, sub: []const u8, rel: []const u8) Error![]const u8 {
+        return s.homePath(try join(s.gpa, &.{ work.name, sub, rel }));
     }
 
     fn homePath(s: *Setup, rel: []const u8) Error![]const u8 {

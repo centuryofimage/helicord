@@ -36,6 +36,20 @@ pub fn inUse(gpa: Allocator, path: []const u8) !bool {
     return false;
 }
 
+extern "kernel32" fn MoveFileExW(from: [*:0]const u16, to: [*:0]const u16, flags: DWORD) callconv(.winapi) BOOL;
+
+/// Rename, replacing what's there. Not Dir.rename, which opens the file in a
+/// way that fails for a running exe; the installer has to move its own.
+pub fn rename(gpa: Allocator, from: []const u8, to: []const u8) !void {
+    if (MoveFileExW(try wide(gpa, from), try wide(gpa, to), 1) != .FALSE) return;
+    return switch (GetLastError()) {
+        2, 3 => error.FileNotFound,
+        5 => error.AccessDenied,
+        32, 33 => error.FileBusy,
+        else => error.RenameFailed,
+    };
+}
+
 pub fn start(gpa: Allocator, exe: []const u8, cwd: []const u8) !void {
     var si = std.mem.zeroes(std.os.windows.STARTUPINFOW);
     si.cb = @sizeOf(std.os.windows.STARTUPINFOW);
