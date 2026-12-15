@@ -1,0 +1,6 @@
+[project]
+name = "woycord-distro"
+version = "0.0.0"
+description = "Fetch and unpack Phoenix .distro packages"
+requires-python = ">=3.12"
+dependencies = ["brotli>=1.1"]
