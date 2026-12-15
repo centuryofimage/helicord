@@ -261,3 +261,24 @@ stdout under `--spawn`, including its build identity (`build=<git sha>`, `client
 - What does the visibility check `0x14037cef8` test for page 13: an experiment, a platform check, a
   user flag? If it reads a flag we can set, step 2 becomes a data patch.
 - Is page 13's body drawable while hidden, and what does `0x1402c0196` (switch allowed?) say for it?
+
+## Reading and writing user settings by kind (2.0.101321)
+
+Settings rows that toggle a Discord user setting carry a one-byte **kind** (an enum over bool
+user settings), and one getter and one setter handle every kind. Found from the Activity
+Privacy page ("Share my activity", element id `ap-share`, setting id `activity_privacy_setting`,
+`activity_page.rs`), whose row is built at `0x140341f29` with kind `0x16`.
+
+- Kind 22 (`0x16`) is `status.show_current_game`, what Equicord's GameActivityToggle flips.
+- Row builder `0x1402a9488(out, &env, label.., kind)`: reads the value with `0x140245f04`, and
+  makes the switch's click closure (vtable `0x151629ad0`: size 0x18, call `0x140295fe0`).
+- **Getter** `0x14c7b47bd(settings, kind) -> bool`, a 48-arm match. `settings` is the state's
+  `+0x2b0`. Kind 22 reads the bool at `settings+0x160`, present when `settings+0xd0 != 2`.
+- State: `0x140245f04` does `client = x + 0x20` (`0x14a0cfbc0`), read-locks with
+  `0x14b721310(&guard, client, &Location)` (the lock is `*(*client + 0x7b0) + 0x10`), passes
+  `guard[0] + 0x2b0` to the getter, and drops the guard with `0x140069b6e`.
+- **Click closure** `0x140295fe0` calls `0x1482558b0(kind, value, handle.., cx)`
+  (`discord-desktop-app-api/src/nav.rs:4117`): upgrades a weak handle, clones the
+  `Arc<Client>`, and calls the **setter** `0x14b746b50(&arc_client, kind, value)`, then two
+  follow-ups at nav.rs:4117 and 4120. Not yet confirmed live that this persists to the server.
+- Missing for a plugin: a stable way to get the `Arc<Client>` without a page's env.
