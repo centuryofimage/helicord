@@ -75,6 +75,27 @@ screen (the footer showed up only after scrolling to it); elements we build duri
 `cx`, so anything stateful (click handlers) still needs more. Site hooks stay for behavior the
 tree can't express.
 
+## Drawing our own UI
+
+Calling Discord's leyline builders (settings rows, switches) costs a hunt per component: the
+switch row alone is four wrapper levels deep, keeps its state in a GPUI entity and needs a click
+closure. That is per build and per platform. So our UI draws itself instead, through a handful
+of GPUI primitives, and only placement goes through the element watcher.
+
+`core/element.zig` makes an `AnyElement` whose data and vtable are ours (decided 2026-12-14,
+working the same day: a quad drawn under the settings footer). GPUI calls it like its own:
+
+- `request_layout`: copy `gpui.style_template` (a plain 0x278-byte `Style` sampled live), set
+  the size, call `Window::request_layout` with no children.
+- `prepaint`: `Window::layout_bounds` for where layout put us.
+- `paint`: `Window::paint_quad`.
+
+The GPUI entries are upstream functions, so they change less than Discord's own code, and
+`lab/gpui-ref` has their source and layouts. Next: text (GPUI's text system, or our own
+shaping), mouse input, then a layout library such as Clay
+(https://github.com/johan0A/clay-zig-bindings) whose output is rectangles, borders, text and
+clips, which map onto these primitives. Rust types shared by all of this are in `core/rust.zig`.
+
 ## Resolving addresses per build
 
 There's no PDB, so every address we use is found again for each build. In order of preference:

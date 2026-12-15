@@ -44,6 +44,10 @@ pub const Build = struct {
         author_id: Value = .{},
         element_id: Value = .{},
         track_caller_location: Addr = .{},
+        window_request_layout: Addr = .{},
+        layout_bounds: Addr = .{},
+        paint_quad: Addr = .{},
+        style_template: struct { hex: []const u8 = "" } = .{},
     } = .{},
     leyline: struct {
         text_small: Addr = .{},
@@ -167,6 +171,14 @@ test "parse a build file" {
         \\value = 0x390
         \\[gpui.track_caller_location]
         \\va = 3
+        \\[gpui.window_request_layout]
+        \\va = 5
+        \\[gpui.layout_bounds]
+        \\va = 6
+        \\[gpui.paint_quad]
+        \\va = 7
+        \\[gpui.style_template]
+        \\hex = "00ff"
         \\[leyline.text_small]
         \\va = 1
         \\[leyline.into_any_element]

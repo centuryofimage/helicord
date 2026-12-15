@@ -15,6 +15,7 @@ const hook = @import("hook.zig");
 const log = @import("log.zig");
 const build_id = @import("build_id");
 const watch = @import("watch.zig");
+const element = @import("element.zig");
 
 pub const version = "0.0.0";
 
@@ -47,6 +48,10 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
     const b = findBuild() orelse return 2;
     log.info("build {s}", .{b.build.version});
 
+    element.init(b, &at) catch {
+        log.info("gpui.style_template: not 0x278 bytes of hex, nothing added", .{});
+        return 4;
+    };
     hook.init();
     watch.start(b, &at, &rules) catch {
         log.info("watch: could not hook gpui.div_layout_closure, nothing added", .{});
@@ -59,7 +64,16 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
 /// What the core adds by itself. Plugins will register theirs through the API.
 var rules = [_]watch.Rule{
     // A line under Discord's own version, in the settings sidebar footer.
-    .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .text = "Woycord " ++ version },
+    .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .add = .{ .text = "Woycord " ++ version } },
+    // First element of our own (element.zig): a box under it, to see it work.
+    .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .add = .{ .quad = &test_quad } },
+};
+
+var test_quad: element.Quad = .{
+    .width = 240,
+    .height = 24,
+    .color = .{ .h = 235.0 / 360.0, .s = 0.86, .l = 0.65, .a = 1 },
+    .radius = 6,
 };
 
 extern "kernel32" fn GetModuleHandleW(name: ?[*:0]const u16) callconv(.winapi) ?*anyopaque;
@@ -119,4 +133,6 @@ test {
     _ = a11y;
     _ = builds;
     _ = watch;
+    _ = @import("rust.zig");
+    _ = element;
 }

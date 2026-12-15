@@ -16,6 +16,8 @@ const builds = @import("builds.zig");
 const hook = @import("hook.zig");
 const log = @import("log.zig");
 const mem = @import("mem.zig");
+const rust = @import("rust.zig");
+const element = @import("element.zig");
 
 pub const Selector = struct {
     id: []const u8,
@@ -38,10 +40,15 @@ pub const Selector = struct {
     }
 };
 
-/// What to add where. Only static text for now.
+/// What to add where.
 pub const Rule = struct {
     selector: Selector,
-    text: []const u8,
+    add: union(enum) {
+        /// Discord's small text, through its own builder.
+        text: []const u8,
+        /// One of our elements (element.zig).
+        quad: *element.Quad,
+    },
     /// Matches since start, for the log.
     hits: u64 = 0,
 };
@@ -51,7 +58,7 @@ var children_off: usize = 0; // env -> &mut Div.children
 var interactivity_off: usize = 0; // below &children
 var author_id_off: usize = 0;
 var element_id_off: usize = 0;
-var text_small: *const fn (*Text, *RustString) callconv(.c) *Text = undefined;
+var text_small: *const fn (*Text, *rust.String) callconv(.c) *Text = undefined;
 var into_any: *const fn (*AnyElement, *Text, *const anyopaque) callconv(.c) *AnyElement = undefined;
 var push_child: *const fn (*anyopaque, *AnyElement) callconv(.c) void = undefined;
 var location: *const anyopaque = undefined;
@@ -59,21 +66,8 @@ var location: *const anyopaque = undefined;
 var rules: []Rule = &.{};
 
 const Text = extern struct { bytes: [0x310]u8 align(16) };
-const AnyElement = extern struct { bytes: [0x20]u8 align(16) };
+const AnyElement = element.AnyElement;
 
-/// A Rust `String` (Vec<u8>: capacity, pointer, length). The text builders
-/// take `impl Into<SharedString>` by value as a String: they copy the bytes,
-/// then drop it. Capacity 0 makes that drop free nothing, so it can point at
-/// our own text.
-const RustString = extern struct {
-    cap: usize = 0,
-    ptr: [*]const u8,
-    len: usize,
-
-    fn borrowed(s: []const u8) RustString {
-        return .{ .ptr = s.ptr, .len = s.len };
-    }
-};
 
 const Frame = struct {
     id: ?[]const u8,
@@ -146,14 +140,22 @@ fn matches(s: Selector, id: ?[]const u8, parent: ?*Frame, index: u32) bool {
 }
 
 fn append(children: usize, r: *Rule) void {
-    var s = RustString.borrowed(r.text);
-    var text: Text = undefined;
-    var any: AnyElement = undefined;
-    _ = text_small(&text, &s);
-    _ = into_any(&any, &text, location);
-    push_child(@ptrFromInt(children), &any);
+    switch (r.add) {
+        .text => |t| {
+            var s = rust.String.borrowed(t);
+            var text: Text = undefined;
+            var any: AnyElement = undefined;
+            _ = text_small(&text, &s);
+            _ = into_any(&any, &text, location);
+            push_child(@ptrFromInt(children), &any);
+        },
+        .quad => |q| {
+            var any = q.any();
+            push_child(@ptrFromInt(children), &any);
+        },
+    }
     r.hits += 1;
-    if (r.hits == 1) log.info("watch: first match for #{s}{s}, appended \"{s}\"", .{ r.selector.id, if (r.selector.child != null) " > N" else "", r.text });
+    if (r.hits == 1) log.info("watch: first match for #{s}{s}, added a {t}", .{ r.selector.id, if (r.selector.child != null) " > N" else "", r.add });
 }
 
 /// The Div's id, from author_id or element_id, if it looks like one.
