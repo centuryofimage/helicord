@@ -98,10 +98,16 @@ GPUI's hit test (`Window.mouse_hit_test`) includes it. That also stops clicks th
 How each GPUI entry was found, and how to find it again: `docs/gpui.md`.
 
 The GPUI entries are upstream functions, so they change less than Discord's own code, and
-`lab/gpui-ref` has their source and layouts. Next: text (GPUI's text system, or our own
-shaping), mouse input, then a layout library such as Clay
-(https://github.com/johan0A/clay-zig-bindings) whose output is rectangles, borders, text and
-clips, which map onto these primitives. Rust types shared by all of this are in `core/rust.zig`.
+`lab/gpui-ref` has their source and layouts. Rust types shared by all of this are in
+`core/rust.zig`.
+
+Layout and widgets come from microui (`core/microui`, MIT, compiled as C and read through
+translate-c; host in `core/ui.zig`). Its draw commands (rects, text, icons, clips, plus a
+rounded-rect command of ours) become quads and ProFont text. Frames run in the input hook, not
+in GPUI's paint: an event runs microui, and the window is refreshed only if the command list
+changed, so actions never run mid-frame and cached views can replay our last paint. Text is
+still our bitmap font; GPUI's text system would replace it, not microui. Keyboard input
+(for textboxes) isn't wired yet.
 
 ## Resolving addresses per build
 

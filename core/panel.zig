@@ -1,11 +1,10 @@
-//! The Woycord settings panel: client info, actions, and the plugin list.
+//! The Woycord settings panel: client info, actions, and the plugin list,
+//! built with microui (ui.zig).
 //!
-//! Layout is immediate-mode and deliberately simple: `build` walks the
-//! content top to bottom with a cursor. It runs once with no painter to
-//! measure the height GPUI should give us, then again to paint. While
-//! painting it records where the clickable parts went (in window
-//! coordinates). The panel puts one GPUI hitbox over itself, and events count
-//! only while GPUI's hit test says the cursor is over it (input.zig).
+//! The panel puts one GPUI hitbox over itself, and mouse input reaches
+//! microui only while GPUI's hit test says the cursor is over it (input.zig);
+//! otherwise microui sees the cursor far away. Each event runs microui
+//! frames, and the window is redrawn when the drawing changed.
 
 const std = @import("std");
 const element = @import("element.zig");
@@ -14,22 +13,14 @@ const input = @import("input.zig");
 const watch = @import("watch.zig");
 const actions = @import("actions.zig");
 const log = @import("log.zig");
+const ui = @import("ui.zig");
+const mu = ui.mu;
 
-const Hsla = element.Hsla;
-
-fn hsl(h: f32, s: f32, l: f32) Hsla {
-    return .{ .h = h / 360.0, .s = s, .l = l, .a = 1 };
-}
-
-// Close to Discord's dark theme. Reading them from the theme comes later.
-const text_color = hsl(0, 0, 0.95);
-const muted = hsl(220, 0.05, 0.65);
-const card = hsl(225, 0.07, 0.21);
-const card_line = hsl(225, 0.07, 0.27);
-const blurple = hsl(235, 0.86, 0.65);
-const blurple_hover = hsl(235, 0.6, 0.57);
-const green = hsl(139, 0.47, 0.44);
-const off = hsl(220, 0.05, 0.42);
+const muted = ui.rgb(181, 186, 193);
+const card = ui.rgb(43, 45, 49);
+const green = ui.rgb(35, 165, 90);
+const off = ui.rgb(128, 132, 142);
+const knob = ui.rgb(255, 255, 255);
 
 pub const Plugin = struct {
     name: []const u8,
@@ -55,17 +46,21 @@ pub var discord_build: []const u8 = "?";
 
 pub var panel: Panel = .{};
 
-const width: f32 = 620;
+const width = 620;
+/// The content's height in the last frame.
+var height: c_int = 0;
+var started = false;
 
 pub const Panel = struct {
     base: element.Base = .{},
-    height: f32 = 0,
 
-    pub fn size(self: *Panel) [2]f32 {
-        var ui: Ui = .{ .p = null };
-        build(&ui);
-        self.height = ui.y;
-        return .{ width, self.height };
+    pub fn size(_: *Panel) [2]f32 {
+        if (!started) {
+            started = true;
+            ui.init();
+            _ = settle();
+        }
+        return .{ width, @floatFromInt(height) };
     }
 
     pub fn prepared(self: *Panel, window: *anyopaque) void {
@@ -74,148 +69,125 @@ pub const Panel = struct {
     }
 
     pub fn draw(_: *Panel, p: *element.Painter) void {
-        var ui: Ui = .{ .p = p };
-        region_count = 0;
-        build(&ui);
+        ui.paint(p);
     }
 };
 
-const Action = union(enum) { restart, open_log, open_plugins, toggle: usize };
-const Region = struct { x: f32, y: f32, w: f32, h: f32, action: Action };
+/// Runs frames until the drawing and the height stop changing (microui
+/// takes a frame to see which container is under the cursor). True if the
+/// drawing changed.
+fn settle() bool {
+    var changed = false;
+    for (0..4) |_| {
+        const drawn = ui.frame(build);
+        const h = root.content_size.y;
+        const grew = h != height;
+        height = h;
+        if (!drawn and !grew) break;
+        changed = true;
+    }
+    return changed;
+}
 
-/// Clickable parts from the last paint, in window coordinates.
-var regions: [32]Region = undefined;
-var region_count: usize = 0;
-/// Our GPUI hitbox from the last prepaint. While GPUI says the cursor is
-/// over it, the page is on screen and the regions are where we drew them.
+/// Our GPUI hitbox from the last prepaint.
 var hitbox: ?u64 = null;
+/// Whether microui saw the cursor on us in the last event.
+var inside = false;
 
-fn live() []const Region {
-    const id = hitbox orelse return &.{};
-    return if (input.hovered(id)) regions[0..region_count] else &.{};
-}
+pub const listener: input.Listener = .{ .mouse = &mouse };
 
-/// Whether the press was on us, so a click needs both ends on the panel.
-var pressed_here = false;
-
-fn hit(r: Region, at: [2]f32) bool {
-    return at[0] >= r.x and at[0] < r.x + r.w and at[1] >= r.y and at[1] < r.y + r.h;
-}
-
-pub const listener: input.Listener = .{ .press = &press, .click = &click, .move = &move };
-
-fn press(_: [2]f32) void {
-    pressed_here = live().len > 0;
-}
-
-/// A click with down and up both on the same part.
-fn click(down: [2]f32, up: [2]f32) bool {
-    if (!pressed_here) return false;
-    pressed_here = false;
-    for (live()) |r| {
-        if (!hit(r, down) or !hit(r, up)) continue;
-        log.info("panel: clicked {t}", .{r.action});
-        switch (r.action) {
-            .restart => actions.restart(),
-            .open_log => actions.openLog(),
-            .open_plugins => actions.openPlugins(),
-            .toggle => |i| plugins[i].set(!plugins[i].enabled()),
-        }
-        return true;
+fn mouse(kind: input.Kind, at: [2]f32) bool {
+    const now = if (hitbox) |id| input.hovered(id) else false;
+    // Nothing for us: the cursor is elsewhere and was, and no button is held.
+    if (!now and !inside and ui.ctx.mouse_down == 0) return false;
+    inside = now;
+    const b = panel.base.bounds;
+    const x: c_int = if (now) @intFromFloat(at[0] - b.x) else -0x100000;
+    const y: c_int = if (now) @intFromFloat(at[1] - b.y) else -0x100000;
+    switch (kind) {
+        .move => mu.mu_input_mousemove(&ui.ctx, x, y),
+        .down => if (now) mu.mu_input_mousedown(&ui.ctx, x, y, mu.MU_MOUSE_LEFT) else return false,
+        .up => mu.mu_input_mouseup(&ui.ctx, x, y, mu.MU_MOUSE_LEFT),
     }
-    return false;
+    return settle();
 }
 
-/// The part under the cursor, as of the last move.
-var hovered: ?usize = null;
+/// The panel's container, for its content height.
+var root: *mu.mu_Container = undefined;
 
-fn move(at: [2]f32) bool {
-    var now: ?usize = null;
-    for (live(), 0..) |r, i| {
-        if (hit(r, at)) now = i;
-    }
-    defer hovered = now;
-    return now != hovered;
-}
+fn build(c: *mu.mu_Context) void {
+    // Inset by the padding, so the content starts at (0, 0).
+    root = mu.mu_get_container(c, "woycord");
+    const pad = c.style.*.padding;
+    root.rect = .{ .x = -pad, .y = -pad, .w = width + 2 * pad, .h = height + 2 * pad };
+    const opt = mu.MU_OPT_NOTITLE | mu.MU_OPT_NORESIZE | mu.MU_OPT_NOSCROLL | mu.MU_OPT_NOCLOSE | mu.MU_OPT_NOFRAME;
+    if (mu.mu_begin_window_ex(c, "woycord", root.rect, opt) == 0) return;
+    defer mu.mu_end_window(c);
 
-fn build(ui: *Ui) void {
-    ui.text("Woycord", &font.large, text_color);
-    ui.gap(4);
+    line(c, "Woycord", &font.large, c.style.*.colors[mu.MU_COLOR_TEXT]);
     var buf: [128]u8 = undefined;
-    ui.text(std.fmt.bufPrint(&buf, "Version {s} on Discord {s}", .{ client_version, discord_build }) catch "", &font.small, muted);
-    ui.gap(20);
+    line(c, std.fmt.bufPrint(&buf, "Version {s} on Discord {s}", .{ client_version, discord_build }) catch "", &font.small, muted);
+    space(c, 12);
 
-    ui.text("Actions", &font.small, muted);
-    ui.gap(8);
-    var x: f32 = 0;
-    x += ui.button(x, "Restart Discord", .restart) + 8;
-    x += ui.button(x, "Open log", .open_log) + 8;
-    x += ui.button(x, "Open plugins folder", .open_plugins) + 8;
-    ui.y += button_h;
-    ui.gap(24);
+    line(c, "Actions", &font.small, muted);
+    const labels = [_][*:0]const u8{ "Restart Discord", "Open log", "Open plugins folder" };
+    var widths: [labels.len]c_int = undefined;
+    for (labels, &widths) |l, *w| w.* = @as(c_int, @intCast(font.small.width(std.mem.span(l)))) + 24;
+    mu.mu_layout_row(c, labels.len, &widths, 28);
+    for (labels, 0..) |l, i| {
+        if (mu.mu_button_ex(c, l, 0, mu.MU_OPT_ALIGNCENTER) & mu.MU_RES_SUBMIT == 0) continue;
+        log.info("panel: clicked {s}", .{l});
+        switch (i) {
+            0 => actions.restart(),
+            1 => actions.openLog(),
+            else => actions.openPlugins(),
+        }
+    }
+    space(c, 16);
 
-    ui.text("Plugins", &font.small, muted);
-    ui.gap(8);
-    for (plugins, 0..) |pl, i| ui.pluginRow(pl, i);
+    line(c, "Plugins", &font.small, muted);
+    for (plugins, 0..) |pl, i| pluginRow(c, pl, i);
 }
 
-const button_h: f32 = 28;
-const row_h: f32 = 56;
+/// A row with one line of text.
+fn line(c: *mu.mu_Context, s: []const u8, f: *const font.Font, color: mu.mu_Color) void {
+    mu.mu_layout_row(c, 1, &[_]c_int{-1}, f.lineHeight());
+    const r = mu.mu_layout_next(c);
+    ui.text(c, s, f, r.x, r.y, color);
+}
 
-const Ui = struct {
-    p: ?*element.Painter,
-    y: f32 = 0,
+/// Extra vertical space, on top of the spacing between rows.
+fn space(c: *mu.mu_Context, h: c_int) void {
+    mu.mu_layout_row(c, 1, &[_]c_int{-1}, h - c.style.*.spacing);
+    _ = mu.mu_layout_next(c);
+}
 
-    fn gap(ui: *Ui, h: f32) void {
-        ui.y += h;
+const row_h = 56;
+
+fn pluginRow(c: *mu.mu_Context, pl: Plugin, i: usize) void {
+    mu.mu_layout_row(c, 1, &[_]c_int{-1}, row_h);
+    const r = mu.mu_layout_next(c);
+    ui.roundRect(c, r, card, 8);
+    ui.text(c, pl.name, &font.small, r.x + 16, r.y + 12, c.style.*.colors[mu.MU_COLOR_TEXT]);
+    ui.text(c, pl.description, &font.small, r.x + 16, r.y + 30, muted);
+
+    const t: mu.mu_Rect = .{ .x = r.x + r.w - 56, .y = r.y + (row_h - 24) / 2, .w = 40, .h = 24 };
+    var key = i;
+    const id = mu.mu_get_id(c, &key, @sizeOf(usize));
+    mu.mu_update_control(c, id, t, 0);
+    var on = pl.enabled();
+    if (c.mouse_pressed == mu.MU_MOUSE_LEFT and c.focus == id) {
+        on = !on;
+        pl.set(on);
+        log.info("panel: {s} {s}", .{ pl.name, if (on) "on" else "off" });
     }
+    toggle(c, t, on, c.hover == id);
+}
 
-    fn text(ui: *Ui, s: []const u8, f: *const font.Font, color: Hsla) void {
-        if (ui.p) |p| p.text(0, ui.y, s, f, 1, color);
-        ui.y += @floatFromInt(f.lineHeight());
-    }
-
-    /// Make a rectangle of the current paint clickable.
-    fn clickable(ui: *Ui, x: f32, y: f32, w: f32, h: f32, action: Action) Region {
-        const p = ui.p.?;
-        const r: Region = .{ .x = p.origin.x + x, .y = p.origin.y + y, .w = w, .h = h, .action = action };
-        if (region_count < regions.len) {
-            regions[region_count] = r;
-            region_count += 1;
-        }
-        return r;
-    }
-
-    /// A button at (x, y) on the current line; returns its width.
-    fn button(ui: *Ui, x: f32, label: []const u8, action: Action) f32 {
-        const f = &font.small;
-        const w: f32 = @as(f32, @floatFromInt(f.width(label))) + 24;
-        if (ui.p) |p| {
-            const r = ui.clickable(x, ui.y, w, button_h, action);
-            p.rect(x, ui.y, w, button_h, if (hit(r, input.mouse)) blurple_hover else blurple, 4);
-            p.text(x + 12, ui.y + (button_h - @as(f32, @floatFromInt(f.lineHeight()))) / 2, label, f, 1, text_color);
-        }
-        return w;
-    }
-
-    fn pluginRow(ui: *Ui, pl: Plugin, i: usize) void {
-        if (ui.p) |p| {
-            p.rect(0, ui.y, width, row_h, card, 8);
-            p.text(16, ui.y + 12, pl.name, &font.small, 1, text_color);
-            p.text(16, ui.y + 30, pl.description, &font.small, 1, muted);
-            const tx = width - 16 - 40;
-            const ty = ui.y + (row_h - 24) / 2;
-            _ = ui.clickable(tx, ty, 40, 24, .{ .toggle = i });
-            toggle(p, tx, ty, pl.enabled());
-        }
-        ui.y += row_h;
-        if (ui.p) |p| p.rect(0, ui.y, width, 1, card_line, 0);
-        ui.y += 8;
-    }
-};
-
-fn toggle(p: *element.Painter, x: f32, y: f32, on: bool) void {
-    p.rect(x, y, 40, 24, if (on) green else off, 12);
-    const knob_x = if (on) x + 40 - 21 else x + 3;
-    p.rect(knob_x, y + 3, 18, 18, text_color, 9);
+fn toggle(c: *mu.mu_Context, t: mu.mu_Rect, on: bool, hover: bool) void {
+    var track = if (on) green else off;
+    if (hover) track = .{ .r = track.r -| 20, .g = track.g -| 20, .b = track.b -| 20, .a = 255 };
+    ui.roundRect(c, t, track, 12);
+    const kx = if (on) t.x + t.w - 21 else t.x + 3;
+    ui.roundRect(c, .{ .x = kx, .y = t.y + 3, .w = 18, .h = 18 }, knob, 9);
 }

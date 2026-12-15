@@ -44,6 +44,16 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "build_id", .module = build_id }},
     });
     addBuildFiles(b, core_module);
+    // microui (core/microui): compiled as C, its header read through translate-c.
+    // Its command list packs variable-length text commands back to back, so
+    // commands sit at unaligned addresses; the alignment sanitizer would trap.
+    const microui = b.addTranslateC(.{
+        .root_source_file = b.path("core/microui/microui.h"),
+        .target = core_target,
+        .optimize = optimize,
+    });
+    core_module.addImport("microui", microui.createModule());
+    core_module.addCSourceFile(.{ .file = b.path("core/microui/microui.c"), .flags = &.{ "-std=c99", "-fno-sanitize=alignment" } });
     core_module.addObjectFile(b.path("deps/frida-gum/frida-gum.lib"));
     // What frida-gum.h pulls in with #pragma comment(lib), plus Windows basics.
     for ([_][]const u8{ "dnsapi", "iphlpapi", "psapi", "shlwapi", "winmm", "ws2_32", "advapi32", "ole32", "user32", "shell32" }) |lib|

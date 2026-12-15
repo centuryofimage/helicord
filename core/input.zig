@@ -33,19 +33,15 @@ var tag_move: u32 = 0;
 
 /// Last cursor position, logical pixels in the window.
 pub var mouse: [2]f32 = .{ -1, -1 };
-/// Where the left button went down, while it's down.
-var down_at: ?[2]f32 = null;
 
-/// What our elements get told. Each returns true if what it draws changed,
-/// and then the window is redrawn (`Window::refresh`, which also skips GPUI's
+/// Left button down and up, and moves.
+pub const Kind = enum { move, down, up };
+
+/// What our elements get told. Returns true if what it draws changed, and
+/// then the window is redrawn (`Window::refresh`, which also skips GPUI's
 /// view caches; without it a settings page stays as it was).
 pub const Listener = struct {
-    /// The left button went down.
-    press: ?*const fn (at: [2]f32) void = null,
-    /// A left click: where it went down, where it came up.
-    click: ?*const fn (down: [2]f32, up: [2]f32) bool = null,
-    /// The cursor moved (for hover).
-    move: ?*const fn (at: [2]f32) bool = null,
+    mouse: *const fn (kind: Kind, at: [2]f32) bool,
 };
 var listeners: [8]Listener = undefined;
 var listener_count: usize = 0;
@@ -110,11 +106,9 @@ fn readPos(event: usize, off: usize) [2]f32 {
     return p.*;
 }
 
-const Kind = enum { none, move, down, up };
-
 /// The event being dispatched, read on entry (UI thread only; dispatch_event
 /// doesn't nest for mouse events).
-var current: struct { kind: Kind = .none, at: [2]f32 = .{ 0, 0 } } = .{};
+var current: struct { kind: ?Kind = null, at: [2]f32 = .{ 0, 0 } } = .{};
 
 const Hooks = struct {
     pub fn enter(c: hook.Context) void {
@@ -133,27 +127,10 @@ const Hooks = struct {
     pub fn leave(_: hook.Context) void {
         const e = current;
         current = .{};
-        if (e.kind == .none) return;
+        const kind = e.kind orelse return;
         mouse = e.at;
         var changed = false;
-        switch (e.kind) {
-            .none => {},
-            .move => for (listeners[0..listener_count]) |l| {
-                if (l.move) |f| changed = f(e.at) or changed;
-            },
-            .down => {
-                down_at = e.at;
-                for (listeners[0..listener_count]) |l| {
-                    if (l.press) |f| f(e.at);
-                }
-            },
-            .up => if (down_at) |d| {
-                down_at = null;
-                for (listeners[0..listener_count]) |l| {
-                    if (l.click) |f| changed = f(d, e.at) or changed;
-                }
-            },
-        }
+        for (listeners[0..listener_count]) |l| changed = l.mouse(kind, e.at) or changed;
         // The event is handled and no frame is being drawn.
         if (changed) refresh_fn(window);
     }

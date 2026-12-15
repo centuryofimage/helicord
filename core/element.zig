@@ -127,12 +127,27 @@ pub const Painter = struct {
     window: *anyopaque,
     origin: Bounds,
     quads: u32 = 0,
+    /// Nothing is drawn outside this, in the same coordinates as `rect`.
+    clip: ?Bounds = null,
 
-    pub fn rect(p: *Painter, x: f32, y: f32, w: f32, h: f32, color: Hsla, radius: f32) void {
+    pub fn rect(p: *Painter, x0: f32, y0: f32, w0: f32, h0: f32, color: Hsla, radius: f32) void {
+        var x = x0;
+        var y = y0;
+        var w = w0;
+        var h = h0;
+        if (p.clip) |c| {
+            const x1 = @min(x + w, c.x + c.w);
+            const y1 = @min(y + h, c.y + c.h);
+            x = @max(x, c.x);
+            y = @max(y, c.y);
+            if (x1 <= x or y1 <= y) return;
+            w = x1 - x;
+            h = y1 - y;
+        }
         const q: PaintQuad = .{
             .background_solid = color,
             .bounds = .{ .x = p.origin.x + x, .y = p.origin.y + y, .w = w, .h = h },
-            .corner_radii = @splat(radius),
+            .corner_radii = @splat(@min(radius, w / 2, h / 2)),
         };
         paint_quad_fn(p.window, &q);
         p.quads += 1;

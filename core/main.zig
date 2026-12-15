@@ -149,6 +149,7 @@ test {
     _ = @import("font.zig");
     _ = element;
     _ = panel;
+    _ = @import("ui.zig");
     _ = settings_page;
     _ = input;
 }
