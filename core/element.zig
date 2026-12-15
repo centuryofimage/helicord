@@ -16,6 +16,7 @@ const std = @import("std");
 const builds = @import("builds.zig");
 const rust = @import("rust.zig");
 const log = @import("log.zig");
+const font = @import("font.zig");
 
 pub const Bounds = extern struct { x: f32 = 0, y: f32 = 0, w: f32 = 0, h: f32 = 0 };
 pub const Hsla = extern struct { h: f32, s: f32, l: f32, a: f32 };
@@ -49,7 +50,10 @@ pub const AnyElement = extern struct {
 
 const style_len = 0x278;
 const style_size = 0x1d8; // Style.size: two Lengths, width then height
+const style_flex_basis = 0x228; // a Length
+const style_flex_grow = 0x260; // f32, then flex_shrink
 const length_pixels: u32 = 0;
+const length_auto: u32 = 0xffffffff;
 
 var style_template: [style_len]u8 = undefined;
 var request_layout_fn: *const fn (window: *anyopaque, style: *[style_len]u8, begin: ?[*]const u64, end: ?[*]const u64, cx: *anyopaque) callconv(.c) u64 = undefined;
@@ -65,51 +69,129 @@ pub fn init(b: *const builds.Build, at: *const fn (u64) usize) error{BadTemplate
     paint_quad_fn = @ptrFromInt(at(b.gpui.paint_quad.va));
 }
 
-/// A box of one color, the first element of ours. Lives as long as the
-/// process: GPUI keeps pointers to it between frames.
-pub const Quad = struct {
+/// What every element of ours starts with. Elements live as long as the
+/// process: GPUI keeps pointers to them between frames.
+pub const Base = struct {
     /// First, because inner_element hands this out as the `dyn Any` vtable.
     any_vtable: *const AnyVtable = &any_vtable,
+    layout_id: u64 = 0,
+    bounds: Bounds = .{},
+};
+
+/// The `AnyElement` for one of our elements. `T` has `base: Base` as its
+/// first field and `size(*T) [2]f32` and `draw(*T, *Painter)`.
+pub fn any(comptime T: type, el: *T) AnyElement {
+    comptime std.debug.assert(@offsetOf(T, "base") == 0);
+    return .{ .valid = &valid, .data = el, .vtable = &Vtable(T).table };
+}
+
+fn Vtable(comptime T: type) type {
+    return struct {
+        fn requestLayout(el: *T, window: *anyopaque, cx: *anyopaque) callconv(.c) u64 {
+            // The callee takes the Style by value and drops it; the template
+            // owns nothing on the heap, so a copy is safe to give away.
+            var style = style_template;
+            const s = el.size();
+            writeLength(&style, style_size, s[0]);
+            writeLength(&style, style_size + 8, s[1]);
+            // The template is `flex: 1`; ours keep the size they ask for.
+            std.mem.writeInt(u32, style[style_flex_basis..][0..4], length_auto, .little);
+            @memset(style[style_flex_grow..][0..8], 0);
+            el.base.layout_id = request_layout_fn(window, &style, null, null, cx);
+            return el.base.layout_id;
+        }
+
+        fn prepaint(el: *T, window: *anyopaque, _: *anyopaque) callconv(.c) void {
+            _ = layout_bounds_fn(&el.base.bounds, window, el.base.layout_id);
+        }
+
+        fn paint(el: *T, window: *anyopaque, _: *anyopaque) callconv(.c) void {
+            var p: Painter = .{ .window = window, .origin = el.base.bounds };
+            el.draw(&p);
+        }
+
+        const table: ElementVtable = .{
+            .header = .{ .drop_in_place = &dropNothing, .size = @sizeOf(T), .alignment = @alignOf(T) },
+            .inner_element = @ptrCast(&innerElement),
+            .request_layout = @ptrCast(&requestLayout),
+            .prepaint = @ptrCast(&prepaint),
+            .paint = @ptrCast(&paint),
+            .layout_as_root = @ptrCast(&layoutAsRoot),
+        };
+    };
+}
+
+/// Drawing, relative to an element's own bounds.
+pub const Painter = struct {
+    window: *anyopaque,
+    origin: Bounds,
+    quads: u32 = 0,
+
+    pub fn rect(p: *Painter, x: f32, y: f32, w: f32, h: f32, color: Hsla, radius: f32) void {
+        const q: PaintQuad = .{
+            .background_solid = color,
+            .bounds = .{ .x = p.origin.x + x, .y = p.origin.y + y, .w = w, .h = h },
+            .corner_radii = @splat(radius),
+        };
+        paint_quad_fn(p.window, &q);
+        p.quads += 1;
+    }
+
+    /// One line of text, top left at (x, y), each font pixel `scale` wide.
+    pub fn text(p: *Painter, x: f32, y: f32, s: []const u8, f: *const font.Font, scale: f32, color: Hsla) void {
+        var pen = x;
+        for (s) |c| {
+            const g = f.glyph(c);
+            const gx = pen + @as(f32, @floatFromInt(g.left)) * scale;
+            const gy = y + @as(f32, @floatFromInt(@as(i16, f.ascent) - g.ascent)) * scale;
+            for (g.rects) |r| {
+                p.rect(gx + @as(f32, @floatFromInt(r.x)) * scale, gy + @as(f32, @floatFromInt(r.y)) * scale, @as(f32, @floatFromInt(r.w)) * scale, @as(f32, @floatFromInt(r.h)) * scale, color, 0);
+            }
+            pen += @as(f32, @floatFromInt(g.advance)) * scale;
+        }
+    }
+};
+
+/// A box of one color.
+pub const Quad = struct {
+    base: Base = .{},
     width: f32,
     height: f32,
     color: Hsla,
     radius: f32 = 0,
-    layout_id: u64 = 0,
-    bounds: Bounds = .{},
-    painted: bool = false,
 
-    pub fn any(self: *Quad) AnyElement {
-        return .{ .valid = &valid, .data = self, .vtable = &quad_vtable };
+    pub fn size(self: *Quad) [2]f32 {
+        return .{ self.width, self.height };
     }
 
-    fn requestLayout(self: *Quad, window: *anyopaque, cx: *anyopaque) callconv(.c) u64 {
-        // The callee takes the Style by value and drops it; the template owns
-        // nothing on the heap, so a copy is safe to give away.
-        var style = style_template;
-        writeLength(&style, style_size, self.width);
-        writeLength(&style, style_size + 8, self.height);
-        self.layout_id = request_layout_fn(window, &style, null, null, cx);
-        if (!self.painted) log.info("element: quad laid out, layout id {d}", .{self.layout_id});
-        return self.layout_id;
+    pub fn draw(self: *Quad, p: *Painter) void {
+        p.rect(0, 0, self.width, self.height, self.color, self.radius);
+    }
+};
+
+/// One line of bitmap text.
+pub const Text = struct {
+    base: Base = .{},
+    text: []const u8,
+    font: *const font.Font = &font.small,
+    scale: f32 = 1,
+    color: Hsla = white,
+    logged: bool = false,
+
+    pub fn size(self: *Text) [2]f32 {
+        return .{ @as(f32, @floatFromInt(self.font.width(self.text))) * self.scale, @as(f32, @floatFromInt(self.font.lineHeight())) * self.scale };
     }
 
-    fn prepaint(self: *Quad, window: *anyopaque, _: *anyopaque) callconv(.c) void {
-        _ = layout_bounds_fn(&self.bounds, window, self.layout_id);
-    }
-
-    fn paint(self: *Quad, window: *anyopaque, _: *anyopaque) callconv(.c) void {
-        const q: PaintQuad = .{
-            .background_solid = self.color,
-            .bounds = self.bounds,
-            .corner_radii = @splat(self.radius),
-        };
-        paint_quad_fn(window, &q);
-        if (!self.painted) {
-            self.painted = true;
-            log.info("element: quad painted at {d:.1},{d:.1} size {d:.1}x{d:.1}", .{ q.bounds.x, q.bounds.y, q.bounds.w, q.bounds.h });
+    pub fn draw(self: *Text, p: *Painter) void {
+        p.text(0, 0, self.text, self.font, self.scale, self.color);
+        if (!self.logged) {
+            self.logged = true;
+            log.info("element: text \"{s}\" painted with {d} quads at {d:.1},{d:.1}", .{ self.text, p.quads, p.origin.x, p.origin.y });
         }
     }
 };
+
+pub const white: Hsla = .{ .h = 0, .s = 0, .l = 1, .a = 1 };
 
 fn writeLength(style: *[style_len]u8, off: usize, px: f32) void {
     std.mem.writeInt(u32, style[off..][0..4], length_pixels, .little);
@@ -128,15 +210,6 @@ const ElementVtable = extern struct {
     prepaint: *const anyopaque,
     paint: *const anyopaque,
     layout_as_root: *const anyopaque,
-};
-
-const quad_vtable: ElementVtable = .{
-    .header = .{ .drop_in_place = &dropNothing, .size = @sizeOf(Quad), .alignment = @alignOf(Quad) },
-    .inner_element = @ptrCast(&innerElement),
-    .request_layout = @ptrCast(&Quad.requestLayout),
-    .prepaint = @ptrCast(&Quad.prepaint),
-    .paint = @ptrCast(&Quad.paint),
-    .layout_as_root = @ptrCast(&layoutAsRoot),
 };
 
 /// `dyn Any`'s vtable: header, then type_id.

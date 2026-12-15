@@ -47,7 +47,7 @@ pub const Rule = struct {
         /// Discord's small text, through its own builder.
         text: []const u8,
         /// One of our elements (element.zig).
-        quad: *element.Quad,
+        element: AnyElement,
     },
     /// Matches since start, for the log.
     hits: u64 = 0,
@@ -149,8 +149,8 @@ fn append(children: usize, r: *Rule) void {
             _ = into_any(&any, &text, location);
             push_child(@ptrFromInt(children), &any);
         },
-        .quad => |q| {
-            var any = q.any();
+        .element => |e| {
+            var any = e;
             push_child(@ptrFromInt(children), &any);
         },
     }

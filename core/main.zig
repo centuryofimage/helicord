@@ -65,16 +65,13 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
 var rules = [_]watch.Rule{
     // A line under Discord's own version, in the settings sidebar footer.
     .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .add = .{ .text = "Woycord " ++ version } },
-    // First element of our own (element.zig): a box under it, to see it work.
-    .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .add = .{ .quad = &test_quad } },
+    // Our own elements (element.zig), to see them work.
+    .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .add = .{ .element = element.any(element.Text, &test_small) } },
+    .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .add = .{ .element = element.any(element.Text, &test_large) } },
 };
 
-var test_quad: element.Quad = .{
-    .width = 240,
-    .height = 24,
-    .color = .{ .h = 235.0 / 360.0, .s = 0.86, .l = 0.65, .a = 1 },
-    .radius = 6,
-};
+var test_small: element.Text = .{ .text = "ProFont 12: The quick brown fox, 0123456789" };
+var test_large: element.Text = .{ .text = "Woycord", .font = &@import("font.zig").large, .color = .{ .h = 235.0 / 360.0, .s = 0.86, .l = 0.7, .a = 1 } };
 
 extern "kernel32" fn GetModuleHandleW(name: ?[*:0]const u16) callconv(.winapi) ?*anyopaque;
 
@@ -134,5 +131,6 @@ test {
     _ = builds;
     _ = watch;
     _ = @import("rust.zig");
+    _ = @import("font.zig");
     _ = element;
 }
