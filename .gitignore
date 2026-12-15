@@ -20,3 +20,6 @@ ref/
 
 # third-party binaries: frida-gum devkit (see AGENTS.md, "Hook backend")
 deps/
+
+# Claude Code worktrees
+.claude/worktrees/

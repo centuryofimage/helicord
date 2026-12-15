@@ -15,6 +15,7 @@ const CLOSURE = at("0x149b06ce0"); // gpui.div_layout_closure
 const CHILDREN = 0x280, INTERACTIVITY = 0x38, AUTHOR_ID = 0xd0, ELEMENT_ID = 0x390;
 
 const events = {};
+const errors = {};
 let only = null;
 let max = 60000000;
 
@@ -53,17 +54,18 @@ rpc.exports = {
     if (params.max) max = Number(params.max);
     Interceptor.attach(APPLY, {
       onEnter(args) {
-        try {
-          const ev = args[1].add(8).readPointer();
+        const n = args[1].add(0x10).readU64().toNumber(); // a batch
+        for (let i = 0; i < n && i < 256; i++) try {
+          const ev = args[1].add(8).readPointer().add(i * 0xb0);
           const name = ev.add(0x18).readPointer().readUtf8String(ev.add(0x20).readU64().toNumber());
           const len = ev.add(0x40).readU64().toNumber();
           const e = (events[name] = events[name] || { n: 0, bytes: 0, threads: {}, keys: {} });
           e.n++;
           e.bytes = Math.max(e.bytes, len);
           e.threads[Process.getCurrentThreadId()] = 1;
-          if (e.n > 8 || len > max || (only && !only.has(name))) return;
+          if (e.n > 8 || len > max || (only && !only.has(name))) continue;
           shape(JSON.parse(ev.add(0x38).readPointer().readUtf8String(len)), "", e.keys, 0);
-        } catch (err) {}
+        } catch (err) { errors[String(err).slice(0, 80)] = 1; }
       },
     });
     Interceptor.attach(CLOSURE, {
@@ -92,7 +94,7 @@ rpc.exports = {
     const ev = Object.entries(events).sort().map(([k, e]) =>
       `== ${k} x${e.n} max ${e.bytes}b threads ${Object.keys(e.threads).length}\n` +
       Object.entries(e.keys).map(([p, t]) => `  ${p}: ${t}`).join("\n"));
-    return `ui thread ${Process.enumerateThreads()[0].id}\n` + ev.join("\n") + "\n\n== ids\n" +
+    return `errors ${Object.keys(errors).join(' | ')}\nui thread ${Process.enumerateThreads()[0].id}\n` + ev.join("\n") + "\n\n== ids\n" +
       Object.entries(ids).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v}\t${k}`).join("\n");
   },
 };

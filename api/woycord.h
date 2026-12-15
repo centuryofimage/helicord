@@ -13,19 +13,21 @@
  * the running Discord build, and a plugin that only uses this header keeps
  * working across Discord updates.
  *
- * Threads: start() runs while Discord is starting. Element callbacks run on
- * Discord's UI thread. Don't keep a WoyDraw past the draw callback.
+ * Threads: start() runs while Discord is starting, before its UI exists. Every
+ * other callback runs on Discord's UI thread, so a plugin needs no locks.
+ * Don't keep a WoyDraw or a WoyEvent past the callback that got it.
  */
 #ifndef WOYCORD_H
 #define WOYCORD_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define WOYCORD_API_VERSION 1
+#define WOYCORD_API_VERSION 2
 
 typedef struct WoyApi WoyApi;
 /* Drawing in progress; only valid inside a draw callback. */
@@ -42,10 +44,16 @@ typedef enum WoyThemeColor {
     WOY_COLOR_ICON_HOVER, /* ... under the cursor */
     WOY_COLOR_DANGER,     /* red: off, muted, destructive */
     WOY_COLOR_HOVER_BG,   /* the background of a hovered button */
+    WOY_COLOR_TEXT,       /* names, headings */
+    WOY_COLOR_TEXT_MUTED, /* secondary text */
+    WOY_COLOR_ONLINE,     /* status colors */
+    WOY_COLOR_IDLE,
+    WOY_COLOR_DND,
+    WOY_COLOR_OFFLINE,
 } WoyThemeColor;
 
 typedef struct WoyElementDesc {
-    /* Size in logical pixels. */
+    /* Size in logical pixels, unless `measure` is set. */
     float width, height;
     /* Handed back to the callbacks. */
     void *user;
@@ -56,7 +64,39 @@ typedef struct WoyElementDesc {
     /* For a raw selector: nonzero puts it first among the Div's children
      * instead of last. A slot decides this itself. */
     int prepend;
+    /* Optional. Called before layout for each place the slot matches. `key` says
+     * which one: the user, channel or guild id Discord gave the row (0 if it
+     * has none). Set the size and return nonzero, or return 0 to add nothing
+     * there. Slots whose place repeats, such as "member_name", need this. */
+    int (*measure)(void *user, const WoyApi *api, uint64_t key, float *width, float *height);
 } WoyElementDesc;
+
+/* A gateway event: https://docs.discord.com/developers/events/gateway-events,
+ * plus the ones only Discord's own clients get. */
+typedef struct WoyEvent {
+    const char *name; /* "MESSAGE_CREATE" */
+    const char *json; /* the payload (`d`), NUL-terminated */
+    size_t json_len;
+    uint64_t sequence;
+} WoyEvent;
+
+typedef enum WoyOptionKind {
+    WOY_OPTION_BOOL,
+    WOY_OPTION_INT,    /* between min and max */
+    WOY_OPTION_SELECT, /* an index into `choices` */
+    WOY_OPTION_STRING,
+} WoyOptionKind;
+
+/* A setting of the plugin, shown on its page and saved by the core. */
+typedef struct WoyOption {
+    const char *key; /* in settings.json and for option_*; NULL ends the list */
+    const char *description;
+    WoyOptionKind kind;
+    int default_value; /* BOOL, INT, SELECT */
+    const char *default_string;
+    int min, max;
+    const char *const *choices; /* SELECT; ends with NULL */
+} WoyOption;
 
 struct WoyApi {
     uint32_t version; /* WOYCORD_API_VERSION the core was built with */
@@ -69,6 +109,12 @@ struct WoyApi {
      *
      *     "user_area"        the row with mute, deafen and settings
      *     "settings_footer"  under the version lines in settings
+     *     "member_list"      above the member list
+     *     "member_name"      after a name in the member list; key: user id
+     *     "dm_name"          after a name in the DM list; key: see dm_user
+     *     "channel_row"      the right end of a channel in the channel list;
+     *                        key: channel id
+     *
      *
      * Slots are mapped per Discord build, so prefer them. `where` can also be
      * a raw watcher selector for trying things out: a chain of `#id` and child
@@ -90,12 +136,12 @@ struct WoyApi {
 
     /* Discord's bool user settings by name, e.g. "status.show_current_game".
      * get: 1 or 0, or -1 if unknown or not available yet.
-     * set: 0 on success, -1 otherwise. Call it from a click callback. */
+     * set: 0 on success, -1 otherwise. Not from measure or draw. */
     int (*get_user_setting)(const char *name);
     int (*set_user_setting)(const char *name, int value);
 
-    /* Redraw the window. Call it from a click callback when what your
-     * elements show has changed. */
+    /* Redraw the window, when what your elements show has changed. Not from
+     * measure or draw. */
     void (*redraw)(void);
 
     /* A color of Discord's current theme. */
@@ -106,6 +152,30 @@ struct WoyApi {
      * with Discord's icons: draw it twice for two colors. Rendered by
      * Discord's resvg and cached after the first draw. */
     void (*svg)(WoyDraw *d, float x, float y, float w, float h, const char *svg, WoyColor color);
+
+    /* --- since version 2 --- */
+
+    /* The key `measure` got for this element. */
+    uint64_t (*element_key)(WoyElement *e);
+
+    /* Text at another size (12 to 20) and weight (400 to 700); text() is 14 and 400.
+     * The line is 1.3 times the size high. */
+    void (*text_styled)(WoyDraw *d, float x, float y, const char *text, WoyColor color, float size, float weight);
+    /* Its width in logical pixels. From measure or draw. */
+    float (*text_width)(const char *text, float size, float weight);
+
+    /* The plugin's own options by key. A wrong key gives 0 or "". The string
+     * is valid until the option changes. */
+    int (*option_int)(const char *key);
+    const char *(*option_string)(const char *key);
+
+    /* Call `f` once, `ms` from now. Skipped if the plugin is off by then.
+     * 0 on success. Not from start(). */
+    int (*set_timer)(uint32_t ms, void (*f)(void *user, const WoyApi *api), void *user);
+
+    /* The server and channel last shown; 0 if none yet. */
+    uint64_t (*current_guild)(void);
+    uint64_t (*current_channel)(void);
 };
 
 /* An author, as Equicord lists them (Devs in src/utils/constants.ts). */
@@ -123,8 +193,24 @@ typedef struct WoyPlugin {
     /* Ends with NULL; may itself be NULL. Short words for search, such as
      * "Activity", like Equicord's tags. */
     const char *const *tags;
-    /* 0 on success. */
+    /* Add elements here. Runs whether or not the plugin is on; what it adds
+     * only shows while it is. 0 on success. */
     int (*start)(const WoyApi *api);
+
+    /* --- since version 2; all optional --- */
+
+    /* Ends with an entry whose key is NULL. */
+    const WoyOption *options;
+    /* Gateway events to get, by name; ends with NULL. */
+    const char *const *events;
+    void (*event)(const WoyApi *api, const WoyEvent *e);
+    /* Nonzero: get events while the plugin is off too, so that it has what
+     * it needs when it's turned on. For plugins that keep a small cache. */
+    int events_when_off;
+    /* The plugin was turned on (1) or off (0) on the Woycord page. */
+    void (*toggled)(const WoyApi *api, int on);
+    /* Nonzero: on until the user turns it off. Others start off. */
+    int enabled_by_default;
 } WoyPlugin;
 
 #ifdef _WIN32

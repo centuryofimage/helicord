@@ -75,6 +75,7 @@ pub const Build = struct {
         div_interactivity: Value = .{},
         author_id: Value = .{},
         element_id: Value = .{},
+        element_id_numbered: Value = .{},
         track_caller_location: Addr = .{},
         window_request_layout: Addr = .{},
         layout_bounds: Addr = .{},
@@ -94,6 +95,7 @@ pub const Build = struct {
         input_mouse_down: Value = .{},
         input_mouse_up: Value = .{},
         input_mouse_move: Value = .{},
+        input_key_down: Value = .{},
     } = .{},
     leyline: struct {
         text_small: Addr = .{},
@@ -115,11 +117,26 @@ pub const Build = struct {
         /// Setting name (as plugins ask for it) to the kind byte.
         kinds: Names = .{},
     } = .{},
+    events: struct {
+        dispatch_apply: Addr = .{},
+        record_size: Value = .{},
+        record_sequence: Value = .{},
+        record_name: Value = .{},
+        record_json: Value = .{},
+    } = .{},
     slots: struct {
         /// The user panel's button row: mute, deafen, settings.
         user_area: Slot = .{},
         /// Under the version lines at the bottom of the settings sidebar.
         settings_footer: Slot = .{},
+        /// Above the member list.
+        member_list: Slot = .{},
+        /// After a name in the member list.
+        member_name: Slot = .{},
+        /// After a name in the DM list.
+        dm_name: Slot = .{},
+        /// The right end of a channel's row in the channel list.
+        channel_row: Slot = .{},
     } = .{},
 
     /// The image base the addresses in a build file are written against.
@@ -281,6 +298,32 @@ test "parse a build file" {
         \\value = 11
         \\[gpui.input_mouse_move]
         \\value = 13
+        \\[gpui.input_key_down]
+        \\value = 7
+        \\[gpui.element_id_numbered]
+        \\value = 5
+        \\[events.dispatch_apply]
+        \\va = 30
+        \\[events.record_size]
+        \\value = 0xb0
+        \\[events.record_sequence]
+        \\value = 8
+        \\[events.record_name]
+        \\value = 0x10
+        \\[events.record_json]
+        \\value = 0x38
+        \\[slots.member_list]
+        \\selector = "#a"
+        \\at = "first"
+        \\[slots.member_name]
+        \\selector = "#a"
+        \\at = "last"
+        \\[slots.dm_name]
+        \\selector = "#a"
+        \\at = "last"
+        \\[slots.channel_row]
+        \\selector = "#a"
+        \\at = "last"
         \\[settings.sidebar_experience]
         \\va = 8
         \\[settings.sidebar_visible]

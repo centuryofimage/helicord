@@ -2,10 +2,12 @@
 //! build.zig) and DLLs in the plugins folder beside woycord.dll. Both are
 //! written against api/woycord.h and get the same `WoyApi` table.
 //!
-//! What a plugin adds goes through the watcher, so the Woycord page's toggle
-//! for a plugin turns its rules on and off. Plugins added to the UI through
-//! elements (`add_element`), which get a GPUI hitbox each and their clicks
-//! from input.zig.
+//! What a plugin adds to the UI goes through the watcher, so the Woycord
+//! page's toggle for a plugin turns its rules on and off. An element a plugin
+//! adds is a template: each place it shows gets an instance of its own, with
+//! its own bounds, key and hitbox.
+//!
+//! Events, options and on/off are kept per plugin here; config.zig saves them.
 
 const std = @import("std");
 const h = @import("woycord_h");
@@ -17,6 +19,9 @@ const log = @import("log.zig");
 const user_settings = @import("user_settings.zig");
 const slots = @import("slots.zig");
 const theme = @import("ui/theme.zig");
+const config = @import("config.zig");
+const events = @import("events.zig");
+const ui_thread = @import("ui_thread.zig");
 
 pub const Plugin = struct {
     name: []const u8,
@@ -26,25 +31,78 @@ pub const Plugin = struct {
     /// Its watcher rules: watch.rules()[first..][0..count].
     first: usize,
     count: usize = 0,
+    tags: [*c]const [*c]const u8 = null,
+    options: [*c]const h.WoyOption = null,
+    /// What it exports; null for the core's own features.
+    raw: ?*const h.WoyPlugin = null,
+    on: bool = true,
+    failed: bool = false,
+
+    pub fn optionCount(self: Plugin) usize {
+        var n: usize = 0;
+        if (self.options != null) while (self.options[n].key != null) : (n += 1) {};
+        return n;
+    }
 
     pub fn rules(self: Plugin) []watch.Rule {
         return watch.rules()[self.first..][0..self.count];
     }
 
-    pub fn enabled(self: Plugin) bool {
-        for (self.rules()) |r| if (!r.enabled) return false;
-        return true;
+    fn apply(self: *Plugin, on: bool) void {
+        self.on = on and !self.failed;
+        for (self.rules()) |*r| r.enabled = self.on;
     }
 
-    pub fn set(self: Plugin, on: bool) void {
-        for (self.rules()) |*r| r.enabled = on;
+    /// Turn it on or off, and remember that. From the Woycord page.
+    pub fn set(self: *Plugin, on: bool) void {
+        if (self.failed or self.on == on) return;
+        self.apply(on);
+        config.set(self.name, "enabled", .{ .bool = on });
+        const p = self.raw orelse return;
+        if (p.toggled) |f| {
+            calling = index(self);
+            defer calling = null;
+            f(&api, @intFromBool(on));
+        }
+    }
+
+    pub fn int(self: Plugin, o: h.WoyOption) c_int {
+        const key = std.mem.span(o.key);
+        const v: i64 = switch (o.kind) {
+            h.WOY_OPTION_BOOL => @intFromBool(config.getBool(self.name, key) orelse return o.default_value),
+            else => config.getInt(self.name, key) orelse return o.default_value,
+        };
+        return switch (o.kind) {
+            h.WOY_OPTION_INT => @intCast(std.math.clamp(v, o.min, o.max)),
+            // A choice that a newer version dropped falls back to the default.
+            h.WOY_OPTION_SELECT => if (v >= 0 and v < choiceCount(o)) @intCast(v) else o.default_value,
+            else => @intCast(v),
+        };
+    }
+
+    pub fn string(self: Plugin, o: h.WoyOption) []const u8 {
+        return config.getString(self.name, std.mem.span(o.key)) orelse if (o.default_string) |d| std.mem.span(d) else "";
+    }
+
+    pub fn setOption(self: Plugin, o: h.WoyOption, value: std.json.Value) void {
+        config.set(self.name, std.mem.span(o.key), value);
     }
 };
 
-var list: [32]Plugin = undefined;
+pub fn choiceCount(o: h.WoyOption) usize {
+    var n: usize = 0;
+    if (o.choices != null) while (o.choices[n] != null) : (n += 1) {};
+    return n;
+}
+
+fn index(p: *const Plugin) usize {
+    return (@intFromPtr(p) - @intFromPtr(&list)) / @sizeOf(Plugin);
+}
+
+var list: [128]Plugin = undefined;
 var count: usize = 0;
 
-pub fn all() []const Plugin {
+pub fn all() []Plugin {
     return list[0..count];
 }
 
@@ -58,7 +116,10 @@ pub fn begin(name: []const u8, description: []const u8) ?usize {
 }
 
 pub fn end(i: usize) void {
-    list[i].count = watch.rules().len - list[i].first;
+    const p = &list[i];
+    p.count = watch.rules().len - p.first;
+    const default = if (p.raw) |r| r.enabled_by_default != 0 else true;
+    p.apply(config.getBool(p.name, "enabled") orelse default);
 }
 
 /// The plugin whose code is running, for log lines.
@@ -72,19 +133,23 @@ fn startPlugin(p: *const h.WoyPlugin, from: []const u8) void {
     }
     const i = begin(name, if (p.description) |d| std.mem.span(d) else "") orelse return;
     list[i].authors = joinAuthors(i, p.authors);
+    list[i].raw = p;
+    list[i].tags = p.tags;
+    list[i].options = p.options;
     calling = i;
     const rc = if (p.start) |f| f(&api) else 0;
     calling = null;
     end(i);
     if (rc != 0) {
-        list[i].set(false);
+        list[i].failed = true;
+        list[i].apply(false);
         log.info("plugins: {s} ({s}) failed to start ({d}); turned off", .{ name, from, rc });
         return;
     }
-    log.info("plugins: started {s} ({s}, {d} rules)", .{ name, from, list[i].count });
+    log.info("plugins: {s} ({s}, {d} rules) is {s}", .{ name, from, list[i].count, if (list[i].on) "on" else "off" });
 }
 
-var author_text: [32][96]u8 = undefined;
+var author_text: [128][96]u8 = undefined;
 
 fn joinAuthors(i: usize, authors: [*c]const h.WoyAuthor) []const u8 {
     const buf = &author_text[i];
@@ -106,6 +171,36 @@ pub fn startAll() void {
     input.listen(.{ .mouse = &mouse });
 }
 
+// ---- Events --------------------------------------------------------------
+
+fn takesEvents(p: *const Plugin) bool {
+    const r = p.raw orelse return false;
+    return !p.failed and r.event != null and r.events != null and (p.on or r.events_when_off != 0);
+}
+
+fn asksFor(p: *const Plugin, name: []const u8) bool {
+    const names = p.raw.?.events;
+    var i: usize = 0;
+    while (names[i]) |n| : (i += 1) if (std.mem.eql(u8, std.mem.span(n), name)) return true;
+    return false;
+}
+
+/// On Discord's worker threads: the list is fixed once plugins have started.
+pub fn wantsEvent(name: []const u8) bool {
+    for (list[0..count]) |*p| if (takesEvents(p) and asksFor(p, name)) return true;
+    return false;
+}
+
+pub fn deliverEvent(e: *const events.Event) void {
+    const ev: h.WoyEvent = .{ .name = e.name.ptr, .json = e.json.ptr, .json_len = e.json.len, .sequence = e.sequence };
+    for (list[0..count], 0..) |*p, i| {
+        if (!takesEvents(p) or !asksFor(p, e.name)) continue;
+        calling = i;
+        defer calling = null;
+        p.raw.?.event.?(&api, &ev);
+    }
+}
+
 // ---- The API table -------------------------------------------------------
 
 var api: h.WoyApi = .{
@@ -121,7 +216,91 @@ var api: h.WoyApi = .{
     .redraw = &redraw,
     .theme_color = &themeColor,
     .svg = &apiSvg,
+    .element_key = &elementKey,
+    .text_styled = &textStyled,
+    .text_width = &textWidth,
+    .option_int = &optionInt,
+    .option_string = &optionString,
+    .set_timer = &setTimer,
+    .current_guild = &currentGuild,
+    .current_channel = &currentChannel,
 };
+
+fn elementKey(e: ?*h.WoyElement) callconv(.c) u64 {
+    const el: *Instance = @ptrCast(@alignCast(e orelse return 0));
+    return el.key;
+}
+
+fn textStyled(d: ?*h.WoyDraw, x: f32, y: f32, s: [*c]const u8, c: h.WoyColor, size: f32, weight: f32) callconv(.c) void {
+    ui_text.face(size, weight).draw(painter(d), x, y, std.mem.span(s), color(c));
+}
+
+fn textWidth(s: [*c]const u8, size: f32, weight: f32) callconv(.c) f32 {
+    return ui_text.face(size, weight).width(std.mem.span(s));
+}
+
+fn findOption(key: [*c]const u8) ?struct { p: *Plugin, o: h.WoyOption } {
+    const p = &list[calling orelse return null];
+    for (0..p.optionCount()) |i| {
+        const o = p.options[i];
+        if (std.mem.orderZ(u8, o.key, key) == .eq) return .{ .p = p, .o = o };
+    }
+    return null;
+}
+
+fn optionInt(key: [*c]const u8) callconv(.c) c_int {
+    const f = findOption(key) orelse return 0;
+    return f.p.int(f.o);
+}
+
+/// Strings in the settings tree aren't NUL-terminated, so they're handed out
+/// as copies, the last few of which stay valid.
+var strings: [16][256]u8 = undefined;
+var next_string: usize = 0;
+
+fn optionString(key: [*c]const u8) callconv(.c) [*c]const u8 {
+    const f = findOption(key) orelse return "";
+    const s = f.p.string(f.o);
+    const buf = &strings[next_string];
+    next_string = (next_string + 1) % strings.len;
+    const n = @min(s.len, buf.len - 1);
+    @memcpy(buf[0..n], s[0..n]);
+    buf[n] = 0;
+    return buf;
+}
+
+const TimerFn = *const fn (user: ?*anyopaque, a: [*c]const h.WoyApi) callconv(.c) void;
+const Pending = struct { f: ?TimerFn = null, plugin: usize = 0 };
+var pending: [64]Pending = @splat(.{});
+
+fn setTimer(ms: u32, f: ?TimerFn, user: ?*anyopaque) callconv(.c) c_int {
+    const plugin = calling orelse return -1;
+    for (&pending, 0..) |*p, i| {
+        if (p.f != null) continue;
+        if (!ui_thread.after(ms, i, user, &runTimer)) return -1;
+        p.* = .{ .f = f orelse return -1, .plugin = plugin };
+        return 0;
+    }
+    return -1;
+}
+
+fn runTimer(i: usize, user: ?*anyopaque) void {
+    const p = pending[i];
+    pending[i] = .{};
+    const f = p.f orelse return;
+    if (!list[p.plugin].on) return;
+    calling = p.plugin;
+    defer calling = null;
+    f(user, &api);
+}
+
+fn currentGuild() callconv(.c) u64 {
+    return watch.current_guild;
+}
+
+fn currentChannel() callconv(.c) u64 {
+    return watch.current_channel;
+}
 
 fn apiSvg(d: ?*h.WoyDraw, x: f32, y: f32, w: f32, hh: f32, source: [*c]const u8, c: h.WoyColor) callconv(.c) void {
     painter(d).svg(x, y, w, hh, std.mem.span(source), color(c));
@@ -133,6 +312,12 @@ fn themeColor(which: h.WoyThemeColor) callconv(.c) h.WoyColor {
         h.WOY_COLOR_ICON_HOVER => theme.icon_hover,
         h.WOY_COLOR_DANGER => theme.danger,
         h.WOY_COLOR_HOVER_BG => theme.hover_bg,
+        h.WOY_COLOR_TEXT => theme.text,
+        h.WOY_COLOR_TEXT_MUTED => theme.text_muted,
+        h.WOY_COLOR_ONLINE => theme.online,
+        h.WOY_COLOR_IDLE => theme.idle,
+        h.WOY_COLOR_DND => theme.dnd,
+        h.WOY_COLOR_OFFLINE => theme.offline,
         else => 0xff00ffff,
     };
 }
@@ -175,53 +360,81 @@ fn redraw() callconv(.c) void {
 
 // ---- Elements ------------------------------------------------------------
 
-const PluginElement = struct {
-    base: element.Base = .{},
+/// What a plugin passed to add_element.
+const Template = struct {
     desc: h.WoyElementDesc,
     plugin: usize,
-    rule: *watch.Rule = undefined,
     selector: [128]u8 = undefined,
     steps: [16]watch.Step = undefined,
-    hitbox: ?u64 = null,
-    hover: bool = false,
+};
 
-    pub fn size(self: *PluginElement) [2]f32 {
-        return .{ self.desc.width, self.desc.height };
+var templates: [64]Template = undefined;
+var template_count: usize = 0;
+
+/// One place a template shows in one frame. GPUI keeps the pointer until that
+/// frame is painted, and cached views keep its hitbox for longer, so they
+/// come from a ring much larger than what one frame can show.
+const Instance = struct {
+    base: element.Base = .{},
+    of: *Template,
+    key: u64,
+    width: f32,
+    height: f32,
+    hitbox: u64 = 0,
+
+    pub fn size(self: *Instance) [2]f32 {
+        return .{ self.width, self.height };
     }
 
-    pub fn prepared(self: *PluginElement, window: *anyopaque) void {
+    pub fn prepared(self: *Instance, window: *anyopaque) void {
+        // Nothing to click: let the cursor move over it without redraws.
+        if (self.of.desc.click == null) return;
         const b = self.base.bounds;
         self.hitbox = input.insertHitbox(window, .{ b.x, b.y, b.w, b.h });
     }
 
-    pub fn draw(self: *PluginElement, p: *element.Painter) void {
-        const f = self.desc.draw orelse return;
-        calling = self.plugin;
+    pub fn draw(self: *Instance, p: *element.Painter) void {
+        const f = self.of.desc.draw orelse return;
+        calling = self.of.plugin;
         defer calling = null;
-        f(self.desc.user, &api, @ptrCast(self), @ptrCast(p));
-    }
-
-    fn live(self: *PluginElement) bool {
-        return self.rule.enabled and if (self.hitbox) |id| input.hovered(id) else false;
+        f(self.of.desc.user, &api, @ptrCast(self), @ptrCast(p));
     }
 };
 
-var elements: [32]PluginElement = undefined;
-var element_count: usize = 0;
+var ring: [4096]Instance = undefined;
+var ring_used: usize = 0;
+var ring_next: usize = 0;
+
+/// The watcher's question at each match (`Rule.add.keyed`).
+fn makeInstance(ctx: usize, key: u64) ?element.AnyElement {
+    const t = &templates[ctx];
+    var w = t.desc.width;
+    var hh = t.desc.height;
+    if (t.desc.measure) |f| {
+        calling = t.plugin;
+        defer calling = null;
+        if (f(t.desc.user, &api, key, &w, &hh) == 0) return null;
+    }
+    const el = &ring[ring_next];
+    ring_next = (ring_next + 1) % ring.len;
+    ring_used = @max(ring_used, ring_next, @intFromBool(ring_next == 0) * ring.len);
+    el.* = .{ .of = t, .key = key, .width = w, .height = hh };
+    return element.any(Instance, el);
+}
 
 fn addElement(where: [*c]const u8, desc: [*c]const h.WoyElementDesc) callconv(.c) ?*h.WoyElement {
     const plugin = calling orelse return null;
-    if (element_count == elements.len or desc == null) return null;
-    const el = &elements[element_count];
-    el.* = .{ .desc = desc.*, .plugin = plugin };
+    if (template_count == templates.len or desc == null) return null;
+    const t = &templates[template_count];
+    t.* = .{ .desc = desc.*, .plugin = plugin };
     const text = std.mem.span(where);
     var sel: watch.Selector = undefined;
     var first = desc.*.prepend != 0;
     if (text.len > 0 and text[0] == '#') {
         // A raw selector, for trying things out.
-        if (text.len > el.selector.len) return null;
-        @memcpy(el.selector[0..text.len], text);
-        sel = watch.Selector.parseRuntime(el.selector[0..text.len], &el.steps) orelse {
+        if (text.len > t.selector.len) return null;
+        @memcpy(t.selector[0..text.len], text);
+        sel = watch.Selector.parseRuntime(t.selector[0..text.len], &t.steps) orelse {
             log.info("plugins: {s}: bad selector \"{s}\"", .{ list[plugin].name, text });
             return null;
         };
@@ -233,43 +446,60 @@ fn addElement(where: [*c]const u8, desc: [*c]const h.WoyElementDesc) callconv(.c
         sel = slot.selector;
         first = slot.first;
     }
-    el.rule = watch.add(.{ .selector = sel, .add = .{ .element = element.any(PluginElement, el) }, .prepend = first }) orelse return null;
-    element_count += 1;
-    return @ptrCast(el);
+    _ = watch.add(.{ .selector = sel, .add = .{ .keyed = .{ .ctx = template_count, .make = &makeInstance } }, .prepend = first }) orelse return null;
+    template_count += 1;
+    return @ptrCast(t);
 }
 
 fn apiHovered(e: ?*h.WoyElement) callconv(.c) c_int {
-    const el: *PluginElement = @ptrCast(@alignCast(e orelse return 0));
-    return @intFromBool(el.hover);
+    const el: *Instance = @ptrCast(@alignCast(e orelse return 0));
+    return @intFromBool(el.hitbox != 0 and input.hovered(el.hitbox));
 }
 
-/// The element the left button went down on.
-var pressed: ?*PluginElement = null;
+/// Which element the cursor is on: the template and key, since the instance
+/// is a new one every frame.
+const Target = struct {
+    of: *Template,
+    key: u64,
+
+    fn eql(a: ?Target, b: ?Target) bool {
+        const x = a orelse return b == null;
+        const y = b orelse return false;
+        return x.of == y.of and x.key == y.key;
+    }
+};
+
+var over: ?Target = null;
+var pressed: ?Target = null;
+
+fn under() ?*Instance {
+    const ids = input.hoveredIds();
+    if (ids.len == 0) return null;
+    for (ring[0..ring_used]) |*el| {
+        if (el.hitbox == 0 or !list[el.of.plugin].on) continue;
+        if (std.mem.indexOfScalar(u64, ids, el.hitbox) != null) return el;
+    }
+    return null;
+}
 
 fn mouse(kind: input.Kind, _: [2]f32) bool {
-    var changed = false;
-    for (elements[0..element_count]) |*el| {
-        const over = el.live();
-        if (over != el.hover) {
-            el.hover = over;
-            changed = true;
-        }
-        switch (kind) {
-            .move => {},
-            .down => if (over) {
-                pressed = el;
-            },
-            .up => if (over and pressed == el) {
-                if (el.desc.click) |f| {
-                    calling = el.plugin;
-                    f(el.desc.user, &api, @ptrCast(el));
-                    calling = null;
-                }
+    const el = under();
+    const now: ?Target = if (el) |e| .{ .of = e.of, .key = e.key } else null;
+    var changed = !Target.eql(now, over);
+    over = now;
+    switch (kind) {
+        .move => {},
+        .down => pressed = now,
+        .up => {
+            if (now != null and Target.eql(now, pressed)) if (now.?.of.desc.click) |f| {
+                calling = now.?.of.plugin;
+                defer calling = null;
+                f(now.?.of.desc.user, &api, @ptrCast(el.?));
                 changed = true;
-            },
-        }
+            };
+            pressed = null;
+        },
     }
-    if (kind == .up) pressed = null;
     return changed;
 }
 
@@ -353,5 +583,6 @@ test "bundled plugins carry their metadata" {
         try std.testing.expect(b.plugin.name != null and b.plugin.start != null);
         try std.testing.expect(b.plugin.authors != null and b.plugin.authors[0].name != null);
     }
-    try std.testing.expectEqualStrings("Nuckyz, RuukuLada, bep", joinAuthors(0, bundled[0].plugin.authors));
+    for (bundled) |b| if (std.mem.eql(u8, b.id, "gameActivityToggle"))
+        try std.testing.expectEqualStrings("Nuckyz, RuukuLada, bep", joinAuthors(0, b.plugin.authors));
 }

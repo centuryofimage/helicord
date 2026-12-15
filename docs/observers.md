@@ -54,8 +54,9 @@ Limits:
 ## The event stream (state watching)
 
 Every gateway event passes through `events.dispatch_apply` before Discord's
-reducers and observers run. Its second argument points at a block whose +0x08
-is the event record:
+reducers and observers run. Events come in **batches**: its second argument is a
+`Vec` (capacity, pointer at +0x08, length at +0x10) of 0xb0-byte records. It runs
+on Discord's worker threads, not the UI thread. A record:
 
 | offset | field |
 |-------:|-------|

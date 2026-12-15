@@ -1,0 +1,103 @@
+//! Running code on Discord's UI thread, between events rather than inside a
+//! frame: plugin event callbacks and timers.
+//!
+//! Windows: a message-only window made on the UI thread. GPUI's message loop
+//! (GetMessage for every window of the thread, then DispatchMessage) calls our
+//! window procedure. Other platforms need their own `ensure`, `post` and
+//! `startTimer` (a CFRunLoop source on macOS, the calloop channel on Linux).
+
+const std = @import("std");
+const log = @import("log.zig");
+
+const WCHAR = u16;
+const BOOL = std.os.windows.BOOL;
+const L = std.unicode.utf8ToUtf16LeStringLiteral;
+const HWND = usize;
+const WndProc = *const fn (HWND, u32, usize, isize) callconv(.winapi) isize;
+const WndClass = extern struct {
+    style: u32 = 0,
+    proc: WndProc,
+    cls_extra: c_int = 0,
+    wnd_extra: c_int = 0,
+    instance: usize,
+    icon: usize = 0,
+    cursor: usize = 0,
+    background: usize = 0,
+    menu: ?[*:0]const WCHAR = null,
+    name: [*:0]const WCHAR,
+};
+extern "user32" fn RegisterClassW(class: *const WndClass) callconv(.winapi) u16;
+extern "user32" fn CreateWindowExW(ex: u32, class: [*:0]const WCHAR, name: ?[*:0]const WCHAR, style: u32, x: c_int, y: c_int, w: c_int, h: c_int, parent: isize, menu: usize, instance: usize, param: usize) callconv(.winapi) HWND;
+extern "user32" fn DefWindowProcW(HWND, u32, usize, isize) callconv(.winapi) isize;
+extern "user32" fn PostMessageW(HWND, u32, usize, isize) callconv(.winapi) BOOL;
+extern "user32" fn SetTimer(HWND, id: usize, ms: u32, proc: usize) callconv(.winapi) usize;
+extern "user32" fn KillTimer(HWND, id: usize) callconv(.winapi) BOOL;
+extern "kernel32" fn GetModuleHandleW(name: ?[*:0]const WCHAR) callconv(.winapi) usize;
+
+const HWND_MESSAGE = -3;
+const WM_TIMER = 0x113;
+const WM_APP = 0x8000;
+
+var hwnd: std.atomic.Value(HWND) = .init(0);
+var tried = false;
+/// Called for each `post`, on the UI thread.
+var on_post: ?*const fn () void = null;
+
+pub fn init(posted: *const fn () void) void {
+    on_post = posted;
+}
+
+/// Make the window. From a hook that runs on the UI thread; cheap after the
+/// first call.
+pub fn ensure() void {
+    if (tried) return;
+    tried = true;
+    const instance = GetModuleHandleW(null);
+    const class: WndClass = .{ .proc = &proc, .instance = instance, .name = L("WoycordUiThread") };
+    _ = RegisterClassW(&class);
+    const h = CreateWindowExW(0, class.name, null, 0, 0, 0, 0, 0, HWND_MESSAGE, 0, instance, 0);
+    if (h == 0) {
+        log.info("ui thread: no message window; plugin events and timers are off", .{});
+        return;
+    }
+    hwnd.store(h, .release);
+    // Anything queued before the window existed.
+    post();
+}
+
+/// Ask for `on_post` to run on the UI thread. Any thread.
+pub fn post() void {
+    const h = hwnd.load(.acquire);
+    if (h != 0) _ = PostMessageW(h, WM_APP, 0, 0);
+}
+
+const Timer = struct { run: ?*const fn (ctx: usize, user: ?*anyopaque) void = null, ctx: usize = 0, user: ?*anyopaque = null };
+var timers: [64]Timer = @splat(.{});
+
+/// Run `f` once after `ms`. UI thread only. False when there's no room.
+pub fn after(ms: u32, ctx: usize, user: ?*anyopaque, f: *const fn (ctx: usize, user: ?*anyopaque) void) bool {
+    const h = hwnd.load(.acquire);
+    if (h == 0) return false;
+    for (&timers, 1..) |*t, id| {
+        if (t.run != null) continue;
+        if (SetTimer(h, id, ms, 0) == 0) return false;
+        t.* = .{ .run = f, .ctx = ctx, .user = user };
+        return true;
+    }
+    return false;
+}
+
+fn proc(h: HWND, msg: u32, w: usize, l: isize) callconv(.winapi) isize {
+    switch (msg) {
+        WM_APP => if (on_post) |f| f(),
+        WM_TIMER => {
+            _ = KillTimer(h, w);
+            if (w == 0 or w > timers.len) return 0;
+            const t = timers[w - 1];
+            timers[w - 1] = .{};
+            if (t.run) |f| f(t.ctx, t.user);
+        },
+        else => return DefWindowProcW(h, msg, w, l),
+    }
+    return 0;
+}

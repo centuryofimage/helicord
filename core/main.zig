@@ -17,12 +17,14 @@ const build_id = @import("build_id");
 const watch = @import("watch.zig");
 const element = @import("ui/element.zig");
 const panel = @import("ui/panel.zig");
+const pages = @import("ui/pages.zig");
 const inspect = @import("ui/inspect.zig");
 const plugins = @import("plugins.zig");
 const user_settings = @import("user_settings.zig");
 const settings_page = @import("ui/settings_page.zig");
 const input = @import("ui/input.zig");
 const slots = @import("slots.zig");
+const events = @import("events.zig");
 
 pub const version = "0.0.0";
 
@@ -54,6 +56,7 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
     log.info("woycord core starting", .{});
     const b = findBuild() orelse return 2;
     log.info("build {s}", .{b.build.version});
+    @import("config.zig").load();
 
     element.init(b, &at) catch {
         log.info("gpui.style_template: not 0x278 bytes of hex, nothing added", .{});
@@ -63,14 +66,15 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
     slots.init(b);
     @import("ui/text.zig").init(b, &at);
     addOwnFeatures();
-    panel.client_version = version;
-    panel.discord_build = b.build.version;
+    pages.client_version = version;
+    pages.discord_build = b.build.version;
     settings_page.init(b, &at) catch |err| log.info("settings: page not added ({t})", .{err});
     if (input.start(b, &at)) {
         input.listen(panel.listener);
     } else |err| log.info("input: no mouse input ({t}), the Woycord page won't respond", .{err});
     user_settings.start(b, &at) catch log.info("user settings: could not hook user_settings.state_read", .{});
     plugins.startAll();
+    events.start(b, &at, &plugins.wantsEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
     // Last: rules are only added before the watcher runs.
     watch.start(b, &at) catch {
         log.info("watch: could not hook gpui.div_layout_closure, nothing added", .{});
@@ -154,9 +158,13 @@ test {
     _ = @import("ui/text.zig");
     _ = element;
     _ = panel;
+    _ = pages;
+    _ = @import("ui/widgets.zig");
     _ = @import("ui/mu.zig");
     _ = @import("slots.zig");
     _ = @import("plugins.zig");
+    _ = @import("config.zig");
+    _ = events;
     _ = inspect;
     _ = settings_page;
     _ = input;

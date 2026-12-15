@@ -90,6 +90,24 @@ const RoundCommand = extern struct {
     color: mu.mu_Color,
     radius: c_int,
 };
+/// An SVG in one color, for icons. The source must outlive the frame.
+const command_svg = mu.MU_COMMAND_MAX + 1;
+const SvgCommand = extern struct {
+    base: mu.mu_BaseCommand,
+    rect: mu.mu_Rect,
+    color: mu.mu_Color,
+    len: c_int,
+    source: [*]const u8,
+};
+
+pub fn svg(c: *mu.mu_Context, r: mu.mu_Rect, source: []const u8, color: mu.mu_Color) void {
+    const cmd: *align(1) SvgCommand = @ptrCast(mu.mu_push_command(c, command_svg, @sizeOf(SvgCommand)));
+    cmd.rect = r;
+    cmd.color = color;
+    cmd.len = @intCast(source.len);
+    cmd.source = source.ptr;
+}
+
 // Commands aren't aligned (text commands have any length), hence align(1).
 const unclipped: mu.mu_Rect = .{ .x = 0, .y = 0, .w = 0x1000000, .h = 0x1000000 };
 
@@ -133,9 +151,58 @@ pub fn paint(p: *element.Painter) void {
                 const r: *align(1) const RoundCommand = @ptrCast(c);
                 fill(p, r.rect, r.color, @floatFromInt(r.radius));
             },
+            command_svg => {
+                const s: *align(1) const SvgCommand = @ptrCast(c);
+                const b = bounds(s.rect);
+                p.svg(b.x, b.y, b.w, b.h, s.source[0..@intCast(s.len)], hsla(s.color));
+            },
             else => {},
         }
     }
+}
+
+/// The last frame as HTML, for the preview tool.
+pub fn writeHtml(w: *std.Io.Writer) !void {
+    var cmd: [*c]mu.mu_Command = null;
+    while (mu.mu_next_command(&ctx, &cmd) != 0) {
+        const c: *align(1) const mu.mu_Command = @ptrCast(cmd);
+        switch (c.type) {
+            mu.MU_COMMAND_RECT => try htmlBox(w, c.rect.rect, c.rect.color, 0),
+            command_round => {
+                const r: *align(1) const RoundCommand = @ptrCast(c);
+                try htmlBox(w, r.rect, r.color, r.radius);
+            },
+            mu.MU_COMMAND_TEXT => {
+                const f = fontOf(c.text.font);
+                try w.print("<div style='left:{d}px;top:{d}px;font-size:{d}px;font-weight:{d};line-height:{d}px;color:", .{ c.text.pos.x, c.text.pos.y, f.size, f.weight, f.lineHeight() });
+                try htmlColor(w, c.text.color);
+                try w.writeAll("'>");
+                for (std.mem.span(@as([*:0]const u8, @ptrCast(&c.text.str)))) |ch| switch (ch) {
+                    '<' => try w.writeAll("&lt;"),
+                    '&' => try w.writeAll("&amp;"),
+                    else => try w.writeByte(ch),
+                };
+                try w.writeAll("</div>\n");
+            },
+            command_svg => {
+                const s: *align(1) const SvgCommand = @ptrCast(c);
+                try w.print("<div class=i style='left:{d}px;top:{d}px;width:{d}px;height:{d}px;fill:", .{ s.rect.x, s.rect.y, s.rect.w, s.rect.h });
+                try htmlColor(w, s.color);
+                try w.print("'>{s}</div><style>.i svg{{width:100%;height:100%}}</style>\n", .{s.source[0..@intCast(s.len)]});
+            },
+            else => {},
+        }
+    }
+}
+
+fn htmlBox(w: *std.Io.Writer, r: mu.mu_Rect, color: mu.mu_Color, radius: c_int) !void {
+    try w.print("<div style='left:{d}px;top:{d}px;width:{d}px;height:{d}px;border-radius:{d}px;background:", .{ r.x, r.y, r.w, r.h, radius });
+    try htmlColor(w, color);
+    try w.writeAll("'></div>\n");
+}
+
+fn htmlColor(w: *std.Io.Writer, c: mu.mu_Color) !void {
+    try w.print("#{x:0>2}{x:0>2}{x:0>2}{x:0>2}", .{ c.r, c.g, c.b, c.a });
 }
 
 fn bounds(r: mu.mu_Rect) element.Bounds {

@@ -13,6 +13,10 @@
 //! with that id) or `N` (the Nth Div child of the step before), as in
 //! `#account-row > #el` or `#settings-footer-version > 0`. The inspector
 //! (inspect.zig) prints them.
+//!
+//! Rows also carry a number: an element_id made from a name and an integer
+//! holds the user, channel or guild id the row is for. That's a row's key,
+//! and it's how a rule adds something different to each row.
 
 const std = @import("std");
 const builds = @import("builds.zig");
@@ -22,6 +26,7 @@ const mem = @import("mem.zig");
 const rust = @import("rust.zig");
 const element = @import("ui/element.zig");
 const inspect = @import("ui/inspect.zig");
+const ui_thread = @import("ui_thread.zig");
 
 pub const Step = union(enum) { id: []const u8, index: u32 };
 
@@ -75,6 +80,9 @@ pub const Rule = struct {
         text: []const u8,
         /// One of our elements (element.zig).
         element: AnyElement,
+        /// Asked for an element at every match, with the key; null adds
+        /// nothing there.
+        keyed: struct { ctx: usize, make: *const fn (ctx: usize, key: u64) ?AnyElement },
     },
     /// Off: the rule adds nothing (the Woycord page's toggles).
     enabled: bool = true,
@@ -89,6 +97,7 @@ var children_off: usize = 0; // env -> &mut Div.children
 var interactivity_off: usize = 0; // below &children
 var author_id_off: usize = 0;
 var element_id_off: usize = 0;
+var numbered_tag: u8 = 0;
 var text_small: *const fn (*Text, *rust.String) callconv(.c) *Text = undefined;
 var into_any: *const fn (*AnyElement, *Text, *const anyopaque) callconv(.c) *AnyElement = undefined;
 var push_child: *const fn (*anyopaque, *AnyElement) callconv(.c) void = undefined;
@@ -118,7 +127,13 @@ const Frame = struct {
     /// Index among the parent's Div children.
     index: u32,
     div_children: u32 = 0,
+    /// Its own number, or the nearest one above it; 0 if none.
+    key: u64 = 0,
 };
+
+/// The server and channel last laid out, from ids Discord gives their lists.
+pub var current_guild: u64 = 0;
+pub var current_channel: u64 = 0;
 
 /// Layout runs on Discord's UI thread; per thread anyway, so another thread
 /// laying out can't corrupt the stack.
@@ -132,6 +147,7 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void 
     interactivity_off = b.gpui.div_interactivity.value;
     author_id_off = b.gpui.author_id.value;
     element_id_off = b.gpui.element_id.value;
+    numbered_tag = @intCast(b.gpui.element_id_numbered.value);
     text_small = @ptrFromInt(at(b.leyline.text_small.va));
     into_any = @ptrFromInt(at(b.leyline.into_any_element.va));
     push_child = @ptrFromInt(at(b.gpui.div_children_push.va));
@@ -141,7 +157,10 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void 
 
 const Hooks = struct {
     pub fn enter(c: hook.Context) void {
-        if (depth == 0) mem.forget();
+        if (depth == 0) {
+            mem.forget();
+            ui_thread.ensure();
+        }
         if (depth == stack.len) {
             overflow += 1;
             return;
@@ -155,14 +174,16 @@ const Hooks = struct {
             defer p.div_children += 1;
             break :blk p.div_children;
         } else 0;
-        stack[depth] = .{ .id = id, .index = index };
+        const key = (if (children != 0) readNumber(children) else null) orelse if (parent) |p| p.key else 0;
+        stack[depth] = .{ .id = id, .index = index, .key = key };
+        if (id) |s| note(s, key);
         depth += 1;
         inspect.divEnter(id, index);
 
         if (children == 0) return;
         for (rules()) |*r| {
             if (!r.enabled or !matches(r.selector, stack[0..depth])) continue;
-            append(children, r);
+            append(children, r, key);
         }
     }
 
@@ -192,7 +213,7 @@ fn matches(s: Selector, frames: []const Frame) bool {
     return true;
 }
 
-fn append(children: usize, r: *Rule) void {
+fn append(children: usize, r: *Rule, key: u64) void {
     switch (r.add) {
         .text => |t| {
             var s = rust.String.borrowed(t);
@@ -206,6 +227,12 @@ fn append(children: usize, r: *Rule) void {
             var any = e;
             push_child(@ptrFromInt(children), &any);
             if (r.prepend) toFront(children, e.data);
+        },
+        .keyed => |k| {
+            var any = k.make(k.ctx, key) orelse return;
+            const data = any.data;
+            push_child(@ptrFromInt(children), &any);
+            if (r.prepend) toFront(children, data);
         },
     }
     r.hits += 1;
@@ -243,6 +270,35 @@ fn readId(children: usize) ?[]const u8 {
     return readShared(inter + author_id_off) orelse
         readShared(inter + element_id_off + 8) orelse
         readShared(inter + element_id_off + 0x10);
+}
+
+/// The number in the Div's element_id, if it's a Discord id.
+fn readNumber(children: usize) ?u64 {
+    const inter = mem.read(usize, children - interactivity_off) orelse return null;
+    const id = inter + element_id_off;
+    if (!mem.readable(id, 16) or @as(*const u8, @ptrFromInt(id)).* != numbered_tag) return null;
+    const n = @as(*align(1) const u64, @ptrFromInt(id + 8)).*;
+    return if (isSnowflake(n)) n else null;
+}
+
+/// Ids count milliseconds since 2015 in the bits above 22, so real ones lie
+/// between these. Small numbers are list indices.
+fn isSnowflake(n: u64) bool {
+    return n > 1 << 50 and n < 1 << 62;
+}
+
+const guild_id = "channel-list-box";
+const message_prefix = "chat-messages-";
+
+fn note(id: []const u8, key: u64) void {
+    if (std.mem.eql(u8, id, guild_id)) {
+        current_guild = key;
+    } else if (std.mem.startsWith(u8, id, message_prefix)) {
+        // chat-messages-<channel>-<message>
+        const rest = id[message_prefix.len..];
+        const dash = std.mem.indexOfScalar(u8, rest, '-') orelse return;
+        current_channel = std.fmt.parseInt(u64, rest[0..dash], 10) catch return;
+    }
 }
 
 fn readShared(p: usize) ?[]const u8 {
@@ -288,6 +344,15 @@ test "selectors" {
     try std.testing.expect(matches(b, &frames));
     try std.testing.expect(!matches(b, frames[0..2]));
     try std.testing.expect(matches(a, &[_]Frame{ .{ .id = "settings-footer-version", .index = 0 }, .{ .id = null, .index = 0 } }));
+}
+
+test "current channel from a message id" {
+    note("chat-messages-1234567890123456789-1", 0);
+    try std.testing.expectEqual(1234567890123456789, current_channel);
+    note("chat-messages-document", 0);
+    try std.testing.expectEqual(1234567890123456789, current_channel);
+    note(guild_id, 77);
+    try std.testing.expectEqual(77, current_guild);
 }
 
 test "ids" {

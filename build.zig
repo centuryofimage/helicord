@@ -64,7 +64,8 @@ pub fn build(b: *std.Build) void {
     addBundledPlugins(b, core_module, woycord_h);
     core_module.addObjectFile(b.path("deps/frida-gum/frida-gum.lib"));
     // What frida-gum.h pulls in with #pragma comment(lib), plus Windows basics.
-    for ([_][]const u8{ "dnsapi", "iphlpapi", "psapi", "shlwapi", "winmm", "ws2_32", "advapi32", "ole32", "user32", "shell32" }) |lib|
+    const core_libs = [_][]const u8{ "dnsapi", "iphlpapi", "psapi", "shlwapi", "winmm", "ws2_32", "advapi32", "ole32", "user32", "shell32" };
+    for (core_libs) |lib|
         core_module.linkSystemLibrary(lib, .{});
     const core = b.addLibrary(.{
         .name = "woycord",
@@ -72,6 +73,21 @@ pub fn build(b: *std.Build) void {
         .root_module = core_module,
     });
     b.installArtifact(core);
+
+    // Draws the Woycord page to HTML without Discord (core/preview.zig).
+    const preview_module = b.createModule(.{
+        .root_source_file = b.path("core/preview.zig"),
+        .target = core_target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    for (core_module.import_table.keys(), core_module.import_table.values()) |name, m| preview_module.addImport(name, m);
+    preview_module.addCSourceFile(.{ .file = b.path("core/ui/microui/microui.c"), .flags = &.{ "-std=c99", "-fno-sanitize=alignment" } });
+    preview_module.addObjectFile(b.path("deps/frida-gum/frida-gum.lib"));
+    for (core_libs ++ [_][]const u8{"gdi32"}) |lib| preview_module.linkSystemLibrary(lib, .{});
+    const preview = b.addRunArtifact(b.addExecutable(.{ .name = "woycord-preview", .root_module = preview_module }));
+    preview.addPassthruArgs();
+    b.step("preview", "Draw the Woycord page to an HTML file").dependOn(&preview.step);
 
     // Starts Discord with the core loaded (launcher/main.zig). A GUI-subsystem
     // exe, so a shortcut to it doesn't flash a console window.

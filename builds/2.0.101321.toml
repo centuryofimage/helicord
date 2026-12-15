@@ -172,10 +172,25 @@ kind = "fn"
 va = 0x14b514350
 how = "only user of the tracing callsite 0x15c7b2a98 (target 'libdiscord::client::dispatch', field 'event', client/dispatch.rs:537); references 'panic while applying event', 'dispatch didn't apply', READY_SUPPLEMENTAL, PASSIVE_UPDATE_V2"
 
-[events.record]
+[events.record_sequence]
 kind = "field"
 value = 0x08
-how = "dispatch_apply arg1+0x08 -> record: +0x08 u64 sequence, +0x10 String name (cap, ptr, len), +0x38 ptr / +0x40 len raw JSON payload. Checked live with tools/live/events.js"
+how = "u64 in an event record (the elements of dispatch_apply's batch). Checked live with tools/live/events.js"
+
+[events.record_name]
+kind = "field"
+value = 0x10
+how = "Rust String (cap, ptr, len) in an event record: the gateway event's name, so ptr at +0x18. tools/live/events.js"
+
+[events.record_json]
+kind = "field"
+value = 0x38
+how = "(ptr, len) of the raw JSON payload in an event record. READY's starts with a 0 byte instead of JSON. tools/live/events.js"
+
+[events.record_size]
+kind = "field"
+value = 0xb0
+how = "dispatch_apply's second argument is a Vec of records: cap, ptr at +0x08, len at +0x10. This is the stride of the records in dispatch_apply's batch: `imul r10, [rdx+0x10], 0xb0` near its start. Reading only the first record misses most events"
 
 [events.observers]
 kind = "fn"
@@ -208,6 +223,11 @@ how = "the InteractivityBox's Interactivity pointer is 0x38 below &Div.children.
 kind = "field"
 value = 0xd0
 how = "Interactivity +0xd0 is aria.author_id, Option<SharedString> (same offset as upstream). SharedString is SmolStr; first byte 0..=23 inline length with text at +1, 24 Static (&str at +8), 25 Heap (Arc<str> at +8, text 16 bytes in), 0xff None (lab/probe smol_*). element_id (Option<ElementId>) holds its strings around +0x3a0. Checked live with tools/live/div-ids.js: user-panels, user-panel-mute, win-close, sidebar-channel, chat-messages-<id>-<id>"
+
+[gpui.element_id_numbered]
+kind = "field"
+value = 5
+how = "ElementId's tag for NamedInteger(SharedString, u64): number at +8, name at +0x10. Discord puts user, channel and guild ids there: rows such as dm-name-box, ch-wrap, member and channel-list-box show tag 5 with a snowflake in tools/live/shapes.js"
 
 [gpui.view_layout]
 kind = "fn"
@@ -348,6 +368,11 @@ kind = "field"
 value = 0xd
 how = "PlatformInput tag of MouseMove: the frequent tag while the mouse moves, position at +4, pressed_button at +0xc (0xff none) (input-tags.js)"
 
+[gpui.input_key_down]
+kind = "field"
+value = 7
+how = "PlatformInput tag of KeyDown, from tools/live/input-tags.js (seen once per key press). KeyDownEvent at +8: keystroke.key String, key_char Option<String>, modifiers (control, alt, shift, platform, function), as in lab/gpui-ref's types"
+
 [gpui.window_refresh]
 kind = "fn"
 va = 0x149bd77c0
@@ -413,3 +438,23 @@ how = "the user panel's button row; its children are #account-input-pair (mute, 
 selector = "#settings-footer-version > 0"
 at = "last"
 how = "the column holding the version lines at the bottom of the settings sidebar (footer.build makes 'settings-footer-version')"
+
+[slots.member_list]
+selector = "#member-list-aside"
+at = "first"
+how = "the column right of the chat: member-list-heading, then member-list (tools/live/shapes.js lists ids with their parents)"
+
+[slots.member_name]
+selector = "#member > 1"
+at = "last"
+how = "a member list row; element_id member carries the user id"
+
+[slots.dm_name]
+selector = "#dm-name-box"
+at = "last"
+how = "the name's box in a DM list row; element_id dm-name-box carries an id"
+
+[slots.channel_row]
+selector = "#sidebar-channel"
+at = "last"
+how = "a channel's row in the channel list; its ancestor ch-wrap carries the channel id"

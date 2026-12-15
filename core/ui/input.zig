@@ -34,6 +34,7 @@ const button_left = 2;
 var tag_down: u32 = 0;
 var tag_up: u32 = 0;
 var tag_move: u32 = 0;
+var tag_key: u32 = 0;
 
 /// Last cursor position, logical pixels in the window.
 pub var mouse: [2]f32 = .{ -1, -1 };
@@ -46,7 +47,52 @@ pub const Kind = enum { move, down, up };
 /// view caches; without it a settings page stays as it was).
 pub const Listener = struct {
     mouse: *const fn (kind: Kind, at: [2]f32) bool,
+    /// A key press. `taken` says ours used it, and then Discord doesn't see it.
+    key: ?*const fn (k: Key) KeyResult = null,
 };
+pub const KeyResult = struct { taken: bool = false, changed: bool = false };
+
+pub const Key = struct {
+    /// GPUI's name: "a", "backspace", "enter", "escape", "left".
+    name: []const u8,
+    /// What the press types, if anything.
+    text: []const u8,
+    control: bool,
+    alt: bool,
+};
+
+/// KeyDownEvent after the tag: key String (cap, ptr, len), key_char
+/// Option<String>, modifiers.
+const key_name = 8;
+const key_text = 0x20;
+const key_mods = 0x38;
+
+fn keyPressed(event: usize) void {
+    const words: [*]usize = @ptrFromInt(event);
+    const name = words[key_name / 8 ..][0..3];
+    const typed = words[key_text / 8 ..][0..3];
+    // None is a capacity no String has (above isize::MAX).
+    const has_text = typed[0] <= std.math.maxInt(isize) and typed[2] <= 16;
+    if (name[2] == 0 or name[2] > 32) return;
+    const m: [*]const u8 = @ptrFromInt(event + key_mods);
+    const k: Key = .{
+        .name = @as([*]const u8, @ptrFromInt(name[1]))[0..name[2]],
+        .text = if (has_text) @as([*]const u8, @ptrFromInt(typed[1]))[0..typed[2]] else "",
+        .control = m[0] != 0,
+        .alt = m[1] != 0,
+    };
+    var taken = false;
+    for (listeners[0..listener_count]) |l| {
+        const r = (l.key orelse continue)(k);
+        taken = taken or r.taken;
+        current.changed = current.changed or r.changed;
+    }
+    if (!taken) return;
+    // Cut both strings to nothing rather than dropping the event: GPUI still
+    // frees them by their capacity, and no binding matches an empty key.
+    name[2] = 0;
+    if (has_text) typed[2] = 0;
+}
 var listeners: [8]Listener = undefined;
 var listener_count: usize = 0;
 
@@ -74,9 +120,12 @@ var insert_hitbox_fn: *const fn (out: *Hitbox, window: *anyopaque, bounds: *cons
 var hit_test_off: usize = 0;
 var window: usize = 0;
 
-/// Redraw the window the last event went to. Not while GPUI draws.
+/// Redraw the window. Not while GPUI draws. Timers and gateway events call
+/// this long after the last input event, so check that the window we know is
+/// still one: its text system is the one every window shares.
 pub fn redraw() void {
-    if (window != 0) refresh_fn(window);
+    const w = if (window != 0) window else @intFromPtr(@import("text.zig").window orelse return);
+    if (@import("text.zig").isWindow(w)) refresh_fn(w);
 }
 
 /// Put a hitbox over `bounds` (window coordinates). Only during prepaint.
@@ -91,19 +140,24 @@ pub fn insertHitbox(w: *anyopaque, bounds: [4]f32) u64 {
 /// (64 bytes inline, then the length; past 8, pointer and length in the
 /// data), then hover_hitbox_count, the ids that count as hovered.
 pub fn hovered(id: u64) bool {
-    if (window == 0) return false;
+    return std.mem.indexOfScalar(u64, hoveredIds(), id) != null;
+}
+
+/// Every hitbox under the cursor.
+pub fn hoveredIds() []const u64 {
+    if (window == 0) return &.{};
     const t = window + hit_test_off;
     const cap = @as(*const usize, @ptrFromInt(t + 0x40)).*;
     const count = @as(*const usize, @ptrFromInt(t + 0x48)).*;
     const ids: [*]const u64 = if (cap <= 8) @ptrFromInt(t) else @as(*const [*]const u64, @ptrFromInt(t)).*;
-    for (ids[0..count]) |h| if (h == id) return true;
-    return false;
+    return ids[0..count];
 }
 
 pub fn start(b: *const builds.Build, at: *const fn (u64) usize) !void {
     tag_down = @intCast(b.gpui.input_mouse_down.value);
     tag_up = @intCast(b.gpui.input_mouse_up.value);
     tag_move = @intCast(b.gpui.input_mouse_move.value);
+    tag_key = @intCast(b.gpui.input_key_down.value);
     refresh_fn = @ptrFromInt(at(b.gpui.window_refresh.va));
     insert_hitbox_fn = @ptrFromInt(at(b.gpui.insert_hitbox.va));
     hit_test_off = @intCast(b.gpui.mouse_hit_test.value);
@@ -117,7 +171,7 @@ fn readPos(event: usize, off: usize) [2]f32 {
 
 /// The event being dispatched, read on entry (UI thread only; dispatch_event
 /// doesn't nest for mouse events).
-var current: struct { kind: ?Kind = null, at: [2]f32 = .{ 0, 0 }, inspect: bool = false } = .{};
+var current: struct { kind: ?Kind = null, at: [2]f32 = .{ 0, 0 }, inspect: bool = false, changed: bool = false } = .{};
 
 const Hooks = struct {
     pub fn enter(c: hook.Context) void {
@@ -125,7 +179,9 @@ const Hooks = struct {
         const event = c.arg(1);
         const tag = @as(*const u32, @ptrFromInt(event)).*;
         current = .{};
-        if (tag == tag_move) {
+        if (tag == tag_key) {
+            keyPressed(event);
+        } else if (tag == tag_move) {
             current = .{ .kind = .move, .at = readPos(event, pos_move) };
         } else if (tag == tag_down or tag == tag_up) {
             if (@as(*const u8, @ptrFromInt(event + button_off)).* != button_left) return;
@@ -140,7 +196,10 @@ const Hooks = struct {
     pub fn leave(_: hook.Context) void {
         const e = current;
         current = .{};
-        const kind = e.kind orelse return;
+        const kind = e.kind orelse {
+            if (e.changed) refresh_fn(window);
+            return;
+        };
         mouse = e.at;
         inspect.poll(e.at);
         var changed = e.inspect and inspect.arm();

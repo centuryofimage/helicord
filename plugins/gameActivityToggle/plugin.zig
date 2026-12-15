@@ -32,6 +32,7 @@ pub const plugin: woy.Plugin = .{
     .authors = woy.authors(&.{ devs.Nuckyz, devs.RuukuLada, devs.bep }),
     .tags = woy.tags(&.{ "Activity", "Shortcuts" }),
     .start = &start,
+    .enabled_by_default = 1,
 };
 
 const setting = "status.show_current_game";

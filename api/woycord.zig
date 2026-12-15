@@ -12,6 +12,8 @@ pub const ElementDesc = c.WoyElementDesc;
 pub const Element = c.WoyElement;
 pub const Draw = c.WoyDraw;
 pub const Color = c.WoyColor;
+pub const Event = c.WoyEvent;
+pub const Option = c.WoyOption;
 pub const RawApi = c.WoyApi;
 pub const ApiPtr = [*c]const RawApi;
 
@@ -20,11 +22,20 @@ pub const ThemeColor = enum(c_int) {
     icon_hover = c.WOY_COLOR_ICON_HOVER,
     danger = c.WOY_COLOR_DANGER,
     hover_bg = c.WOY_COLOR_HOVER_BG,
+    text = c.WOY_COLOR_TEXT,
+    text_muted = c.WOY_COLOR_TEXT_MUTED,
+    online = c.WOY_COLOR_ONLINE,
+    idle = c.WOY_COLOR_IDLE,
+    dnd = c.WOY_COLOR_DND,
+    offline = c.WOY_COLOR_OFFLINE,
 };
 
 /// Callback types, as the header declares them.
 pub const DrawFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element, d: ?*Draw) callconv(.c) void;
 pub const ClickFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element) callconv(.c) void;
+pub const MeasureFn = fn (user: ?*anyopaque, api: ApiPtr, key: u64, width: [*c]f32, height: [*c]f32) callconv(.c) c_int;
+pub const EventFn = fn (api: ApiPtr, e: [*c]const Event) callconv(.c) void;
+pub const TimerFn = fn (user: ?*anyopaque, api: ApiPtr) callconv(.c) void;
 pub const StartFn = fn (api: ApiPtr) callconv(.c) c_int;
 
 /// `Plugin.authors`: the list with its terminating empty entry.
@@ -42,6 +53,55 @@ pub fn tags(comptime list: []const [*:0]const u8) [*c]const [*c]const u8 {
         break :blk out;
     };
     return &all;
+}
+
+/// `Plugin.events`.
+pub const events = tags;
+
+/// `Plugin.options`: the list with its terminating empty entry.
+pub fn options(comptime list: []const Option) [*c]const Option {
+    const all = comptime list[0..list.len].* ++ [_]Option{@import("std").mem.zeroes(Option)};
+    return &all;
+}
+
+pub fn boolOption(key: [*:0]const u8, description: [*:0]const u8, default: bool) Option {
+    var o = @import("std").mem.zeroes(Option);
+    o.key = key;
+    o.description = description;
+    o.kind = c.WOY_OPTION_BOOL;
+    o.default_value = @intFromBool(default);
+    return o;
+}
+
+pub fn intOption(key: [*:0]const u8, description: [*:0]const u8, default: c_int, min: c_int, max: c_int) Option {
+    var o = @import("std").mem.zeroes(Option);
+    o.key = key;
+    o.description = description;
+    o.kind = c.WOY_OPTION_INT;
+    o.default_value = default;
+    o.min = min;
+    o.max = max;
+    return o;
+}
+
+/// `default` is an index into `choices`.
+pub fn selectOption(comptime key: [*:0]const u8, comptime description: [*:0]const u8, default: c_int, comptime choices: []const [*:0]const u8) Option {
+    var o = @import("std").mem.zeroes(Option);
+    o.key = key;
+    o.description = description;
+    o.kind = c.WOY_OPTION_SELECT;
+    o.default_value = default;
+    o.choices = tags(choices);
+    return o;
+}
+
+pub fn stringOption(key: [*:0]const u8, description: [*:0]const u8, default: [*:0]const u8) Option {
+    var o = @import("std").mem.zeroes(Option);
+    o.key = key;
+    o.description = description;
+    o.kind = c.WOY_OPTION_STRING;
+    o.default_string = default;
+    return o;
 }
 
 /// The API table with Zig-style calls: `Api.of(api).log("hi")`.
@@ -94,5 +154,41 @@ pub const Api = struct {
 
     pub fn themeColor(a: Api, which: ThemeColor) Color {
         return a.raw.theme_color.?(@intFromEnum(which));
+    }
+
+    pub fn elementKey(a: Api, e: ?*Element) u64 {
+        return a.raw.element_key.?(e);
+    }
+
+    pub fn textStyled(a: Api, d: ?*Draw, x: f32, y: f32, s: [*:0]const u8, color: Color, size: f32, weight: f32) void {
+        a.raw.text_styled.?(d, x, y, s, color, size, weight);
+    }
+
+    pub fn textWidth(a: Api, s: [*:0]const u8, size: f32, weight: f32) f32 {
+        return a.raw.text_width.?(s, size, weight);
+    }
+
+    pub fn optionBool(a: Api, key: [*:0]const u8) bool {
+        return a.raw.option_int.?(key) != 0;
+    }
+
+    pub fn optionInt(a: Api, key: [*:0]const u8) c_int {
+        return a.raw.option_int.?(key);
+    }
+
+    pub fn optionString(a: Api, key: [*:0]const u8) []const u8 {
+        return @import("std").mem.span(a.raw.option_string.?(key));
+    }
+
+    pub fn setTimer(a: Api, ms: u32, f: *const TimerFn, user: ?*anyopaque) bool {
+        return a.raw.set_timer.?(ms, f, user) == 0;
+    }
+
+    pub fn currentGuild(a: Api) u64 {
+        return a.raw.current_guild.?();
+    }
+
+    pub fn currentChannel(a: Api) u64 {
+        return a.raw.current_channel.?();
     }
 };

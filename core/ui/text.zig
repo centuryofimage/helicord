@@ -12,6 +12,7 @@ const builds = @import("../builds.zig");
 const log = @import("../log.zig");
 const element = @import("element.zig");
 const font = @import("font.zig");
+const mem = @import("../mem.zig");
 
 /// A font at one size, as microui's `mu_Font` points to it.
 pub const Face = struct {
@@ -23,12 +24,13 @@ pub const Face = struct {
     fallback: *const font.Font,
 
     pub fn lineHeight(f: *const Face) c_int {
-        return if (ready) f.line_height else f.fallback.lineHeight();
+        return if (ready or measure_instead != null) f.line_height else f.fallback.lineHeight();
     }
 
     /// Width in logical pixels.
     pub fn width(f: *const Face, s: []const u8) f32 {
         if (s.len == 0) return 0;
+        if (measure_instead) |m| return m(f, s);
         if (ready) if (window) |w| {
             var line: ShapedLine = undefined;
             if (shape(&line, w, f, s, element.white)) {
@@ -60,6 +62,9 @@ pub var strong: Face = .{ .size = 14, .weight = 600, .line_height = 18, .fallbac
 pub var title: Face = .{ .size = 20, .weight = 700, .line_height = 26, .fallback = &font.large };
 
 const family = "gg sans";
+
+/// The preview tool's measuring, when there's no Discord.
+pub var measure_instead: ?*const fn (f: *const Face, s: []const u8) f32 = null;
 
 // ---- GPUI ------------------------------------------------------------------
 
@@ -149,6 +154,22 @@ pub fn init(b: *const builds.Build, at: *const fn (u64) usize) void {
 /// Called with each window we see, before any text is measured.
 pub fn setWindow(w: *anyopaque) void {
     window = w;
+    text_system = @as(*const usize, @ptrFromInt(@intFromPtr(w) + text_system_field)).*;
+}
+
+/// The last window's Arc<WindowTextSystem>.
+var text_system: usize = 0;
+
+/// Whether `w` still looks like the window we last drew in.
+pub fn isWindow(w: usize) bool {
+    const p = mem.read(usize, w + text_system_field) orelse return false;
+    return text_system != 0 and p == text_system;
+}
+
+/// A face at any size and weight, for plugins.
+pub fn face(size: f32, weight: f32) Face {
+    const s = std.math.clamp(size, 10, 32);
+    return .{ .size = s, .weight = std.math.clamp(weight, 100, 900), .line_height = @intFromFloat(@round(s * 1.3)), .fallback = &font.small };
 }
 
 fn shape(out: *ShapedLine, w: *anyopaque, f: *const Face, s: []const u8, color: element.Hsla) bool {

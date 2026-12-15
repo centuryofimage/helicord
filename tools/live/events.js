@@ -4,8 +4,8 @@
 //       [--param only=MESSAGE_CREATE,TYPING_START] [--param payload=200]
 //
 // Every dispatched event passes through dispatch_apply (builds/2.0.101321.toml)
-// before Discord's reducers and observers run. Its second argument points to
-// a block whose +0x08 is the event record:
+// before Discord's reducers and observers run. Its second argument is a batch,
+// a Vec (cap, ptr at +0x08, len at +0x10) of 0xb0-byte event records:
 //   +0x08 u64     gateway sequence number
 //   +0x10 String  event name (cap, ptr, len)
 //   +0x38 ptr, +0x40 len  raw JSON payload
@@ -20,8 +20,8 @@ let only = null;
 let payloadBytes = 0;
 const counts = {};
 
-function readEvent(arg1) {
-  const ev = arg1.add(8).readPointer();
+function readEvent(arg1, i) {
+  const ev = arg1.add(8).readPointer().add(i * 0xb0);
   const name = ev.add(0x18).readPointer().readUtf8String(ev.add(0x20).readU64().toNumber());
   const seq = ev.add(0x08).readU64();
   const len = ev.add(0x40).readU64().toNumber();
@@ -34,17 +34,20 @@ rpc.exports = {
     payloadBytes = Number(params.payload || 0);
     Interceptor.attach(APPLY, {
       onEnter(args) {
+        const batch = args[1].add(0x10).readU64().toNumber();
+        for (let i = 0; i < batch; i++) {
         let e;
         try {
-          e = readEvent(args[1]);
+          e = readEvent(args[1], i);
         } catch (err) {
-          return;
+          continue;
         }
         counts[e.name] = (counts[e.name] || 0) + 1;
-        if (only && !only.has(e.name)) return;
+        if (only && !only.has(e.name)) continue;
         let line = `${e.seq} ${e.name} ${e.len}b`;
         if (payloadBytes && e.len) line += `  ${e.ptr.readUtf8String(Math.min(e.len, payloadBytes))}`;
         send(line);
+        }
       },
     });
   },
