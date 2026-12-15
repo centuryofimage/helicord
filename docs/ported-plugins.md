@@ -10,6 +10,7 @@ each port. Vencord commit: `7d6d15f2`, checked out in `ref/vencord`.
 |--------|------|-------|----------|--------|
 | GameActivityToggle | Equicord | button, icon states, click | tooltip, right-click Spotify menu, old icon option, location in the Toolbox | used by hand |
 | MemberCount | Vencord | online, total and voice counts above the member list | counts in the server tooltip, tooltips on the counts | seen live, unit tests |
+| MessageLogger | Vencord | deleted messages stay, with a red overlay; `ignoreBots` for messages seen since login | edits, deleted attachments, red text style, collapsing, the other ignore options, menu items to clear the log | overlay seen live; hiding a deletion only in unit tests. **Paused** until someone can delete test messages |
 | PlatformIndicators | Vencord | icons in the member list and (ours) the DM list, in status colors | profile badges, icons in messages, your own sessions, tooltips, `colorMobileIndicator` | seen live, unit tests |
 | ServerListIndicators | Vencord | online friends, servers, or both under the home button | servers you've asked to join; a new mode needs a resize or restart to lay out | seen live, unit tests |
 | TypingIndicator | Vencord | dots on a channel's row | avatars, names tooltip, `includeMutedChannels`, blocked and ignored users, threads | unit tests only |
@@ -28,7 +29,7 @@ Most gaps above come down to a few things plugins can't do yet:
 
 ## Next
 
-MessageLogger (in progress), then CallTimer, RelationshipNotifier, NoF1.
+CallTimer, RelationshipNotifier, NoF1. MessageLogger when there is a channel to delete test messages in.
 
 Plugins that change or send messages (SilentTyping, ClearURLs, SilentMessageToggle) need a hook on
 outgoing requests and a channel where test messages are fine.

@@ -60,7 +60,8 @@ writing user settings by kind") and add a line.
 
 `events` lists gateway event names and `event` gets them, on the UI thread, with the payload as
 JSON (`woy.payload(T, arena, e)` parses the fields you name). READY never comes: its payload isn't
-JSON. READY_SUPPLEMENTAL, right after it, has friends' presences, DM channels with their
+JSON. `edit_event` can change a payload in place before Discord sees it (MessageLogger does).
+READY_SUPPLEMENTAL, right after it, has friends' presences, DM channels with their
 recipients, and voice states. That only comes once per login, so a plugin that keeps a cache sets
 `events_when_off`, or it would be empty when someone turns the plugin on later.
 
@@ -88,8 +89,12 @@ saves them in `%APPDATA%\woycord\settings.json` next to whether the plugin is on
 
 ## Trying things out
 
-- `tools/live/dev-run.sh` builds, installs, restarts Discord with the core and logs to
-  `dumps/dev-run.log`. The log says where each plugin's element first showed up.
+- `tools/live/reload.sh` builds and swaps the core, plugins included, in the running Discord
+  (`core/reload.zig`). Use this, not a restart: each restart is another gateway login. Events since
+  login are replayed to the new plugins, except messages.
+- `tools/live/dev-run.sh` starts that Discord: builds, installs, restarts it with the core and logs
+  to `dumps/dev-run.log`. Needed once, and after a crash or a change to the launcher. The log says
+  where each plugin's element first showed up.
 - `tools/live/inspect.sh member '^home' 'ch-wrap*'` prints the Div tree under an id with bounds:
   the first with that id, the parent of it (`^`), or the first 8 (`*`). Ids and positions only.
 - `zig build preview -- out.html [plugin name | about]` draws the Woycord page without Discord.

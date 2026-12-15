@@ -209,7 +209,9 @@ ported plugin:
   registers, both of which we need. Don't hook a function from a frida script while the core
   hooks it too.
 - The core logs to `woycord.log` next to `woycord.dll` (`%APPDATA%\woycord` when installed).
-- **Dev runs:** quit Discord, `zig-out/bin/woycord-install.exe install`, then start
+- **Don't restart Discord to try a change:** `tools/live/reload.sh` swaps the core in the running one
+  (docs/plugins.md, "Trying things out"). Restarts log in to Discord's gateway again; keep them rare.
+- **Dev runs:** `tools/live/dev-run.sh`, or by hand: quit Discord, `zig-out/bin/woycord-install.exe install`, then start
   `WOYCORD_DEV=1 "$APPDATA/woycord/woycord-launcher.exe" > dumps/dev-run.log 2>&1 &`. Discord then
   shares the launcher's stdout and stderr: Discord's own logs (as text; `DISCORD_DESKTOP_LOG` is
   the filter, like `RUST_LOG`), Rust panics, the core's log lines (prefixed `woycord`), and the
