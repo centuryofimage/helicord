@@ -80,11 +80,10 @@ lab/             Rust built with Phoenix's exact compiler, for layouts and codeg
 extracted/       binary-derived dumps. gitignored, kept local
 ```
 
-Planned, created as each part starts:
-
 ```
-api/woycord.h    the stable C ABI that plugins build against
-plugins/<name>/  plugin.* (behavior) and patches.toml (build-specific parts)
+api/woycord.h    the C API plugins build against (core/plugins.zig implements it)
+plugins/<id>/    plugin.c, built into the core (build.zig `bundled_plugins`); DLLs that export
+                 woycord_plugin also load from the plugins folder beside woycord.dll
 ```
 
 ## Language

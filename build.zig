@@ -1,5 +1,8 @@
 const std = @import("std");
 
+/// Plugins compiled into the core (plugins/<id>/plugin.c).
+const bundled_plugins = [_][]const u8{"gameActivityToggle"};
+
 /// Command-line tools under tools/. Each gets an exe and a `zig build <name>` run step.
 const tools = [_][]const u8{ "anchor-scan", "fn-refs", "vtables", "pe-info" };
 
@@ -54,6 +57,19 @@ pub fn build(b: *std.Build) void {
     });
     core_module.addImport("microui", microui.createModule());
     core_module.addCSourceFile(.{ .file = b.path("core/microui/microui.c"), .flags = &.{ "-std=c99", "-fno-sanitize=alignment" } });
+    // The plugin API (api/woycord.h), and the plugins built into the core:
+    // each plugins/<id>/plugin.c, listed in core/plugins.zig.
+    const woycord_h = b.addTranslateC(.{
+        .root_source_file = b.path("api/woycord.h"),
+        .target = core_target,
+        .optimize = optimize,
+    });
+    core_module.addImport("woycord_h", woycord_h.createModule());
+    core_module.addIncludePath(b.path("api"));
+    for (bundled_plugins) |id| core_module.addCSourceFile(.{
+        .file = b.path(b.fmt("plugins/{s}/plugin.c", .{id})),
+        .flags = &.{ "-std=c99", "-DWOYCORD_BUNDLED" },
+    });
     core_module.addObjectFile(b.path("deps/frida-gum/frida-gum.lib"));
     // What frida-gum.h pulls in with #pragma comment(lib), plus Windows basics.
     for ([_][]const u8{ "dnsapi", "iphlpapi", "psapi", "shlwapi", "winmm", "ws2_32", "advapi32", "ole32", "user32", "shell32" }) |lib|

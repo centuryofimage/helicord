@@ -67,6 +67,14 @@ pub const Build = struct {
         claimed_page: Value = .{},
         claimed_renderer: Addr = .{},
     } = .{},
+    user_settings: struct {
+        state_read: Addr = .{},
+        guard_drop: Addr = .{},
+        settings_field: Value = .{},
+        get_bool: Addr = .{},
+        set_bool: Addr = .{},
+        show_current_game: Value = .{},
+    } = .{},
 
     /// The image base the addresses in a build file are written against.
     pub const link_base: u64 = 0x140000000;
@@ -217,6 +225,18 @@ test "parse a build file" {
         \\value = 13
         \\[settings.claimed_renderer]
         \\va = 11
+        \\[user_settings.state_read]
+        \\va = 20
+        \\[user_settings.guard_drop]
+        \\va = 21
+        \\[user_settings.settings_field]
+        \\value = 0x2b0
+        \\[user_settings.get_bool]
+        \\va = 22
+        \\[user_settings.set_bool]
+        \\va = 23
+        \\[user_settings.show_current_game]
+        \\value = 22
         \\[leyline.text_small]
         \\va = 1
         \\[leyline.into_any_element]

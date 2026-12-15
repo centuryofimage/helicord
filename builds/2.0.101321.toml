@@ -323,3 +323,36 @@ how = "Window::insert_hitbox(out *Hitbox, window, &Bounds, behavior u8). The fun
 kind = "field"
 value = 0x4050
 how = "Window.mouse_hit_test: HitTest { ids: SmallVec<[HitboxId; 8]> (64 bytes inline, then length at +0x40), hover_hitbox_count at +0x48 }. Found by its values (find-hitbox-fields.js: ids just below next_hitbox_id), confirmed by the inlined HitboxId::is_hovered at 0x149aa82a5, which checks captured_hitbox (+0x1c00 tag, +0x1c08 id), then reads +0x4090 (length; > 8 means spilled, pointer +0x4050 and length +0x4058) and +0x4098 (hover count)"
+
+# User settings: one getter and one setter over a u8 "kind" enum of bool user settings
+# (docs/settings.md, "Reading and writing user settings by kind").
+
+[user_settings.state_read]
+kind = "fn"
+va = 0x14b721310
+how = "Read-locks the client state: (out *Guard, &Arc<Client>, &Location) -> out; guard[0] is &State. Called by the settings row reader 0x140245f04 (itself called from the row builder 0x1402a9488, which the Activity Privacy page calls for 'Share my activity'). Three instructions: *(*arc + 0x7b0) + 0x10 is the RwLock, then a tail call. The core also hooks it to capture the Arc<Client>"
+
+[user_settings.guard_drop]
+kind = "fn"
+va = 0x140069b6e
+how = "Drops the state read guard: (&Guard). The call after the getter in 0x140245f04"
+
+[user_settings.settings_field]
+kind = "field"
+value = 0x2b0
+how = "Where the user settings sit in State: 0x140245f04 passes guard[0] + 0x2b0 to the getter"
+
+[user_settings.get_bool]
+kind = "fn"
+va = 0x14c7b47bd
+how = "(settings, kind u8) -> bool, a match over every kind. Called by 0x140245f04 with the row's kind"
+
+[user_settings.set_bool]
+kind = "fn"
+va = 0x14b70b320
+how = "(out *Result (0x80 bytes, first i32 -1 on success), &Arc<Client>, kind u8, value bool). The settings switch's click closure 0x140295fe0 (vtable 0x151629ad0, made in the row builder) calls 0x1482558b0 (nav.rs:4117), which sends analytics (0x14b746b50) and runs the async block discord_desktop_app_api::nav::settings::user::set_toggle::{{closure}} (vtable 0x154d4ce80, built in 0x14826f72e) on the settings entity. Its poll, 0x1481f2c50, calls this with the block's (Arc<Client>, kind, value)"
+
+[user_settings.show_current_game]
+kind = "field"
+value = 22
+how = "Kind of status.show_current_game: the byte stored at +0x28 of the 'Share my activity' row (ap-share) at 0x140341efc, on the Activity Privacy page (activity_page.rs). Getter arm reads settings+0x160"

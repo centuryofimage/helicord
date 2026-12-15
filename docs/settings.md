@@ -278,7 +278,10 @@ Privacy page ("Share my activity", element id `ap-share`, setting id `activity_p
   `0x14b721310(&guard, client, &Location)` (the lock is `*(*client + 0x7b0) + 0x10`), passes
   `guard[0] + 0x2b0` to the getter, and drops the guard with `0x140069b6e`.
 - **Click closure** `0x140295fe0` calls `0x1482558b0(kind, value, handle.., cx)`
-  (`discord-desktop-app-api/src/nav.rs:4117`): upgrades a weak handle, clones the
-  `Arc<Client>`, and calls the **setter** `0x14b746b50(&arc_client, kind, value)`, then two
-  follow-ups at nav.rs:4117 and 4120. Not yet confirmed live that this persists to the server.
-- Missing for a plugin: a stable way to get the `Arc<Client>` without a page's env.
+  (`discord-desktop-app-api/src/nav.rs:4117`). It looks the handle up in `cx`, clones the
+  `Arc<Client>`, sends analytics (`0x14b746b50`, builds an event; changes nothing), then runs the
+  async block `nav::settings::user::set_toggle::{{closure}}` (`0x14829bad7`, an entity update;
+  vtable `0x154d4ce80`, data `(Arc<Client>, kind, value)`). Its poll `0x1481f2c50` calls the
+  **setter** `0x14b70b320(&result, &arc_client, kind, value)`; `result`'s first i32 is -1 on
+  success. Calling the setter directly works (confirmed live: the settings page follows).
+- The core gets the `Arc<Client>` from the first call to `0x14b721310` (`core/user_settings.zig`).

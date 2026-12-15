@@ -10,7 +10,7 @@ const std = @import("std");
 const element = @import("element.zig");
 const font = @import("font.zig");
 const input = @import("input.zig");
-const watch = @import("watch.zig");
+const plugins = @import("plugins.zig");
 const actions = @import("actions.zig");
 const log = @import("log.zig");
 const ui = @import("ui.zig");
@@ -22,24 +22,7 @@ const green = ui.rgb(35, 165, 90);
 const off = ui.rgb(128, 132, 142);
 const knob = ui.rgb(255, 255, 255);
 
-pub const Plugin = struct {
-    name: []const u8,
-    description: []const u8,
-    /// The watcher rules it adds; the toggle turns them on and off.
-    rules: []watch.Rule,
-
-    fn enabled(self: Plugin) bool {
-        for (self.rules) |r| if (!r.enabled) return false;
-        return true;
-    }
-
-    fn set(self: Plugin, on: bool) void {
-        for (self.rules) |*r| r.enabled = on;
-    }
-};
-
-/// Stand-ins until plugins exist: the core's own features (main.zig).
-pub var plugins: []const Plugin = &.{};
+const Plugin = plugins.Plugin;
 
 pub var client_version: []const u8 = "?";
 pub var discord_build: []const u8 = "?";
@@ -146,7 +129,7 @@ fn build(c: *mu.mu_Context) void {
     space(c, 16);
 
     line(c, "Plugins", &font.small, muted);
-    for (plugins, 0..) |pl, i| pluginRow(c, pl, i);
+    for (plugins.all(), 0..) |pl, i| pluginRow(c, pl, i);
 }
 
 /// A row with one line of text.

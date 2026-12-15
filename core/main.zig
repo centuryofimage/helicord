@@ -18,6 +18,8 @@ const watch = @import("watch.zig");
 const element = @import("element.zig");
 const panel = @import("panel.zig");
 const inspect = @import("inspect.zig");
+const plugins = @import("plugins.zig");
+const user_settings = @import("user_settings.zig");
 const settings_page = @import("settings_page.zig");
 const input = @import("input.zig");
 
@@ -57,35 +59,38 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
         return 4;
     };
     hook.init();
-    watch.start(b, &at, &rules) catch {
-        log.info("watch: could not hook gpui.div_layout_closure, nothing added", .{});
-        return 3;
-    };
-    log.info("watch: started with {d} rules", .{rules.len});
+    addOwnFeatures();
     panel.client_version = version;
     panel.discord_build = b.build.version;
-    panel.plugins = &plugins;
     settings_page.init(b, &at) catch |err| log.info("settings: page not added ({t})", .{err});
     if (input.start(b, &at)) {
         input.listen(panel.listener);
     } else |err| log.info("input: no mouse input ({t}), the Woycord page won't respond", .{err});
+    user_settings.start(b, &at) catch log.info("user settings: could not hook user_settings.state_read", .{});
+    plugins.startAll();
+    // Last: rules are only added before the watcher runs.
+    watch.start(b, &at) catch {
+        log.info("watch: could not hook gpui.div_layout_closure, nothing added", .{});
+        return 3;
+    };
+    log.info("watch: started with {d} rules", .{watch.rules().len});
     inspect.start(b, &at) catch log.info("inspect: could not hook gpui.layout_bounds", .{});
     return 0;
 }
 
-/// What the core adds by itself. Plugins will register theirs through the API.
-var rules = [_]watch.Rule{
-    // A line under Discord's own version, in the settings sidebar footer.
-    .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .add = .{ .text = "Woycord " ++ version } },
-    // Our own elements (element.zig), to see them work.
-    .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .add = .{ .element = element.any(element.Text, &test_small) } },
-    .{ .selector = watch.Selector.parse("#settings-footer-version > 0"), .add = .{ .element = element.any(element.Text, &test_large) } },
-};
-
-const plugins = [_]panel.Plugin{
-    .{ .name = "Version line", .description = "Shows the Woycord version under Discord's in the settings footer.", .rules = rules[0..1] },
-    .{ .name = "Font test", .description = "Draws ProFont samples under the version line.", .rules = rules[1..3] },
-};
+/// What the core adds by itself, listed on the Woycord page like plugins.
+fn addOwnFeatures() void {
+    const footer = comptime watch.Selector.parse("#settings-footer-version > 0");
+    if (plugins.begin("Version line", "Shows the Woycord version under Discord's in the settings footer.")) |i| {
+        _ = watch.add(.{ .selector = footer, .add = .{ .text = "Woycord " ++ version } });
+        plugins.end(i);
+    }
+    if (plugins.begin("Font test", "Draws ProFont samples under the version line.")) |i| {
+        _ = watch.add(.{ .selector = footer, .add = .{ .element = element.any(element.Text, &test_small) } });
+        _ = watch.add(.{ .selector = footer, .add = .{ .element = element.any(element.Text, &test_large) } });
+        plugins.end(i);
+    }
+}
 
 var test_small: element.Text = .{ .text = "ProFont 12: The quick brown fox, 0123456789" };
 var test_large: element.Text = .{ .text = "Woycord", .font = &@import("font.zig").large, .color = .{ .h = 235.0 / 360.0, .s = 0.86, .l = 0.7, .a = 1 } };

@@ -74,6 +74,11 @@ var insert_hitbox_fn: *const fn (out: *Hitbox, window: *anyopaque, bounds: *cons
 var hit_test_off: usize = 0;
 var window: usize = 0;
 
+/// Redraw the window the last event went to. Not while GPUI draws.
+pub fn redraw() void {
+    if (window != 0) refresh_fn(window);
+}
+
 /// Put a hitbox over `bounds` (window coordinates). Only during prepaint.
 pub fn insertHitbox(w: *anyopaque, bounds: [4]f32) u64 {
     var out: Hitbox = undefined;

@@ -8,8 +8,11 @@
 //! enter and popped on leave gives each Div's ancestry.
 //!
 //! A Div's id is its aria author_id, else the string in its element_id
-//! (leyline components such as Button set only that). Selectors so far:
-//! `#id` and `#id > N`, the Nth Div child of #id.
+//! (leyline components such as Button set only that). A selector is a chain
+//! of steps joined by `>`, each the direct parent of the next: `#id` (a Div
+//! with that id) or `N` (the Nth Div child of the step before), as in
+//! `#account-row > #el` or `#settings-footer-version > 0`. The inspector
+//! (inspect.zig) prints them.
 
 const std = @import("std");
 const builds = @import("builds.zig");
@@ -20,26 +23,49 @@ const rust = @import("rust.zig");
 const element = @import("element.zig");
 const inspect = @import("inspect.zig");
 
-pub const Selector = struct {
-    id: []const u8,
-    /// Index among the Div children of #id, or null for #id itself.
-    child: ?u32 = null,
+pub const Step = union(enum) { id: []const u8, index: u32 };
 
-    /// `#id` or `#id > N`, checked at compile time.
+pub const Selector = struct {
+    /// Outermost first; the last step is the Div that matches.
+    steps: []const Step,
+    /// As written, for the log.
+    text: []const u8,
+
+    /// Checked at compile time.
     pub fn parse(comptime text: []const u8) Selector {
         comptime {
-            const t = std.mem.trim(u8, text, " ");
-            if (t.len < 2 or t[0] != '#') @compileError("selector \"" ++ text ++ "\": use #id or #id > N");
-            if (std.mem.indexOfScalar(u8, t, '>')) |gt| {
-                const id = std.mem.trim(u8, t[1..gt], " ");
-                const n = std.fmt.parseInt(u32, std.mem.trim(u8, t[gt + 1 ..], " "), 10) catch
-                    @compileError("selector \"" ++ text ++ "\": N must be a number");
-                return .{ .id = id, .child = n };
-            }
-            return .{ .id = t[1..] };
+            var buf: [16]Step = undefined;
+            const n = parseSteps(text, &buf) orelse
+                @compileError("selector \"" ++ text ++ "\": steps are #id or a number joined by >, starting with #id");
+            const final = buf[0..n].*;
+            return .{ .steps = &final, .text = text };
         }
     }
+
+    /// At runtime (plugins). Steps go in `buf` and point into `text`; both
+    /// must outlive the selector.
+    pub fn parseRuntime(text: []const u8, buf: []Step) ?Selector {
+        const n = parseSteps(text, buf) orelse return null;
+        return .{ .steps = buf[0..n], .text = text };
+    }
 };
+
+fn parseSteps(text: []const u8, out: []Step) ?usize {
+    var n: usize = 0;
+    var it = std.mem.splitScalar(u8, text, '>');
+    while (it.next()) |part| {
+        if (n == out.len) return null;
+        const p = std.mem.trim(u8, part, " ");
+        if (p.len >= 2 and p[0] == '#') {
+            out[n] = .{ .id = p[1..] };
+        } else {
+            out[n] = .{ .index = std.fmt.parseInt(u32, p, 10) catch return null };
+        }
+        n += 1;
+    }
+    if (n == 0 or out[0] != .id) return null;
+    return n;
+}
 
 /// What to add where.
 pub const Rule = struct {
@@ -52,6 +78,8 @@ pub const Rule = struct {
     },
     /// Off: the rule adds nothing (the Woycord page's toggles).
     enabled: bool = true,
+    /// Put it first among the children instead of last.
+    prepend: bool = false,
     /// Matches since start, for the log.
     hits: u64 = 0,
 };
@@ -66,7 +94,20 @@ var into_any: *const fn (*AnyElement, *Text, *const anyopaque) callconv(.c) *Any
 var push_child: *const fn (*anyopaque, *AnyElement) callconv(.c) void = undefined;
 var location: *const anyopaque = undefined;
 
-var rules: []Rule = &.{};
+var rule_store: [64]Rule = undefined;
+var rule_count: usize = 0;
+
+/// Add a rule; null when full. Before Discord shows the UI (at startup).
+pub fn add(r: Rule) ?*Rule {
+    if (rule_count == rule_store.len) return null;
+    rule_store[rule_count] = r;
+    rule_count += 1;
+    return &rule_store[rule_count - 1];
+}
+
+pub fn rules() []Rule {
+    return rule_store[0..rule_count];
+}
 
 const Text = extern struct { bytes: [0x310]u8 align(16) };
 const AnyElement = element.AnyElement;
@@ -74,6 +115,8 @@ const AnyElement = element.AnyElement;
 
 const Frame = struct {
     id: ?[]const u8,
+    /// Index among the parent's Div children.
+    index: u32,
     div_children: u32 = 0,
 };
 
@@ -84,7 +127,7 @@ threadlocal var depth: usize = 0;
 /// Calls that went past the stack's size, so leave() stays balanced.
 threadlocal var overflow: usize = 0;
 
-pub fn start(b: *const builds.Build, at: *const fn (u64) usize, the_rules: []Rule) hook.Error!void {
+pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void {
     children_off = b.gpui.div_layout_env_children.value;
     interactivity_off = b.gpui.div_interactivity.value;
     author_id_off = b.gpui.author_id.value;
@@ -93,7 +136,6 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize, the_rules: []Rul
     into_any = @ptrFromInt(at(b.leyline.into_any_element.va));
     push_child = @ptrFromInt(at(b.gpui.div_children_push.va));
     location = @ptrFromInt(at(b.gpui.track_caller_location.va));
-    rules = the_rules;
     try hook.attach(at(b.gpui.div_layout_closure.va), Hooks);
 }
 
@@ -113,13 +155,13 @@ const Hooks = struct {
             defer p.div_children += 1;
             break :blk p.div_children;
         } else 0;
-        stack[depth] = .{ .id = id };
+        stack[depth] = .{ .id = id, .index = index };
         depth += 1;
         inspect.divEnter(id, index);
 
         if (children == 0) return;
-        for (rules) |*r| {
-            if (!r.enabled or !matches(r.selector, id, parent, index)) continue;
+        for (rules()) |*r| {
+            if (!r.enabled or !matches(r.selector, stack[0..depth])) continue;
             append(children, r);
         }
     }
@@ -135,14 +177,19 @@ const Hooks = struct {
     }
 };
 
-fn matches(s: Selector, id: ?[]const u8, parent: ?*Frame, index: u32) bool {
-    if (s.child) |n| {
-        const p = parent orelse return false;
-        const pid = p.id orelse return false;
-        return index == n and std.mem.eql(u8, pid, s.id);
-    }
-    const own = id orelse return false;
-    return std.mem.eql(u8, own, s.id);
+/// Whether the innermost Divs of `frames` (the current one last) are the
+/// selector's steps.
+fn matches(s: Selector, frames: []const Frame) bool {
+    if (frames.len < s.steps.len) return false;
+    const tail = frames[frames.len - s.steps.len ..];
+    for (s.steps, tail) |step, f| switch (step) {
+        .id => |want| {
+            const have = f.id orelse return false;
+            if (!std.mem.eql(u8, have, want)) return false;
+        },
+        .index => |n| if (f.index != n) return false,
+    };
+    return true;
 }
 
 fn append(children: usize, r: *Rule) void {
@@ -158,10 +205,36 @@ fn append(children: usize, r: *Rule) void {
         .element => |e| {
             var any = e;
             push_child(@ptrFromInt(children), &any);
+            if (r.prepend) toFront(children, e.data);
         },
     }
     r.hits += 1;
-    if (r.hits == 1) log.info("watch: first match for #{s}{s}, added a {t}", .{ r.selector.id, if (r.selector.child != null) " > N" else "", r.add });
+    if (r.hits == 1) log.info("watch: first match for {s}, added a {t}", .{ r.selector.text, r.add });
+}
+
+/// Div.children is a SmallVec<[AnyElement; 2]>: 64 bytes of inline data,
+/// then the capacity; it's the length while inline (capacity <= 2), and
+/// past that the data holds the heap pointer and length.
+const inline_cap = 2;
+const smallvec_cap = 0x40;
+var prepend_failed = false;
+
+/// Move the last child, which must be `data`, to the front.
+fn toFront(children: usize, data: *anyopaque) void {
+    const cap = mem.read(usize, children + smallvec_cap) orelse return;
+    const items: [*]AnyElement, const len = if (cap <= inline_cap)
+        .{ @ptrFromInt(children), cap }
+    else
+        .{ @ptrFromInt(mem.read(usize, children) orelse return), mem.read(usize, children + 8) orelse return };
+    if (len == 0 or len > 4096 or items[len - 1].data != data) {
+        if (!prepend_failed) log.info("watch: children don't look as expected, appended instead of prepending", .{});
+        prepend_failed = true;
+        return;
+    }
+    const last = items[len - 1];
+    var i = len - 1;
+    while (i > 0) : (i -= 1) items[i] = items[i - 1];
+    items[0] = last;
 }
 
 /// The Div's id, from author_id or element_id, if it looks like one.
@@ -203,10 +276,18 @@ fn looksLikeId(s: []const u8) bool {
 
 test "selectors" {
     const a = comptime Selector.parse("#settings-footer-version > 0");
-    try std.testing.expectEqualStrings("settings-footer-version", a.id);
-    try std.testing.expectEqual(@as(?u32, 0), a.child);
-    const b = comptime Selector.parse("#chat-composer");
-    try std.testing.expectEqual(@as(?u32, null), b.child);
+    try std.testing.expectEqual(2, a.steps.len);
+    try std.testing.expectEqualStrings("settings-footer-version", a.steps[0].id);
+    try std.testing.expectEqual(0, a.steps[1].index);
+    const b = comptime Selector.parse("#account-row > #el");
+    const frames = [_]Frame{
+        .{ .id = "root", .index = 0 },
+        .{ .id = "account-row", .index = 2 },
+        .{ .id = "el", .index = 1 },
+    };
+    try std.testing.expect(matches(b, &frames));
+    try std.testing.expect(!matches(b, frames[0..2]));
+    try std.testing.expect(matches(a, &[_]Frame{ .{ .id = "settings-footer-version", .index = 0 }, .{ .id = null, .index = 0 } }));
 }
 
 test "ids" {
