@@ -193,7 +193,10 @@ fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, tip: [*c]woy.To
 
 fn start(raw: woy.ApiPtr) callconv(.c) c_int {
     const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip };
-    return if (woy.Api.of(raw).addElement("channel_row", &desc) != null) 0 else 1;
+    const api = woy.Api.of(raw);
+    const voice = api.addElement("channel_row", &desc);
+    const text = api.addElement("text_channel_row", &desc);
+    return if (voice != null or text != null) 0 else 1;
 }
 
 test "typing starts, stops and runs out" {

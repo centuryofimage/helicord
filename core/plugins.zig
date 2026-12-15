@@ -203,6 +203,7 @@ pub fn editEvent(name: []const u8, json: []u8) void {
 }
 
 pub fn deliverEvent(e: *const events.Event) void {
+    if (std.mem.eql(u8, e.name, "READY_SUPPLEMENTAL")) user_settings.forgetOwnId();
     const ev: h.WoyEvent = .{ .name = e.name.ptr, .json = e.json.ptr, .json_len = e.json.len, .sequence = e.sequence };
     for (list[0..count], 0..) |*p, i| {
         if (!takesEvents(p) or !asksFor(p, e.name)) continue;

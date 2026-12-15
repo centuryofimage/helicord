@@ -112,7 +112,7 @@ pub const Build = struct {
         state_read: Addr = .{},
         guard_drop: Addr = .{},
         settings_field: Value = .{},
-        own_id: Value = .{},
+        own_user: Value = .{},
         get_bool: Addr = .{},
         set_bool: Addr = .{},
         /// Setting name (as plugins ask for it) to the kind byte.
@@ -138,6 +138,8 @@ pub const Build = struct {
         dm_name: Slot = .{},
         /// The right end of a channel's row in the channel list.
         channel_row: Slot = .{},
+        /// The same for text channels.
+        text_channel_row: Slot = .{},
         /// Above the server list, under the home button.
         server_list: Slot = .{},
         /// A message in the chat.
@@ -330,6 +332,9 @@ test "parse a build file" {
         \\[slots.dm_name]
         \\selector = "#a"
         \\at = "last"
+        \\[slots.text_channel_row]
+        \\selector = "#a-*"
+        \\at = "first"
         \\[slots.channel_row]
         \\selector = "#a"
         \\at = "last"
@@ -361,8 +366,8 @@ test "parse a build file" {
         \\va = 21
         \\[user_settings.settings_field]
         \\value = 0x2b0
-        \\[user_settings.own_id]
-        \\value = 0x2588
+        \\[user_settings.own_user]
+        \\value = 0x2610
         \\[user_settings.get_bool]
         \\va = 22
         \\[user_settings.set_bool]

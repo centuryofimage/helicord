@@ -173,11 +173,11 @@ const Hooks = struct {
             defer p.div_children += 1;
             break :blk p.div_children;
         } else 0;
-        const key = (if (children != 0) readNumber(children) else null) orelse if (parent) |p| p.key else 0;
+        const key = (if (children != 0) readNumber(children) else null) orelse (if (id) |s| numberAtEnd(s) else null) orelse if (parent) |p| p.key else 0;
         stack[depth] = .{ .id = id, .index = index, .key = key };
         if (id) |s| note(s, key);
         depth += 1;
-        inspect.divEnter(id, index);
+        inspect.divEnter(id, index, if (children != 0) rawNumber(children) else null);
 
         if (children == 0) return;
         for (rules()) |*r| {
@@ -290,17 +290,36 @@ fn readId(children: usize) ?[]const u8 {
 
 /// The number in the Div's element_id, if it's a Discord id.
 fn readNumber(children: usize) ?u64 {
-    const inter = mem.read(usize, children - interactivity_off) orelse return null;
-    const id = inter + element_id_off;
-    if (!mem.readable(id, 16) or @as(*const u8, @ptrFromInt(id)).* != numbered_tag) return null;
-    const n = @as(*align(1) const u64, @ptrFromInt(id + 8)).*;
+    const n = rawNumber(children) orelse return null;
     return if (isSnowflake(n)) n else null;
 }
 
+/// `channel-actions-<channel>`: rows of text channels have the id only there.
+fn numberAtEnd(id: []const u8) ?u64 {
+    const dash = std.mem.lastIndexOfScalar(u8, id, '-') orelse return null;
+    if (id.len - dash < 17) return null;
+    const n = std.fmt.parseInt(u64, id[dash + 1 ..], 10) catch return null;
+    return if (isSnowflake(n)) n else null;
+}
+
+test numberAtEnd {
+    try std.testing.expectEqual(1582469034685759538, numberAtEnd("channel-actions-1582469034685759538").?);
+    try std.testing.expectEqual(null, numberAtEnd("emoji-tree-24"));
+    try std.testing.expectEqual(null, numberAtEnd("dm-name-box"));
+}
+
+fn rawNumber(children: usize) ?u64 {
+    const inter = mem.read(usize, children - interactivity_off) orelse return null;
+    const id = inter + element_id_off;
+    if (!mem.readable(id, 16) or @as(*const u8, @ptrFromInt(id)).* != numbered_tag) return null;
+    return @as(*align(1) const u64, @ptrFromInt(id + 8)).*;
+}
+
 /// Ids count milliseconds since 2015 in the bits above 22, so real ones lie
-/// between these. Small numbers are list indices.
+/// between these (the upper one is 2032). Small numbers are list indices, and
+/// some elements are numbered with hashes.
 fn isSnowflake(n: u64) bool {
-    return n > 1 << 50 and n < 1 << 62;
+    return n > 1 << 50 and n < 1 << 61;
 }
 
 const guild_id = "channel-list-box";

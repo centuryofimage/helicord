@@ -40,6 +40,8 @@ const Rec = struct {
     id_len: u8,
     id: [61]u8,
     layout: u64 = 0,
+    /// The number in the element_id, if it has one: an id, an index, a hash.
+    number: ?u64 = null,
 };
 
 const max_recs = 1 << 15;
@@ -145,8 +147,10 @@ fn tree(first: usize, max_depth: u16) void {
         if (r.depth - recs[first].depth > max_depth) continue;
         if (n == 400) return log.info("inspect:   ...", .{});
         const b = boundsOf(r.layout) orelse element.Bounds{};
+        var num: [32]u8 = undefined;
+        const number = if (r.number) |v| std.fmt.bufPrint(&num, " number {d}", .{v}) catch "" else "";
         const in = @min(pad.len, 2 * (r.depth - recs[first].depth));
-        log.info("inspect:   {s}{d} {s}{s}  ({d:.0},{d:.0} {d:.0}x{d:.0})", .{ pad[0..in], r.index, if (r.id_len > 0) "#" else "", r.id[0..r.id_len], b.x, b.y, b.w, b.h });
+        log.info("inspect:   {s}{d} {s}{s}  ({d:.0},{d:.0} {d:.0}x{d:.0}){s}", .{ pad[0..in], r.index, if (r.id_len > 0) "#" else "", r.id[0..r.id_len], b.x, b.y, b.w, b.h, number });
     }
 }
 
@@ -164,7 +168,7 @@ fn tick() bool {
 }
 
 /// From the watcher, as a Div starts laying out.
-pub fn divEnter(id: ?[]const u8, index: u32) void {
+pub fn divEnter(id: ?[]const u8, index: u32, number: ?u64) void {
     // The first chance to set a timer: it needs the UI thread.
     if (enabled and !polling) polling = ui_thread.after(500, 0, null, &pollFile);
     if (!armed or !tick()) return;
@@ -173,7 +177,7 @@ pub fn divEnter(id: ?[]const u8, index: u32) void {
         return;
     }
     const parent = if (open_depth > 0) open[open_depth - 1] else none;
-    var r: Rec = .{ .parent = parent, .index = index, .depth = @intCast(open_depth), .id_len = 0, .id = undefined };
+    var r: Rec = .{ .parent = parent, .index = index, .depth = @intCast(open_depth), .id_len = 0, .id = undefined, .number = number };
     if (id) |s| {
         r.id_len = @intCast(@min(s.len, r.id.len));
         @memcpy(r.id[0..r.id_len], s[0..r.id_len]);

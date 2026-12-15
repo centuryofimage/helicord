@@ -26,7 +26,9 @@ check() {
   [ -s "$known" ] || die "no $known"
   focused || die "Discord isn't focused"
   set -- $(where)
-  [ "$1" = "$(cat "$known")" ] || die "another server is open"
+  # Right after a reload the core hasn't seen the list yet.
+  [ "$1" = 0 ] && set -- $(where)
+  [ "$1" = "$(cat "$known")" ] || die "the test server isn't open"
 }
 desktop() { agent-desktop --headed "$@" >/dev/null 2>&1 || die "input failed"; }
 cmd=$1; shift

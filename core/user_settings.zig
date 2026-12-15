@@ -21,7 +21,7 @@ var get_bool: *const fn (settings: usize, kind: u8) callconv(.c) u8 = undefined;
 const SetResult = extern struct { tag: i32, rest: [0x7c]u8 align(4) };
 var set_bool: *const fn (out: *SetResult, client: *const usize, kind: u8, value: u8) callconv(.c) *SetResult = undefined;
 var settings_field: usize = 0;
-var own_id_field: usize = 0;
+var own_user_field: usize = 0;
 var own_id: u64 = 0;
 var location: *const anyopaque = undefined;
 
@@ -38,7 +38,7 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void 
     get_bool = @ptrFromInt(at(u.get_bool.va));
     set_bool = @ptrFromInt(at(u.set_bool.va));
     settings_field = @intCast(u.settings_field.value);
-    own_id_field = @intCast(u.own_id.value);
+    own_user_field = @intCast(u.own_user.value);
     location = @ptrFromInt(at(b.gpui.track_caller_location.va));
     kinds = &b.user_settings.kinds;
     try hook.attach(at(u.state_read.va), Capture);
@@ -80,17 +80,23 @@ pub fn get(kind: u8) ?bool {
     return get_bool(g.words[0] + settings_field, kind) != 0;
 }
 
-/// The logged-in user, or 0 before that's known. Read once: switching
-/// accounts needs a restart of Discord before we notice.
+/// The logged-in user, or 0 before that's known. UI thread only.
 pub fn ownId() u64 {
     if (own_id != 0 or client == 0) return own_id;
     var g: Guard = undefined;
     _ = state_read(&g, &client, location);
     defer guard_drop(&g);
-    const id = mem.read(u64, g.words[0] + own_id_field) orelse return 0;
-    // Before login it may be anything; real ids lie between these.
-    if (id > 1 << 50 and id < 1 << 62) own_id = id;
+    const shared = mem.read(usize, g.words[0] + own_user_field) orelse return 0;
+    if (!mem.readable(shared + 0x10, 16)) return 0;
+    // Option<u64>: 1 is Some. The range check is for builds where this moved.
+    const user: *const [2]u64 = @ptrFromInt(shared + 0x10);
+    if (user[0] == 1 and user[1] > 1 << 50 and user[1] < 1 << 61) own_id = user[1];
     return own_id;
+}
+
+/// After a login, which may be another account's.
+pub fn forgetOwnId() void {
+    own_id = 0;
 }
 
 /// Change it, as the settings switch does. UI thread only.
