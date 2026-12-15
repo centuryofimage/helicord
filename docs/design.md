@@ -103,10 +103,11 @@ The GPUI entries are upstream functions, so they change less than Discord's own 
 
 Layout and widgets come from microui (`core/ui/microui`, MIT, compiled as C and read through
 translate-c; host in `core/ui/mu.zig`). Its draw commands (rects, text, icons, clips, plus a
-rounded-rect command of ours) become quads and ProFont text. Frames run in the input hook, not
+rounded-rect command of ours) become quads and text in Discord's font (`core/ui/text.zig`, GPUI's
+shape_line and ShapedLine::paint; ProFont if those are missing). Frames run in the input hook, not
 in GPUI's paint: an event runs microui, and the window is refreshed only if the command list
-changed, so actions never run mid-frame and cached views can replay our last paint. Text is
-still our bitmap font; GPUI's text system would replace it, not microui. Keyboard input
+changed, so actions never run mid-frame and cached views can replay our last paint. microui measures
+text through the same shaping, so its layout matches what's drawn. Keyboard input
 (for textboxes) isn't wired yet.
 
 ## Resolving addresses per build

@@ -8,7 +8,7 @@
 
 const std = @import("std");
 const element = @import("element.zig");
-const font = @import("font.zig");
+const text = @import("text.zig");
 const input = @import("input.zig");
 const plugins = @import("../plugins.zig");
 const actions = @import("../actions.zig");
@@ -107,15 +107,15 @@ fn build(c: *mu.mu_Context) void {
     if (mu.mu_begin_window_ex(c, "woycord", root.rect, opt) == 0) return;
     defer mu.mu_end_window(c);
 
-    line(c, "Woycord", &font.large, c.style.*.colors[mu.MU_COLOR_TEXT]);
+    line(c, "Woycord", &text.title, c.style.*.colors[mu.MU_COLOR_TEXT]);
     var buf: [128]u8 = undefined;
-    line(c, std.fmt.bufPrint(&buf, "Version {s} on Discord {s}", .{ client_version, discord_build }) catch "", &font.small, muted);
+    line(c, std.fmt.bufPrint(&buf, "Version {s} on Discord {s}", .{ client_version, discord_build }) catch "", &text.body, muted);
     space(c, 12);
 
-    line(c, "Actions", &font.small, muted);
+    line(c, "Actions", &text.strong, muted);
     const labels = [_][*:0]const u8{ "Restart Discord", "Open log", "Open plugins folder" };
     var widths: [labels.len]c_int = undefined;
-    for (labels, &widths) |l, *w| w.* = @as(c_int, @intCast(font.small.width(std.mem.span(l)))) + 24;
+    for (labels, &widths) |l, *w| w.* = @as(c_int, @intFromFloat(@ceil(text.body.width(std.mem.span(l))))) + 24;
     mu.mu_layout_row(c, labels.len, &widths, 28);
     for (labels, 0..) |l, i| {
         if (mu.mu_button_ex(c, l, 0, mu.MU_OPT_ALIGNCENTER) & mu.MU_RES_SUBMIT == 0) continue;
@@ -128,12 +128,12 @@ fn build(c: *mu.mu_Context) void {
     }
     space(c, 16);
 
-    line(c, "Plugins", &font.small, muted);
+    line(c, "Plugins", &text.strong, muted);
     for (plugins.all(), 0..) |pl, i| pluginRow(c, pl, i);
 }
 
 /// A row with one line of text.
-fn line(c: *mu.mu_Context, s: []const u8, f: *const font.Font, color: mu.mu_Color) void {
+fn line(c: *mu.mu_Context, s: []const u8, f: *const text.Face, color: mu.mu_Color) void {
     mu.mu_layout_row(c, 1, &[_]c_int{-1}, f.lineHeight());
     const r = mu.mu_layout_next(c);
     ui.text(c, s, f, r.x, r.y, color);
@@ -151,12 +151,12 @@ fn pluginRow(c: *mu.mu_Context, pl: Plugin, i: usize) void {
     mu.mu_layout_row(c, 1, &[_]c_int{-1}, row_h);
     const r = mu.mu_layout_next(c);
     ui.roundRect(c, r, card, 8);
-    ui.text(c, pl.name, &font.small, r.x + 16, r.y + 12, c.style.*.colors[mu.MU_COLOR_TEXT]);
-    ui.text(c, pl.description, &font.small, r.x + 16, r.y + 30, muted);
+    ui.text(c, pl.name, &text.strong, r.x + 16, r.y + 10, c.style.*.colors[mu.MU_COLOR_TEXT]);
+    ui.text(c, pl.description, &text.body, r.x + 16, r.y + 29, muted);
     if (pl.authors.len > 0) {
         var buf: [128]u8 = undefined;
         const by = std.fmt.bufPrint(&buf, "by {s}", .{pl.authors}) catch pl.authors;
-        ui.text(c, by, &font.small, r.x + 16, r.y + 48, muted);
+        ui.text(c, by, &text.body, r.x + 16, r.y + 48, muted);
     }
 
     const t: mu.mu_Rect = .{ .x = r.x + r.w - 56, .y = r.y + (row_h - 24) / 2, .w = 40, .h = 24 };

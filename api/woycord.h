@@ -84,7 +84,8 @@ struct WoyApi {
 
     /* Drawing, in the element's coordinates. */
     void (*rect)(WoyDraw *d, float x, float y, float w, float h, WoyColor color, float radius);
-    /* One line of Woycord's bitmap font (ProFont 12), top left at (x, y). */
+    /* One line in Discord's font (gg sans, 14 px, an 18 px line), top left
+     * at (x, y). */
     void (*text)(WoyDraw *d, float x, float y, const char *text, WoyColor color);
 
     /* Discord's bool user settings by name, e.g. "status.show_current_game".

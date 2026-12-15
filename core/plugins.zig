@@ -12,7 +12,7 @@ const h = @import("woycord_h");
 const watch = @import("watch.zig");
 const element = @import("ui/element.zig");
 const input = @import("ui/input.zig");
-const font = @import("ui/font.zig");
+const ui_text = @import("ui/text.zig");
 const log = @import("log.zig");
 const user_settings = @import("user_settings.zig");
 const slots = @import("slots.zig");
@@ -155,7 +155,7 @@ fn apiRect(d: ?*h.WoyDraw, x: f32, y: f32, w: f32, hh: f32, c: h.WoyColor, radiu
 }
 
 fn apiText(d: ?*h.WoyDraw, x: f32, y: f32, s: [*c]const u8, c: h.WoyColor) callconv(.c) void {
-    painter(d).text(x, y, std.mem.span(s), &font.small, 1, color(c));
+    ui_text.body.draw(painter(d), x, y, std.mem.span(s), color(c));
 }
 
 fn getUserSetting(name: [*c]const u8) callconv(.c) c_int {

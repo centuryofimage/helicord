@@ -64,3 +64,37 @@ pub fn key_to_page(key: &str) -> Option<Page> {
         _ => return None,
     })
 }
+
+// GPUI text decorations, for how `None` is stored in TextRun (core/ui/text.zig).
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct Hsla {
+    pub h: f32,
+    pub s: f32,
+    pub l: f32,
+    pub a: f32,
+}
+#[derive(Clone, Copy)]
+pub struct Pixels(pub f32);
+pub struct UnderlineStyle {
+    pub thickness: Pixels,
+    pub color: Option<Hsla>,
+    pub wavy: bool,
+}
+pub struct StrikethroughStyle {
+    pub thickness: Pixels,
+    pub color: Option<Hsla>,
+}
+
+#[unsafe(no_mangle)]
+pub fn probe_no_underline(out: &mut Option<UnderlineStyle>) {
+    *out = None;
+}
+#[unsafe(no_mangle)]
+pub fn probe_no_strikethrough(out: &mut Option<StrikethroughStyle>) {
+    *out = None;
+}
+#[unsafe(no_mangle)]
+pub fn probe_no_background(out: &mut Option<Hsla>) {
+    *out = None;
+}

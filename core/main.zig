@@ -61,6 +61,7 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
     };
     hook.init();
     slots.init(b);
+    @import("ui/text.zig").init(b, &at);
     addOwnFeatures();
     panel.client_version = version;
     panel.discord_build = b.build.version;
@@ -88,15 +89,8 @@ fn addOwnFeatures() void {
         _ = watch.add(.{ .selector = footer, .add = .{ .text = "Woycord " ++ version } });
         plugins.end(i);
     }
-    if (plugins.begin("Font test", "Draws ProFont samples under the version line.")) |i| {
-        _ = watch.add(.{ .selector = footer, .add = .{ .element = element.any(element.Text, &test_small) } });
-        _ = watch.add(.{ .selector = footer, .add = .{ .element = element.any(element.Text, &test_large) } });
-        plugins.end(i);
-    }
 }
 
-var test_small: element.Text = .{ .text = "ProFont 12: The quick brown fox, 0123456789" };
-var test_large: element.Text = .{ .text = "Woycord", .font = &@import("ui/font.zig").large, .color = .{ .h = 235.0 / 360.0, .s = 0.86, .l = 0.7, .a = 1 } };
 
 extern "kernel32" fn GetModuleHandleW(name: ?[*:0]const u16) callconv(.winapi) ?*anyopaque;
 
@@ -157,6 +151,7 @@ test {
     _ = watch;
     _ = @import("rust.zig");
     _ = @import("ui/font.zig");
+    _ = @import("ui/text.zig");
     _ = element;
     _ = panel;
     _ = @import("ui/mu.zig");

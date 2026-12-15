@@ -100,6 +100,7 @@ pub fn any(comptime T: type, el: *T) AnyElement {
 fn Vtable(comptime T: type) type {
     return struct {
         fn requestLayout(el: *T, window: *anyopaque, cx: *anyopaque) callconv(.c) u64 {
+            @import("text.zig").setWindow(window);
             // The callee takes the Style by value and drops it; the template
             // owns nothing on the heap, so a copy is safe to give away.
             var style = style_template;

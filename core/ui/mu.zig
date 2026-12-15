@@ -2,7 +2,7 @@
 //!
 //! microui does layout and widget state (hover, focus, clicks) and produces
 //! a list of draw commands; it doesn't draw. `paint` turns the commands into
-//! our quads and bitmap text.
+//! our quads and Discord's text (text.zig).
 //!
 //! When frames run: not in GPUI's paint. An element runs a frame when input
 //! arrives (and once before its first layout), compares the command list
@@ -17,6 +17,8 @@ const std = @import("std");
 pub const mu = @import("microui");
 const element = @import("element.zig");
 const font = @import("font.zig");
+const text_ = @import("text.zig");
+const Face = text_.Face;
 
 /// One context for all our UI. 300 KB, mostly the command list.
 pub var ctx: mu.mu_Context = undefined;
@@ -27,8 +29,8 @@ pub fn init() void {
     ctx.text_height = &textHeight;
     ctx.draw_frame = &drawFrame;
     const s = &ctx._style;
-    s.font = fontPtr(&font.small);
-    s.size = .{ .x = 68, .y = font.small.lineHeight() };
+    s.font = fontPtr(&text_.body);
+    s.size = .{ .x = 68, .y = text_.body.lineHeight() };
     s.padding = 8;
     s.spacing = 8;
     // Close to Discord's dark theme.
@@ -48,17 +50,17 @@ pub fn rgb(r: u8, g: u8, b: u8) mu.mu_Color {
     return .{ .r = r, .g = g, .b = b, .a = 255 };
 }
 
-pub fn fontPtr(f: *const font.Font) mu.mu_Font {
+pub fn fontPtr(f: *const Face) mu.mu_Font {
     return @ptrCast(@constCast(f));
 }
 
-fn fontOf(f: mu.mu_Font) *const font.Font {
+fn fontOf(f: mu.mu_Font) *const Face {
     return @ptrCast(@alignCast(f));
 }
 
 fn textWidth(f: mu.mu_Font, s: [*c]const u8, len: c_int) callconv(.c) c_int {
     const n: usize = if (len < 0) std.mem.len(s) else @intCast(len);
-    return @intCast(fontOf(f).width(s[0..n]));
+    return @intFromFloat(@ceil(fontOf(f).width(s[0..n])));
 }
 
 fn textHeight(f: mu.mu_Font) callconv(.c) c_int {
@@ -109,7 +111,7 @@ fn drawFrame(c: [*c]mu.mu_Context, r: mu.mu_Rect, colorid: c_int) callconv(.c) v
 }
 
 /// Text at (x, y) in `f`, without going through the layout.
-pub fn text(c: *mu.mu_Context, s: []const u8, f: *const font.Font, x: c_int, y: c_int, color: mu.mu_Color) void {
+pub fn text(c: *mu.mu_Context, s: []const u8, f: *const Face, x: c_int, y: c_int, color: mu.mu_Color) void {
     mu.mu_draw_text(c, fontPtr(f), s.ptr, @intCast(s.len), .{ .x = x, .y = y }, color);
 }
 
@@ -124,7 +126,7 @@ pub fn paint(p: *element.Painter) void {
             mu.MU_COMMAND_RECT => fill(p, c.rect.rect, c.rect.color, 0),
             mu.MU_COMMAND_TEXT => {
                 const s = std.mem.span(@as([*:0]const u8, @ptrCast(&c.text.str)));
-                p.text(@floatFromInt(c.text.pos.x), @floatFromInt(c.text.pos.y), s, fontOf(c.text.font), 1, hsla(c.text.color));
+                fontOf(c.text.font).draw(p, @floatFromInt(c.text.pos.x), @floatFromInt(c.text.pos.y), s, hsla(c.text.color));
             },
             mu.MU_COMMAND_ICON => icon(p, c.icon),
             command_round => {

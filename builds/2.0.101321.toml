@@ -282,6 +282,35 @@ kind = "fn"
 va = 0x149bd7970
 how = "Window::paint_svg(window, &Bounds, path SharedString (moved, dropped), data ptr, data len, &TransformationMatrix, &Hsla, &App) -> anyhow::Result<()>, 0 = Ok (kuna, matches upstream). Found from the string 'discord_mask_coverage' (svg_renderer/discord_mask_coverage.rs, in the fork only): anchor-scan gives the alpha-mask helper 0x149bedbd0; its only caller 0x149d7bce0; that one's only caller 0x149dc2cf0 has 'can't render at a zero size' (SvgRenderer::render_alpha_mask); its only caller 0x149b155e0 is the call slot of a closure vtable at 0x1552a32c0, and the one function that leas that vtable is paint_svg"
 
+# Text (core/ui/text.zig). All from one function, leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25). In order it calls
+# font(family), shape_line through a #[track_caller] wrapper (Location glyph.rs:36:37 on the stack),
+# drops the Font, calls ShapedLine::paint, then drops the ShapedLine.
+
+[gpui.font]
+kind = "fn"
+va = 0x149cf65e0
+how = "gpui::font(family: &'static str) -> Font: (out *Font (48 bytes), ptr, len). The call right after the lea of 'AI Visual Identity Glyphs' in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25)"
+
+[gpui.shape_line]
+kind = "fn"
+va = 0x1495ef940
+how = "#[track_caller] WindowTextSystem::shape_line(out *ShapedLine (0xba8 bytes), &WindowTextSystem, text *SharedString (moved), font_size f32, runs ptr, runs len, force_width tag u32, force_width f32, &Location) -> out. The call in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25) whose stack args end with the glyph.rs Location. It wraps the real shape_line 0x149da6450"
+
+[gpui.shaped_line_paint]
+kind = "fn"
+va = 0x149d86eb0
+how = "ShapedLine::paint(&ShapedLine, x f32, y f32, line_height f32, align u8, align_width tag u32, align_width f32, window, cx) -> anyhow::Result<()> (0 = Ok). The call after shape_line in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25); it reads layout at +0x18 and the decoration SmallVec capacity at +0xba0, then calls paint_line 0x149a9f100 (text_system/line.rs)"
+
+[gpui.shaped_line_drop]
+kind = "fn"
+va = 0x1485ea380
+how = "drop_in_place::<ShapedLine>: the last call on the ShapedLine (rbp-0x38) in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25)"
+
+[gpui.window_text_system]
+kind = "field"
+value = 0x37d8
+how = "Window field holding Arc<WindowTextSystem>; shape_line gets *(window+0x37d8) + 0x10 in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25) (window is its fourth argument)"
+
 [gpui.layout_bounds]
 kind = "fn"
 va = 0x149bbebd0

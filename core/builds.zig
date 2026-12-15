@@ -80,6 +80,11 @@ pub const Build = struct {
         layout_bounds: Addr = .{},
         paint_quad: Addr = .{},
         paint_svg: Addr = .{},
+        font: Addr = .{},
+        shape_line: Addr = .{},
+        shaped_line_paint: Addr = .{},
+        shaped_line_drop: Addr = .{},
+        window_text_system: Value = .{},
         style_template: struct { hex: []const u8 = "" } = .{},
         dispatch_event: Addr = .{},
         window_refresh: Addr = .{},
@@ -247,6 +252,16 @@ test "parse a build file" {
         \\va = 7
         \\[gpui.paint_svg]
         \\va = 17
+        \\[gpui.font]
+        \\va = 18
+        \\[gpui.shape_line]
+        \\va = 19
+        \\[gpui.shaped_line_paint]
+        \\va = 20
+        \\[gpui.shaped_line_drop]
+        \\va = 21
+        \\[gpui.window_text_system]
+        \\value = 0x37d8
         \\[gpui.style_template]
         \\hex = "00ff"
         \\[gpui.dispatch_event]
