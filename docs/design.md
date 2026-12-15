@@ -12,9 +12,9 @@ tested against a running client yet.
 
 ## How it loads
 
-Discord is started through our launcher; the user points their shortcut at it.
+Discord is started through our launcher; the installer makes a Start menu shortcut to it.
 
-1. `woycord-install install` (`install/main.zig`) copies `woycord-launcher.exe`, the core
+1. `woycord-setup.exe` (a window) or `woycord-install install`, both on `install/setup.zig`, copies `woycord-launcher.exe`, the core
    (`woycord.dll`) and the build files to `%APPDATA%\woycord`. Nothing goes under
    `%LOCALAPPDATA%\Discord`.
 2. `woycord-launcher.exe` (`launcher/main.zig`) picks the newest `phoenix-<version>\Discord.exe` and

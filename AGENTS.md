@@ -69,13 +69,16 @@ docs/design.md   architecture and decisions
 docs/settings.md the settings tree and page system, first UI target
 docs/ui-components.md Discord's UI builders we call, with calling convention and sizes
 docs/observers.md element tree (accesskit) and gateway event stream: how plugins watch Phoenix
+docs/ported-plugins.md every ported plugin, what it lacks and how it was tested
+docs/release.md  building a release, how install and update work
 docs/gpui.md     GPUI functions and fields our own UI uses, and how to re-find them per build and platform
 core/            the injected library (Zig), `zig build test`; core/ui/ is our UI: elements, microui, fonts, input, the Woycord page, inspector
 launcher/       woycord-launcher: starts Discord and loads the core into supported builds
-install/         woycord-install: status, install, uninstall
+install/         woycord-install (command line) and woycord-setup (gui/, wxWidgets): install, update, uninstall
 builds/          <version>.toml address maps, each entry with a `how` recipe for re-finding it
 tools/           Zig analysis tools: anchor-scan, fn-refs, pe-info, shared pe.zig; tools/live: frida scripts;
                  tools/distro: fetch and unpack Phoenix `.distro` packages for every platform (uv)
+                 tools/release: the local release command, see docs/release.md
 lab/             Rust built with Phoenix's exact compiler, for layouts and codegen comparison
 extracted/       binary-derived dumps. gitignored, kept local
 ```
@@ -226,7 +229,8 @@ ported plugin:
 - **Finding where to add UI: the inspector** (`core/ui/inspect.zig`, dev runs only). Ctrl+Shift+click
   in Discord, then move the mouse; the log lists every Div under the cursor as a watcher selector
   (`#id > N`), innermost first, with bounds, and the innermost Div's children. Ids and positions
-  only, no text. Try it before reading render code.
+  only, no text. Try it before reading render code. Without the mouse:
+  `tools/live/inspect.sh <id>` (docs/plugins.md, "Trying things out").
 
 - **WinDbg is installed** (Store package). Its console debugger `cdb` is in the package's `amd64`
   folder; `cdb -z <dump>` opens a crash dump. Find the folder with

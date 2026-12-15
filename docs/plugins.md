@@ -16,8 +16,11 @@ boundary, for our Zig plugins and for DLL plugins in other languages alike.
 
 Metadata is in `plugin`, like Equicord's `definePlugin`: `name`, `description`, `authors` (from
 `devs`), `tags`. A ported plugin also keeps the original copyright, its authors and
-`Ported from Equicord: src/plugins/<name>` with the commit in its header comment (AGENTS.md,
-"Porting").
+`Ported from Vencord: src/plugins/<name>` (or Equicord) with the commit in its header comment
+(AGENTS.md, "Porting"), and gets a line in `docs/ported-plugins.md`.
+
+A plugin starts off unless it sets `enabled_by_default`. Its tests run with `zig build test`; they
+can use the API's types and helpers but have no Discord behind them.
 
 ## What breaks when Discord ships a new build
 
@@ -52,3 +55,41 @@ with a `how` to every build file, and its name to the list in `api/woycord.h`.
 (`status.show_current_game`). The build file's `[user_settings.kinds]` maps names to kinds, so
 mapping another setting needs no code change: find its kind (docs/settings.md, "Reading and
 writing user settings by kind") and add a line.
+
+## Events
+
+`events` lists gateway event names and `event` gets them, on the UI thread, with the payload as
+JSON (`woy.payload(T, arena, e)` parses the fields you name). READY never comes: its payload isn't
+JSON. READY_SUPPLEMENTAL, right after it, has friends' presences, DM channels with their
+recipients, and voice states. That only comes once per login, so a plugin that keeps a cache sets
+`events_when_off`, or it would be empty when someone turns the plugin on later.
+
+Payloads hold other people's messages. Don't log them.
+
+## Elements in lists
+
+A slot such as `member_name` matches once per row. `measure` is called for each with the row's key
+(a user, channel or server id, as the slot's comment in `woycord.h` says); return 0 to add nothing
+there. `draw` gets the same key from `api.elementKey(self)`.
+
+Key pitfalls, both seen live:
+
+- The DM list's rows carry the **channel** id. Map it to a user with READY_SUPPLEMENTAL's
+  `lazy_private_channels` and CHANNEL_CREATE.
+- GPUI lists keep the height they first measured for an item. An element that makes an item taller
+  has to take its space from the first frame, or the next item overlaps it. Adding to the side is
+  safe.
+
+## Options
+
+`options` takes `boolOption`, `intOption`, `selectOption` and `stringOption`. The plugin's page on
+the Woycord page shows a control for each, `api.optionBool(key)` and friends read them, and the core
+saves them in `%APPDATA%\woycord\settings.json` next to whether the plugin is on.
+
+## Trying things out
+
+- `tools/live/dev-run.sh` builds, installs, restarts Discord with the core and logs to
+  `dumps/dev-run.log`. The log says where each plugin's element first showed up.
+- `tools/live/inspect.sh member '^home' 'ch-wrap*'` prints the Div tree under an id with bounds:
+  the first with that id, the parent of it (`^`), or the first 8 (`*`). Ids and positions only.
+- `zig build preview -- out.html [plugin name | about]` draws the Woycord page without Discord.

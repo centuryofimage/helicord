@@ -1,0 +1,34 @@
+# Ported plugins
+
+Every plugin ported so far, what's missing from each, and how far it was tested. Update this with
+each port. Vencord commit: `7d6d15f2`, checked out in `ref/vencord`.
+
+"Seen live" means the core logged where the element landed in a running Discord, and
+`tools/live/inspect.sh` agreed with the layout. Nobody has judged the looks yet unless it says so.
+
+| Plugin | From | Works | Not done | Tested |
+|--------|------|-------|----------|--------|
+| GameActivityToggle | Equicord | button, icon states, click | tooltip, right-click Spotify menu, old icon option, location in the Toolbox | used by hand |
+| MemberCount | Vencord | online, total and voice counts above the member list | counts in the server tooltip, tooltips on the counts | seen live, unit tests |
+| PlatformIndicators | Vencord | icons in the member list and (ours) the DM list, in status colors | profile badges, icons in messages, your own sessions, tooltips, `colorMobileIndicator` | seen live, unit tests |
+| ServerListIndicators | Vencord | online friends, servers, or both under the home button | servers you've asked to join; a new mode needs a resize or restart to lay out | seen live, unit tests |
+| TypingIndicator | Vencord | dots on a channel's row | avatars, names tooltip, `includeMutedChannels`, blocked and ignored users, threads | unit tests only |
+| UserVoiceShow | Vencord | speaker, muted and deafened icons in the member and DM lists | messages, profiles, friends list, tooltip, click to open or join, locked speaker. People in channels you can't see get an icon too; Vencord hides those | seen live in DMs, unit tests |
+
+## What's missing in the core
+
+Most gaps above come down to a few things plugins can't do yet:
+
+- **Tooltips**: an element that floats over the rest, shown on hover.
+- **Discord's stores**: users' names and avatars, permissions, muted channels, relationships. READY
+  has most of it but isn't JSON on 2.0.101321, so plugins only know what later events say.
+- **Profiles and messages**: no slots there yet.
+- **Context menus**: no way to add items.
+- **Images**: avatars.
+
+## Next
+
+MessageLogger (in progress), then CallTimer, RelationshipNotifier, NoF1.
+
+Plugins that change or send messages (SilentTyping, ClearURLs, SilentMessageToggle) need a hook on
+outgoing requests and a channel where test messages are fine.
