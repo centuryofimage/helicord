@@ -37,7 +37,7 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void 
     set_bool = @ptrFromInt(at(u.set_bool.va));
     settings_field = @intCast(u.settings_field.value);
     location = @ptrFromInt(at(b.gpui.track_caller_location.va));
-    kinds = &u.kinds;
+    kinds = &b.user_settings.kinds;
     try hook.attach(at(u.state_read.va), Capture);
 }
 

@@ -348,5 +348,5 @@ test "bundled plugins carry their metadata" {
         try std.testing.expect(b.plugin.name != null and b.plugin.start != null);
         try std.testing.expect(b.plugin.authors != null and b.plugin.authors[0].name != null);
     }
-    try std.testing.expectEqualStrings("Nuckyz, RuukuLada", joinAuthors(0, bundled[0].plugin.authors));
+    try std.testing.expectEqualStrings("Nuckyz, RuukuLada, bep", joinAuthors(0, bundled[0].plugin.authors));
 }

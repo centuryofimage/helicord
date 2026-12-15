@@ -4,5 +4,6 @@
 
 const Author = @import("woycord").Author;
 
+pub const bep: Author = .{ .name = "bep", .discord_id = 0 };
 pub const Nuckyz: Author = .{ .name = "Nuckyz", .discord_id = 235834946571337729 };
 pub const RuukuLada: Author = .{ .name = "RuukuLada", .discord_id = 119705748346241027 };

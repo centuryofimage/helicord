@@ -7,7 +7,7 @@
 //
 // Copyright (c) 2023 Vendicated and contributors
 // Original authors: Nuckyz, RuukuLada
-// Woycord port: the Woycord contributors
+// Woycord port: bep
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -29,7 +29,7 @@ pub const plugin: woy.Plugin = .{
     .api_version = woy.api_version,
     .name = "GameActivityToggle",
     .description = "A button next to mute and deafen that toggles sharing your game activity.",
-    .authors = woy.authors(&.{ devs.Nuckyz, devs.RuukuLada }),
+    .authors = woy.authors(&.{ devs.Nuckyz, devs.RuukuLada, devs.bep }),
     .tags = woy.tags(&.{ "Activity", "Shortcuts" }),
     .start = &start,
 };

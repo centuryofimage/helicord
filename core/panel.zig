@@ -145,7 +145,7 @@ fn space(c: *mu.mu_Context, h: c_int) void {
     _ = mu.mu_layout_next(c);
 }
 
-const row_h = 56;
+const row_h = 74;
 
 fn pluginRow(c: *mu.mu_Context, pl: Plugin, i: usize) void {
     mu.mu_layout_row(c, 1, &[_]c_int{-1}, row_h);
@@ -153,6 +153,11 @@ fn pluginRow(c: *mu.mu_Context, pl: Plugin, i: usize) void {
     ui.roundRect(c, r, card, 8);
     ui.text(c, pl.name, &font.small, r.x + 16, r.y + 12, c.style.*.colors[mu.MU_COLOR_TEXT]);
     ui.text(c, pl.description, &font.small, r.x + 16, r.y + 30, muted);
+    if (pl.authors.len > 0) {
+        var buf: [128]u8 = undefined;
+        const by = std.fmt.bufPrint(&buf, "by {s}", .{pl.authors}) catch pl.authors;
+        ui.text(c, by, &font.small, r.x + 16, r.y + 48, muted);
+    }
 
     const t: mu.mu_Rect = .{ .x = r.x + r.w - 56, .y = r.y + (row_h - 24) / 2, .w = 40, .h = 24 };
     var key = i;
