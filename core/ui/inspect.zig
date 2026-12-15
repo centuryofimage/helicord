@@ -22,6 +22,7 @@ const std = @import("std");
 const builds = @import("../builds.zig");
 const hook = @import("../hook.zig");
 const log = @import("../log.zig");
+const watch = @import("../watch.zig");
 const element = @import("element.zig");
 const files = @import("../files.zig");
 const ui_thread = @import("../ui_thread.zig");
@@ -106,6 +107,10 @@ fn answer(_: usize, _: ?*anyopaque) void {
 /// The tree under the first Div called `id`, the first 8 for `id*`, or
 /// its parent for `^id`. `/` is the top of every large tree.
 fn dump(wanted: []const u8) void {
+    if (std.mem.eql(u8, wanted, "@where")) {
+        log.info("inspect: server {d} channel {d}", .{ watch.current_guild, watch.current_channel });
+        return;
+    }
     if (std.mem.eql(u8, wanted, "/")) {
         // The Divs with nothing above them: the window itself, list items.
         for (recs[0..rec_count], 0..) |*r, i| if (r.parent == none) {

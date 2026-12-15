@@ -1,0 +1,54 @@
+#!/bin/sh
+# Send input to Discord, but only in the test server. Every step checks that
+# Discord is focused and that the open server is the one in
+# dumps/test-server.txt, and stops otherwise, so nothing is typed or opened
+# anywhere else.
+#     testserver.sh where               log the open server and channel
+#     testserver.sh go                  open the first server (Ctrl+2; Ctrl+1 is DMs) and check it
+#     testserver.sh type TEXT           letters, digits and spaces, a key at a time
+#     testserver.sh key KEY             e.g. enter
+#     testserver.sh click X,Y           screen coordinates
+#     testserver.sh move X,Y
+#     testserver.sh wheel X,Y DY
+cd "$(dirname "$0")/../.." || exit 1
+known=dumps/test-server.txt
+die() { echo "testserver: $*" >&2; exit 1; }
+focused() { agent-desktop list-windows --app Discord 2>/dev/null | grep -q '"is_focused": *true'; }
+# The core remembers the last server while DMs are open, so a server's channel
+# list has to be on screen too.
+where() {
+  tools/live/inspect.sh @where channel-list-box | awk '
+    /^server [0-9]+ channel [0-9]+/ { s = $2; c = $4 }
+    /^no #channel-list-box/ { s = 0 }
+    END { print s + 0 == 0 ? "0 0" : s " " c }'
+}
+check() {
+  [ -s "$known" ] || die "no $known"
+  focused || die "Discord isn't focused"
+  set -- $(where)
+  [ "$1" = "$(cat "$known")" ] || die "another server is open"
+}
+desktop() { agent-desktop --headed "$@" >/dev/null 2>&1 || die "input failed"; }
+cmd=$1; shift
+case $cmd in
+  where) where ;;
+  go)
+    focused || { desktop focus-window --app Discord; sleep 1; }
+    focused || die "Discord isn't focused"
+    desktop press ctrl+2 --app Discord
+    sleep 2
+    [ -s "$known" ] && check
+    where ;;
+  type)
+    check
+    printf '%s' "$1" | fold -w1 | while IFS= read -r c; do
+      focused || die "Discord isn't focused"
+      [ "$c" = " " ] && c=space
+      desktop press "$c" --app Discord
+    done ;;
+  key) check; desktop press "$1" --app Discord ;;
+  click) check; desktop mouse-click --xy "$1" ;;
+  move) check; desktop mouse-move --xy "$1" ;;
+  wheel) check; desktop mouse-wheel --x "${1%,*}" --y "${1#*,}" --dy "$2" ;;
+  *) die "unknown command $cmd" ;;
+esac
