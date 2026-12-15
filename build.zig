@@ -1,7 +1,7 @@
 const std = @import("std");
 
 /// Command-line tools under tools/. Each gets an exe and a `zig build <name>` run step.
-const tools = [_][]const u8{ "anchor-scan", "find-fn", "fn-refs", "vtables", "pe-info" };
+const tools = [_][]const u8{ "anchor-scan", "find-fn", "port-build", "fn-refs", "vtables", "pe-info" };
 
 /// The one version number: core, launcher, installer and release name.
 const version = @import("build.zig.zon").version;
