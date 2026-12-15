@@ -8,6 +8,7 @@ each port. Vencord commit: `7d6d15f2`, checked out in `ref/vencord`.
 
 | Plugin | From | Works | Not done | Tested |
 |--------|------|-------|----------|--------|
+| ClearURLs | Vencord | removes tracking parameters from links you send, before they're shown or sent | messages you edit; its own shorter list of parameters, where Vencord downloads the ClearURLs project's regexes | a YouTube link sent in the test server, checked by the bot; unit tests |
 | GameActivityToggle | Equicord | button, icon states, click, tooltip | right-click Spotify menu, old icon option, location in the Toolbox | used by hand |
 | CallTimer | Vencord | timer in the voice panel, both formats | other people's time in their hover card | seen live under the channel name, unit tests |
 | MemberCount | Vencord | online, total and voice counts above the member list, tooltips | counts in the server tooltip | seen live, unit tests |
@@ -39,5 +40,5 @@ Most gaps above come down to a few things plugins can't do yet:
 
 RelationshipNotifier needs names for friends and servers, and a way to notify.
 
-Plugins that change what you send (ClearURLs, SilentMessageToggle) need a hook where messages are
-sent. The test server and bot are there to try them.
+SilentMessageToggle: `edit_message` is too late for it. By then Discord has taken `@silent` out of
+the text and stored the flag somewhere we haven't found.

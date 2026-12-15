@@ -98,7 +98,7 @@ fn start() u32 {
     user_settings.start(b, &at) catch log.info("user settings: could not hook user_settings.state_read", .{});
     plugins.startAll();
     events.start(b, &at, &plugins.wantsEvent, &plugins.editsEvent, &plugins.editEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
-    outgoing.start(b, &at, &plugins.hidesTyping) catch log.info("outgoing: could not hook client.typed, typing can't be hidden", .{});
+    outgoing.start(b, &at, .{ .hides_typing = &plugins.hidesTyping, .edit_message = &plugins.editMessage });
     // Last: rules are only added before the watcher runs.
     watch.start(b, &at) catch {
         log.info("watch: could not hook gpui.div_layout_closure, nothing added", .{});

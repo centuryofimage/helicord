@@ -231,6 +231,17 @@ pub fn hidesTyping(channel: u64) bool {
     return false;
 }
 
+/// On a worker thread, like editEvent. Returns the new length.
+pub fn editMessage(text: []u8) usize {
+    var len = text.len;
+    for (list[0..count]) |*p| {
+        const r = p.raw orelse continue;
+        const f = r.edit_message orelse continue;
+        if (p.on and !p.failed and len > 0) len = @min(len, f(text.ptr, len));
+    }
+    return len;
+}
+
 // ---- The API table -------------------------------------------------------
 
 var api: h.WoyApi = .{
@@ -677,7 +688,7 @@ test "bundled plugins carry their metadata" {
     try std.testing.expect(bundled.len > 0);
     for (bundled) |b| {
         try std.testing.expectEqual(@as(u32, h.WOYCORD_API_VERSION), b.plugin.api_version);
-        try std.testing.expect(b.plugin.name != null and b.plugin.start != null);
+        try std.testing.expect(b.plugin.name != null and b.plugin.description != null);
         try std.testing.expect(b.plugin.authors != null and b.plugin.authors[0].name != null);
     }
     for (bundled) |b| if (std.mem.eql(u8, b.id, "gameActivityToggle"))

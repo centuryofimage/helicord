@@ -76,7 +76,8 @@ core/            the injected library (Zig), `zig build test`; core/ui/ is our U
 launcher/       woycord-launcher: starts Discord and loads the core into supported builds
 install/         woycord-install (command line) and woycord-setup (gui/, wxWidgets): install, update, uninstall
 builds/          <version>.toml address maps, each entry with a `how` recipe for re-finding it
-tools/           Zig analysis tools: anchor-scan, fn-refs, pe-info, shared pe.zig; tools/live: frida scripts;
+builds-draft/    addresses found for builds and platforms we don't support yet; nothing uses them
+tools/           Zig analysis tools: anchor-scan, find-fn, fn-refs, pe-info, shared pe.zig; tools/live: frida scripts;
                  tools/distro: fetch and unpack Phoenix `.distro` packages for every platform (uv)
                  tools/release: the local release command, see docs/release.md
 lab/             Rust built with Phoenix's exact compiler, for layouts and codegen comparison
@@ -138,6 +139,9 @@ ported plugin:
 - **`anchor-scan`** (`tools/anchor-scan.zig`) answers "who references X": code and data that point
   at an address or a string, following Rust's `&str` and location records one hop. It maps hits to
   functions through `.pdata`. The `delta` column is 0 for an exact reference.
+- **`find-fn`** (`tools/find-fn.zig`) finds build file entries in any build's exe, Linux included,
+  from their `find` lines (docs/design.md, "Resolving addresses per build"). Give every new `fn`
+  entry one if it can have one, and check it on 2.0.101652 in `extracted/distro` too.
 - **`fn-refs`** (`tools/fn-refs.zig`) is the reverse: the strings, panic locations, calls and
   function pointers a function uses, following calls `--depth N` levels. Use it to name an unknown
   function by the setting keys, translation keys or `type_name` strings it touches.

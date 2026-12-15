@@ -120,9 +120,25 @@ There's no PDB, so every address we use is found again for each build. In order 
 3. **Byte signatures**, short and wildcarded, used only to choose between candidates.
 4. **Call-graph position**, e.g. "the third call in the function found by anchor X".
 
-`tools/` runs this statically (r2 or Ghidra scripts) to produce `builds/<version>.toml`. The core
-runs a smaller version at startup for builds we haven't seen yet. Each resolved symbol records which
-method found it, so the diff pipeline can tell whether a match was confident or a guess.
+`tools/find-fn.zig` does 1, 2 and 4: a build file entry's `find` line lists facts that only one
+function satisfies together, like the `find` strings in Vencord's patches.
+
+    find = "file:client/src/ops/outbox.rs & calledby:find.poll_send & !text:..."
+
+The facts come from Discord's source, so the same line works on other builds and on Linux x86_64.
+Run `find-fn <exe> builds/2.0.101321.toml` on a new build and it prints every address. What we
+learned writing them:
+
+- Use the shortest path that's still unique. `poll_create.rs` moved to another crate between
+  2.0.101321 and 2.0.101652, so `file:/poll_create.rs` holds and the full path doesn't.
+- Don't use line numbers.
+- Inlining differs per platform. Every line works on both Windows builds, but `client.send` and
+  `events.decode` still need their own for Linux. `builds-draft/` has what was found there.
+- macOS and ARM aren't supported yet: that needs a Mach-O reader and arm64 reference scanning.
+
+Functions without strings or paths of their own (most of `[gpui.*]`) need another step. The idea,
+not tried yet: let `find-fn` list the few callees of a function it can find, then compare only
+those with kuna's `bsim`. Comparing all 2 million functions would take far too long.
 
 Struct field offsets come from a reference build. We compile the matching GPUI commit with the
 pinned rustc (`739adecd...`) and read the layouts out of its debug info. Rust reorders fields per

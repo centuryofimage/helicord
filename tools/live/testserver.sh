@@ -5,7 +5,8 @@
 # anywhere else.
 #     testserver.sh where               log the open server and channel
 #     testserver.sh go                  open the first server (Ctrl+2; Ctrl+1 is DMs) and check it
-#     testserver.sh type TEXT           letters, digits and spaces, a key at a time
+#     testserver.sh type TEXT           letters, digits, spaces and what links need, a key at a
+#                                       time, as on a US keyboard
 #     testserver.sh key KEY             e.g. enter
 #     testserver.sh click X,Y           screen coordinates
 #     testserver.sh move X,Y
@@ -45,7 +46,12 @@ case $cmd in
     check
     printf '%s' "$1" | fold -w1 | while IFS= read -r c || [ -n "$c" ]; do
       focused || die "Discord isn't focused"
-      [ "$c" = " " ] && c=space
+      # "//" because Git Bash turns a lone "/" into a Windows path.
+      case $c in
+        " ") c=space ;; "/") c=// ;; "?") c=shift+/ ;; ":") c="shift+;" ;;
+        "&") c=shift+7 ;; "_") c=shift+- ;; "@") c=shift+2 ;; "#") c=shift+3 ;;
+        "<") c="shift+," ;; ">") c=shift+. ;;
+      esac
       desktop press "$c" --app Discord
     done ;;
   key) check; desktop press "$1" --app Discord ;;

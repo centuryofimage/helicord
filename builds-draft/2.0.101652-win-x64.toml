@@ -1,0 +1,45 @@
+# Draft: Phoenix 2.0.101652 for win-x64. Not used by the build.
+#
+# Addresses found by tools/find-fn.zig from the `find` lines in
+# builds/2.0.101321.toml. Nothing here has been run yet: check that arguments
+# and offsets still hold before hooking anything. Addresses are as in the file
+# (before relocation). Regenerate with:
+#     find-fn <exe> builds/2.0.101321.toml
+
+[exe]
+platform = "win-x64"
+version = "2.0.101652"
+sha256 = "5936e95f13aa4112b1115afc9c2bd158b7d802681145f73d2f823dd202ce93b0"
+
+[find.event_filter]
+va = 0x14dab4e10
+
+[find.poll_send]
+va = 0x147381ce0
+
+[find.push_reply]
+va = 0x148b2bb90
+
+[find.draw_glyph]
+va = 0x149da16a0
+
+[client.typed]
+va = 0x14c92acc0
+
+[client.send]
+va = 0x14c8a23a0
+
+[events.dispatch_apply]
+va = 0x14c606880
+
+[events.decode]
+va = 0x14daa9260
+
+[events.observers]
+va = 0x14c60a650
+
+[settings.page_label]
+va = 0x148ea3206
+
+[footer.build]
+va = 0x1475d4930

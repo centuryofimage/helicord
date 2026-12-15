@@ -1,0 +1,42 @@
+# Draft: Phoenix 2.0.101652 for linux-x64. Not used by the build.
+#
+# Addresses found by tools/find-fn.zig from the `find` lines in
+# builds/2.0.101321.toml. Nothing here has been run yet: check that arguments
+# and offsets still hold before hooking anything. Addresses are as in the file
+# (before relocation). Regenerate with:
+#     find-fn <exe> builds/2.0.101321.toml
+
+[exe]
+platform = "linux-x64"
+version = "2.0.101652"
+sha256 = "7f660aa14606495a38bc7c1de2d6e8d3be6e719731e3e34491d4ca6fbc1b8c6f"
+
+[find.poll_send]
+va = 0xfbba934
+
+[find.push_reply]
+va = 0x11ef8c0f
+
+[find.draw_glyph]
+va = 0x13b18ce0
+
+[client.typed]
+va = 0x167a3770
+
+[events.dispatch_apply]
+va = 0x16457ee0
+
+[events.observers]
+va = 0x1645a420
+
+[settings.page_label]
+va = 0x12b459f9
+
+[footer.build]
+va = 0xfffad56
+
+# Not found by their `find` lines here: find.event_filter, client.send, events.decode.
+# client.send has no panic location of its own on Linux, and the event names
+# find.event_filter looks for seem to be compared inline. The caller facts do
+# hold, but the one function find.poll_send and find.push_reply share there is
+# 0xb60db60, which may be just a helper (the send could be inlined). Unchecked.

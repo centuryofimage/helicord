@@ -255,6 +255,10 @@ typedef struct WoyPlugin {
     /* You're typing in a channel. Return nonzero to keep Discord from telling
      * the others. Called for every change to the text. */
     int (*typing)(const WoyApi *api, uint64_t channel);
+    /* Change a message you're sending, in place, before it's shown or sent.
+     * Return its length after that, at most `len`; keep it valid UTF-8. Not
+     * called for edits. The same threads and limits as edit_event. */
+    size_t (*edit_message)(char *text, size_t len);
 } WoyPlugin;
 
 #ifdef _WIN32

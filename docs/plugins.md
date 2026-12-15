@@ -67,6 +67,12 @@ recipients, and voice states. That only comes once per login, so a plugin that k
 
 Payloads hold other people's messages. Don't log them.
 
+## Messages you send
+
+`edit_message` gets the text of each message you send, before it's shown or sent, and can change it
+in place. It can only get shorter. It runs on a worker thread, with the same limits as
+`edit_event`. Editing a sent message doesn't go through it. ClearURLs uses it.
+
 ## Elements in lists
 
 A slot such as `member_name` matches once per row. `measure` is called for each with the row's key

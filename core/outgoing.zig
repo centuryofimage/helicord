@@ -3,23 +3,54 @@
 const std = @import("std");
 const builds = @import("builds.zig");
 const hook = @import("hook.zig");
+const log = @import("log.zig");
+const mem = @import("mem.zig");
 
 /// `typed(&client, _, channel, text, text_len, _)`: you typed in a channel.
 /// It decides whether the typing request is due and sends it, nothing else,
 /// so leaving the call out is all that hiding it takes.
 const Typed = fn (client: usize, a1: usize, channel: u64, text: usize, text_len: usize, a5: usize) callconv(.c) usize;
 
-var typed: *const Typed = undefined;
-var hides_typing: *const fn (channel: u64) bool = undefined;
+pub const Plugins = struct {
+    hides_typing: *const fn (channel: u64) bool,
+    /// Returns the new length, at most the old one. On a worker thread.
+    edit_message: *const fn (text: []u8) usize,
+};
 
-pub fn start(b: *const builds.Build, at: *const fn (u64) usize, hides: *const fn (channel: u64) bool) hook.Error!void {
-    hides_typing = hides;
+var typed: *const Typed = undefined;
+var plugins: Plugins = undefined;
+var text_off: usize = 0;
+
+pub fn start(b: *const builds.Build, at: *const fn (u64) usize, p: Plugins) void {
+    plugins = p;
+    text_off = b.client.message_text.value;
     const target = at(b.client.typed.va);
     typed = @ptrFromInt(target);
-    typed = @ptrFromInt(try hook.replace(target, @ptrCast(&onTyped)));
+    if (hook.replace(target, @ptrCast(&onTyped))) |original| {
+        typed = @ptrFromInt(original);
+    } else |_| log.info("outgoing: could not hook client.typed, typing can't be hidden", .{});
+    hook.attach(at(b.client.send.va), Send) catch
+        log.info("outgoing: could not hook client.send, plugins can't change messages", .{});
 }
 
 fn onTyped(client: usize, a1: usize, channel: u64, text: usize, text_len: usize, a5: usize) callconv(.c) usize {
-    if (hides_typing(channel)) return 0;
+    if (plugins.hides_typing(channel)) return 0;
     return typed(client, a1, channel, text, text_len, a5);
 }
+
+/// `send(out, &client, &message, _)`, on a worker thread. Nobody else has the
+/// message yet, so its text can be changed in place.
+const Send = struct {
+    pub fn enter(c: hook.Context) void {
+        mem.forget();
+        const string = c.arg(2) + text_off;
+        if (!mem.writable(string, 24)) return;
+        // A Rust String: capacity, pointer, length.
+        const words: *align(1) [3]usize = @ptrFromInt(string);
+        const len = words[2];
+        if (len == 0 or len > 1 << 16 or len > words[0] or !mem.writable(words[1], len)) return;
+        const text = @as([*]u8, @ptrFromInt(words[1]))[0..len];
+        if (!std.unicode.utf8ValidateSlice(text)) return;
+        words[2] = @min(plugins.edit_message(text), len);
+    }
+};

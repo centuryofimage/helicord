@@ -5,6 +5,9 @@
 # rebuilds (strings, type names, source paths, data shapes), never the old
 # address. When a step stops working, fix `how` as well as the address.
 #
+# Functions with a `find` line are found again by machine, on any build and
+# on Linux too: zig-out/bin/find-fn <exe> <this file>. See docs/design.md.
+#
 # kind: data (static memory), fn (function entry), site (an instruction),
 #       table (jump table), field (offset into a runtime struct).
 
@@ -167,17 +170,44 @@ how = "accesskit_consumer tree.rs; receives the same TreeUpdate as its second ar
 
 # Gateway events (docs/observers.md).
 
+# Functions that only help tools/find-fn.zig find the others.
+[find.event_filter]
+find = "text:PASSIVE_UPDATE_V2 & text:MESSAGE_CREATE"
+
+[find.poll_send]
+find = "file:/poll_create.rs & file:client/src/ops/outbox.rs"
+
+[find.push_reply]
+find = "file:client/src/ops/push.rs & file:client/src/ops/outbox.rs"
+
+[find.draw_glyph]
+find = "file:/ai/glyph.rs & text:AI Visual Identity Glyphs"
+
 [client.typed]
+find = "file:client/src/ops/typing.rs & file:alloc/src/rcs/arc.rs & !file:client/src/ops/outbox.rs"
 kind = "fn"
 va = 0x14b844330
 how = "typed(&client, _, channel id, text ptr, text len, _): you typed in a channel; checks the throttle and schedules the request. The only function with all of the panic locations client/src\\ops\\typing.rs:207, :67 and :84 (anchor-scan 'src\\ops\\typing.rs'). Called from the composer (0x146df7eb0)"
 
+[client.send]
+kind = "fn"
+va = 0x14b7b1570
+find = "calledby:find.poll_send & calledby:find.push_reply & file:client/src/ops/outbox.rs & !text:libdiscord-ops-uploads isn't linked"
+how = "send(out, &client, &message, _): makes the pending message shown in the chat and sent. Runs on a worker thread for everything you send: the message box, polls, stickers, replies from notifications"
+
+[client.message_text]
+kind = "offset"
+value = 0xe0
+how = "the String (capacity, pointer, length) in client.send's message: type a known text, hook client.send and look for a pointer to it in the third argument"
+
 [events.dispatch_apply]
+find = "text:panic while applying event"
 kind = "fn"
 va = 0x14b514350
 how = "only user of the tracing callsite 0x15c7b2a98 (target 'libdiscord::client::dispatch', field 'event', client/dispatch.rs:537); references 'panic while applying event', 'dispatch didn't apply', READY_SUPPLEMENTAL, PASSIVE_UPDATE_V2"
 
 [events.decode]
+find = "calls:find.event_filter & !text:READY & !text:READY_SUPPLEMENTAL"
 kind = "fn"
 va = 0x14c5c2870
 how = "decode(out, state, &route, json ptr, json len): turns each event's JSON into typed changes before dispatch_apply. A route is (name ptr, name len, handler, kind). To find it: the tables with ('MESSAGE_DELETE', 14, handler) in .rdata give the handler (0x14c7463e0, which compares the name with sse); hook that and its return address is in decode. It calls 0x14c5d2cd0 (strings MESSAGE_CREATE, PASSIVE_UPDATE_V2, READY_SUPPLEMENTAL) just before the handler"
@@ -203,6 +233,7 @@ value = 0xb0
 how = "dispatch_apply's second argument is a Vec of records: cap, ptr at +0x08, len at +0x10. This is the stride of the records in dispatch_apply's batch: `imul r10, [rdx+0x10], 0xb0` near its start. Reading only the first record misses most events"
 
 [events.observers]
+find = "text:dispatch observer panicked on a local state event"
 kind = "fn"
 va = 0x14b518120
 how = "called from dispatch_apply; 'dispatch observer panicked on a local state event'. Calls fixed observer functions directly, no list to append to"
@@ -247,6 +278,7 @@ how = "AnyView layout by entity id, pushes onto the window's view stack at windo
 # Settings page claim, UI side (docs/ui-components.md, tools/live/woy-page.js).
 
 [settings.page_label]
+find = "text:Party Mode & text:POGGERMODE"
 kind = "fn"
 va = 0x1483260a5
 how = "label(out *SharedString, page u8): jump table at 0x154d85ee8, one arm per page with an English fallback &str and a translation key ('Party Mode' / POGGERMODE for 13), joined at 0x14832686d. Found with anchor-scan 'Party Mode' (the exact lea). Replacing it for page 13 renames the sidebar row"
@@ -264,6 +296,7 @@ how = "returned by page 13's getter 0x1403bd320 (lea rax; ret); a jmp to the Pog
 # --- settings footer (docs/ui-components.md, "Settings footer") ---
 
 [footer.build]
+find = "text:settings-footer-version"
 kind = "fn"
 va = 0x14644d1c0
 how = "the function whose strings include 'settings-footer-version' and 'Click to copy version' (anchor-scan); its panic locations name discord-desktop/src/nav/settings/user/footer.rs"

@@ -120,6 +120,8 @@ pub const Build = struct {
     } = .{},
     client: struct {
         typed: Addr = .{},
+        send: Addr = .{},
+        message_text: Value = .{},
     } = .{},
     events: struct {
         dispatch_apply: Addr = .{},
@@ -321,6 +323,10 @@ test "parse a build file" {
         \\value = 7
         \\[gpui.element_id_numbered]
         \\value = 5
+        \\[client.send]
+        \\va = 25
+        \\[client.message_text]
+        \\value = 0xe0
         \\[client.typed]
         \\va = 24
         \\[events.decode]
