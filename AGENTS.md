@@ -11,7 +11,10 @@ Read this file before doing anything in the repo. It has the rules and says wher
    came from. What we ship is tooling, patch specs and per-build address data that the user's
    machine regenerates or checks against their own install.
 2. **We never distribute a Discord executable, patched or not.** Helicord loads into the user's own
-   install at runtime. Nothing on disk under `%LOCALAPPDATA%\Discord` gets modified.
+   install at runtime. On disk, one thing changes in Discord's folder: the installer renames its
+   starter, `%LOCALAPPDATA%\Discord\Discord.exe`, and puts ours in its place (decided 2026-12-15).
+   Uninstalling undoes it, and when an update does, we don't fight it. The client itself, in
+   `phoenix-<version>\`, is never modified.
 3. **License: GPL-3.0-or-later**, to match Equicord and Vencord. When a plugin is ported from them,
    keep the original authors in the file header and link the source plugin. See "Porting" below.
 4. **Write like a person.** Comments explain why, not what. Avoid filler words ("comprehensive",

@@ -20,6 +20,7 @@ const State = extern struct {
     installed: [64]u8,
     is_installed: c_int,
     damaged: c_int,
+    displaced: c_int,
     available: [64]u8,
     compare: c_int,
     can_update: c_int,
@@ -85,6 +86,7 @@ export fn heli_get_state(out: *State, message: *Text) c_int {
         out.is_installed = 1;
         put(&out.installed, v);
         out.damaged = @intCast(st.damaged);
+        out.displaced = @intFromBool(st.displaced);
     }
     if (st.payload) |p| {
         put(&out.available, p.manifest.version);

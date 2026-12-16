@@ -93,7 +93,9 @@ When either version changes, update `install/licenses/README.txt` and `README-li
 `install/setup.zig` does the work. `install/main.zig` is the command line and `install/capi.zig`
 with `install/gui/` the window (wxWidgets, C++), both thin.
 
-Everything goes in `%APPDATA%\helicord`, plus a "Helicord" shortcut to the launcher in the Start menu.
+Everything goes in `%APPDATA%\helicord`, and a copy of the launcher takes the place of Discord's starter
+(`docs/design.md`, "Discord's starter"). Only when that can't be done is there a "Helicord" shortcut in
+the Start menu.
 On Linux that's `~/.local/share/helicord` and `~/.local/share/applications/helicord.desktop`
 (`XDG_DATA_HOME` counts). `install/windows.zig` and `install/linux.zig` hold what differs.
 `installed.json` there is the release's manifest: it says which files are ours. Uninstalling removes
@@ -101,7 +103,7 @@ those and leaves `settings.json`, `dont-warn.txt`, logs and `plugins\`, unless a
 new version no longer has are removed on update. A manifest may not name anything in `plugins\`,
 `settings.json`, `dont-warn.txt`, a log, or a path outside the folder.
 
-Nothing is written under Discord's folder. The installer refuses a home folder inside it, including
+The installer refuses a home folder inside it, including
 through a junction.
 
 ### Finding Discord on Linux
@@ -140,7 +142,9 @@ uninstall started that way, that folder is left for the user to delete.
 
 `--discord` and `--payload` work the same way, and each has a variable (`HELICORD_HOME`,
 `HELICORD_START_MENU`, `HELICORD_DISCORD`, `HELICORD_PAYLOAD`), which is how to redirect the window. With
-another home and no Start menu folder given, no shortcut is made or removed.
+another home and no Start menu folder given, no shortcut is made or removed, and Discord's starter is
+left alone unless `--discord` says which one. To try that, copy `Discord.exe` and
+`launcher_settings.toml` to a folder of their own, with any exe as `phoenix-<version>\Discord.exe`.
 
 ## Updates
 

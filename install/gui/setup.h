@@ -12,6 +12,7 @@ typedef struct {
     char installed[64]; /* "" if unknown */
     int is_installed;
     int damaged; /* installed files that are missing or changed */
+    int displaced; /* a Discord update put its own Discord.exe back */
     char available[64]; /* what this installer holds, "" for nothing */
     int compare; /* available against installed: -1 older, 0 same, 1 newer */
     int can_update; /* an update location is set */

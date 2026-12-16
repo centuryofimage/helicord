@@ -13,13 +13,13 @@ loader, element watcher, our own UI and the plugin API have since been built and
 
 ## How it loads
 
-Discord is started through our launcher; the installer makes a Start menu shortcut to it.
+Discord is started through our launcher, which on Windows takes the place of Discord's own starter.
 
 1. `helicord-setup.exe` (a window) or `helicord-install install`, both on `install/setup.zig`, copies
    `helicord-launcher.exe`, the core (`helicord.dll`) and the build files to `%APPDATA%\helicord`.
-   Nothing goes under `%LOCALAPPDATA%\Discord`. Details: `docs/release.md`.
-2. `helicord-launcher.exe` (`launcher/main.zig`) picks the newest `phoenix-<version>\Discord.exe` and
-   reads its identity from the PE headers: `pe_hash` (the COFF timestamp, which Discord's
+   Details: `docs/release.md`.
+2. `helicord-launcher.exe` (`launcher/main.zig`) takes the client Discord's starter picks, or by itself
+   the newest `phoenix-<version>\Discord.exe`, and reads its identity from the PE headers: `pe_hash` (the COFF timestamp, which Discord's
    reproducible builds fill with a content hash), `pe_checksum` and `size_of_image`. It compares
    them with the `[build]` table of every build file (`launcher/build_id.zig`).
 3. No match: it starts Discord normally, so an unsupported build runs unmodified. Then a
@@ -35,8 +35,29 @@ Why a launcher: Phoenix's load config sets `DependentLoadFlags = 0x800`
 exe is never picked up. That's a hardening choice we respect. A `version.dll` shim was built on
 2026-12-13 and dropped on 2026-12-14 for this reason; the installer removes any copy it left behind.
 
-The cost of starting it ourselves: Discord's own relaunches (after an update, from autostart,
-from the tray's restart) skip the launcher and start without helicord. Some antivirus products also
+### Discord's starter
+
+`%LOCALAPPDATA%\Discord\Discord.exe` is a small program that picks a client (the old one or Phoenix,
+and which version) and starts it. Every shortcut, `discord://` links and autostart go through it, and
+Phoenix points shortcuts back at it, so editing those wouldn't last. The installer renames it to
+`Discord.original.exe` and puts a copy of our launcher there (`Starter` in `install/windows.zig`), with
+the path of our folder in a resource. That copy:
+
+1. starts the original with the same arguments and the core in it, where the export
+   `helicord_starter` (`core/starter.zig`) only hooks `CreateProcessW`;
+2. gets each process the original creates, still suspended, and loads the core if it's a Phoenix we
+   support. The old client and the updater are left alone;
+3. exits with the original's exit code.
+
+Without our folder it just runs the original, and without the original it starts the newest Phoenix.
+
+Phoenix restarts itself through this file only if it contains
+`discord-launcher-capability-version=<n>;`, and Discord's updater reads a resource in it,
+`launcher.conf`. The copy gets both, and the icon, from the user's own original. What an update does
+with it hasn't been seen yet. If one puts Discord's file back, Helicord is off until it's installed
+again, and the installer says so: we don't fight the updater.
+
+Some antivirus products also
 flag unsigned exes that load DLLs into a child process; proxy DLLs get flagged too, so there's no
 quieter option.
 
@@ -65,11 +86,10 @@ A build file with `partial = "yes"` may lack entries: `core/main.zig` leaves out
 logs the first one missing. That's for a platform still being ported; on Windows a missing entry
 doesn't compile.
 
-Each Discord update creates a new `phoenix-<version>` folder. The launcher always takes the newest,
-and starts it without helicord until a build file for it exists (`docs/new-build.md`). Build files
+Each Discord update creates a new `phoenix-<version>` folder. It starts without helicord until a build file for it exists (`docs/new-build.md`). Build files
 are also compiled into the core, so supporting a new build means a new release of helicord.
 
-The exe on disk is never modified, so updates, signature checks and the updater's `exediff` delta
+The client's exe on disk is never modified, so updates, signature checks and the updater's `exediff` delta
 patches keep working.
 
 ## Element watcher

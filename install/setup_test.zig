@@ -125,6 +125,55 @@ test "install, update, uninstall" {
     try expect(!w.has("home"));
 }
 
+test "takes the place of Discord's starter, and gives it back" {
+    if (linux) return error.SkipZigTest;
+    var w: World = undefined;
+    try w.init();
+    defer w.deinit();
+    const gpa = w.arena.allocator();
+    // It has to be a real exe to get resources; ours is at hand.
+    const self = try std.process.executablePathAlloc(io, gpa);
+    const launcher = try Dir.cwd().readFileAlloc(io, self, gpa, .unlimited);
+    const discords = try std.mem.concat(gpa, u8, &.{ launcher, "discord-launcher-capability-version=7;" });
+    try w.release("real", "1.0.0", &.{ .{ os.launcher_name, launcher }, .{ os.core_name, "core" } });
+    try w.tmp.dir.createDirPath(io, "Discord");
+    const root: std.Io.Dir.WriteFileOptions = .{ .sub_path = "Discord/Discord.exe", .data = discords };
+    try w.tmp.dir.writeFile(io, root);
+
+    const is = struct {
+        fn original(world: *World, name: []const u8, want: []const u8) !void {
+            const got = try world.tmp.dir.readFileAlloc(io, name, world.arena.allocator(), .unlimited);
+            try expect(std.mem.eql(u8, got, want));
+        }
+    };
+    var s = try w.at("real");
+    // The second time it replaces our own.
+    for (0..2) |_| {
+        try s.install();
+        try is.original(&w, "Discord/Discord.original.exe", discords);
+        const ours = try w.tmp.dir.readFileAlloc(io, "Discord/Discord.exe", gpa, .unlimited);
+        try expect(std.mem.indexOf(u8, ours, "discord-launcher-capability-version=7;") != null);
+        try expect(std.mem.indexOf(u8, ours, s.paths.home) != null);
+        try expect(!w.has("menu/" ++ os.shortcut_name) and !w.has("Discord/Discord.original.exe.new"));
+        try expect(!(try s.status()).displaced);
+    }
+    try s.uninstall(false);
+    try is.original(&w, "Discord/Discord.exe", discords);
+    try expect(!w.has("Discord/Discord.original.exe"));
+
+    // A Discord update puts its own back: said, not fought, and gone after an uninstall.
+    try s.install();
+    const newer = try std.mem.concat(gpa, u8, &.{ discords, "newer" });
+    try w.tmp.dir.writeFile(io, .{ .sub_path = "Discord/Discord.exe", .data = newer });
+    try expect((try s.status()).displaced);
+    try s.install();
+    try is.original(&w, "Discord/Discord.original.exe", newer);
+    try w.tmp.dir.writeFile(io, root);
+    try s.uninstall(false);
+    try is.original(&w, "Discord/Discord.exe", discords);
+    try expect(!w.has("Discord/Discord.original.exe"));
+}
+
 test "a failure at any step puts the old version back" {
     var w: World = undefined;
     try w.init();

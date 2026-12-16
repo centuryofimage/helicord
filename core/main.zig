@@ -84,6 +84,16 @@ export fn helicord_init(_: ?*anyopaque) callconv(.c) u32 {
     return start(thread.starting());
 }
 
+/// Windows: the launcher runs this one instead in Discord's starter (starter.zig).
+fn helicordStarter(link: *const @import("starter.zig").Link) callconv(.c) u32 {
+    log.open();
+    return @import("starter.zig").start(link);
+}
+
+comptime {
+    if (builtin.os.tag == .windows) @export(&helicordStarter, .{ .name = "helicord_starter" });
+}
+
 /// Called by the core this one replaces, on the UI thread between frames
 /// (reload.zig). Its hooks are already out.
 export fn helicord_reload(from: *const reload.Handover) callconv(.c) u32 {

@@ -7,6 +7,10 @@
 //! because no build file matches. Arguments are passed through, and what
 //! happened goes to launcher.log next to this exe.
 //!
+//! On Windows the installer also puts a copy of this exe in the place of Discord's own starter,
+//! %LOCALAPPDATA%\Discord\Discord.exe. That copy runs the real one, which chooses the client and
+//! its version as always, and does the above for what it starts.
+//!
 //! With HELICORD_WAIT_PID set, it first waits for that process to exit: the
 //! core's "Restart Discord" button starts the launcher that way.
 //!
@@ -64,7 +68,9 @@ pub fn main(init: std.process.Init) !void {
     log_io = io;
 
     dev = init.environ_map.get("HELICORD_DEV") != null;
-    const here = try std.process.executableDirPathAlloc(io, gpa);
+    const beside = try std.process.executableDirPathAlloc(io, gpa);
+    const starter_home = platform.starterHome(gpa);
+    const here = starter_home orelse beside;
     openLog(io, gpa, here) catch {};
     defer if (log_file) |f| f.close(io);
 
@@ -74,28 +80,69 @@ pub fn main(init: std.process.Init) !void {
         _ = init.environ_map.swapRemove("HELICORD_WAIT_PID");
     }
 
-    const discord = platform.find(io, gpa, init.environ_map, here) catch |err| return log("Discord not found: {t}", .{err});
-    const exe = discord.exe;
+    var in_place: ?Discord = null;
+    if (comptime builtin.os.tag == .windows) if (starter_home != null) {
+        var seen: Seen = .{ .io = io, .gpa = gpa, .here = here };
+        const core = try std.fs.path.join(gpa, &.{ here, platform.core_name });
+        // Helicord's folder can be gone, deleted by hand.
+        const there = if (Dir.cwd().access(io, core, .{})) |_| true else |_| false;
+        if (platform.runStarter(init, beside, if (there) core else null, &seen)) |code| {
+            if (seen.unsupported) |u| sayUnsupported(io, gpa, here, u.version, u.id) catch |err| log("could not show the message: {t}", .{err});
+            std.process.exit(@truncate(code));
+        } else |err| log("Discord's own starter didn't run ({t}), starting the newest version", .{err});
+        in_place = platform.newest(io, gpa, beside) catch |err| return log("no Phoenix in {s}: {t}", .{ beside, err });
+    };
 
-    var head: [4096]u8 = undefined;
-    const id = if (Dir.cwd().readFile(io, exe, &head)) |bytes| build_id.fromHeaders(bytes) else |_| null;
-    const matched = if (id) |i| findBuild(io, gpa, here, i) else null;
-
-    if (matched) |b| {
-        log("helicord {s}, {s}: build {s} matched", .{ version, exe, b.versionStr() });
-    } else if (id) |i| {
-        log("{s}: no build file matches ({f}), starting Discord without helicord", .{ exe, i });
-    } else {
-        log("{s}: could not read its headers, starting Discord without helicord", .{exe});
-    }
-    const core = if (matched != null) try std.fs.path.join(gpa, &.{ here, platform.core_name }) else null;
+    const discord = in_place orelse platform.find(io, gpa, init.environ_map, here) catch |err| return log("Discord not found: {t}", .{err});
+    const id, const matched = identify(io, gpa, here, discord.exe);
+    const core = if (matched) try std.fs.path.join(gpa, &.{ here, platform.core_name }) else null;
     var child = try platform.launch(init, discord, core);
     if (child.loaded) warnAgain(io, gpa, here);
     // After Discord is on its way, so nobody has to answer to get it.
-    if (matched == null) if (id) |i|
+    if (!matched) if (id) |i|
         sayUnsupported(io, gpa, here, discord.version, i) catch |err| log("could not show the message: {t}", .{err});
     if (dev) child.waitForExit();
 }
+
+/// Whether there's a build file for this exe, and a line about it in the log.
+fn identify(io: Io, gpa: std.mem.Allocator, here: []const u8, exe: []const u8) struct { ?build_id.Identity, bool } {
+    var head: [4096]u8 = undefined;
+    const bytes = Dir.cwd().readFile(io, exe, &head) catch &.{};
+    const id = build_id.fromHeaders(bytes) orelse {
+        log("{s}: could not read its headers, starting Discord without helicord", .{exe});
+        return .{ null, false };
+    };
+    if (findBuild(io, gpa, here, id)) |b| {
+        log("helicord {s}, {s}: build {s} matched", .{ version, exe, b.versionStr() });
+        return .{ id, true };
+    }
+    log("{s}: no build file matches ({f}), starting Discord without helicord", .{ exe, id });
+    return .{ id, false };
+}
+
+/// What Discord's starter starts (platform.runStarter).
+const Seen = struct {
+    io: Io,
+    gpa: std.mem.Allocator,
+    here: []const u8,
+    /// Phoenix, but a version we don't know. Said when Discord is on its way.
+    unsupported: ?struct { version: ?[]const u8, id: build_id.Identity } = null,
+
+    pub fn wants(s: *Seen, discord: Discord) ?[]const u8 {
+        // The old client, or the updater: nothing of ours.
+        if (discord.version == null) return null;
+        const id, const matched = identify(s.io, s.gpa, s.here, discord.exe);
+        if (!matched) {
+            if (id) |i| s.unsupported = .{ .version = discord.version, .id = i };
+            return null;
+        }
+        return std.fs.path.join(s.gpa, &.{ s.here, platform.core_name }) catch null;
+    }
+
+    pub fn loaded(s: *Seen) void {
+        warnAgain(s.io, s.gpa, s.here);
+    }
+};
 
 /// There once someone chose "Don't show again". Discord updates often, so it counts for every
 /// unsupported version until Helicord has loaded again: after that, losing it is news.

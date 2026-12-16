@@ -70,7 +70,7 @@ pub fn launch(init: std.process.Init, discord: root.Discord, dll: ?[]const u8) !
     var child: Child = .{ .process = pi.process };
     const path = dll orelse return child;
     log("started Discord suspended (pid {d})", .{pi.pid});
-    if (loadCore(io, gpa, pi.process, path)) {
+    if (loadCore(io, gpa, pi.process, path, "helicord_init", null)) {
         log("helicord loaded and initialized", .{});
         child.loaded = true;
     } else |err| {
@@ -82,10 +82,107 @@ pub fn launch(init: std.process.Init, discord: root.Discord, dll: ?[]const u8) !
 
 pub const core_name = "helicord.dll";
 
+/// In %LOCALAPPDATA%\Discord, next to the copy of us that took its name (install/windows.zig).
+pub const original_name = "Discord.original.exe";
+
+/// Set when this exe is the copy that took the place of Discord's starter: the installer put the
+/// path of Helicord's folder in it.
+pub fn starterHome(gpa: std.mem.Allocator) ?[]const u8 {
+    const found = FindResourceW(null, L("HELICORD"), 10) orelse return null;
+    const data = LockResource(LoadResource(null, found) orelse return null) orelse return null;
+    return gpa.dupe(u8, data[0..SizeofResource(null, found)]) catch null;
+}
+
+extern "kernel32" fn FindResourceW(module: ?HMODULE, name: [*:0]const WCHAR, kind: usize) callconv(.winapi) ?HANDLE;
+extern "kernel32" fn LoadResource(module: ?HMODULE, found: HANDLE) callconv(.winapi) ?HANDLE;
+extern "kernel32" fn LockResource(h: HANDLE) callconv(.winapi) ?[*]const u8;
+extern "kernel32" fn SizeofResource(module: ?HMODULE, found: HANDLE) callconv(.winapi) DWORD;
+extern "kernel32" fn GetCurrentProcess() callconv(.winapi) HANDLE;
+extern "kernel32" fn DuplicateHandle(from: HANDLE, h: HANDLE, to: HANDLE, out: *?HANDLE, access: DWORD, inherit: BOOL, options: DWORD) callconv(.winapi) BOOL;
+extern "kernel32" fn CreateEventW(sa: ?*anyopaque, manual: BOOL, set: BOOL, name: ?[*:0]const WCHAR) callconv(.winapi) ?HANDLE;
+extern "kernel32" fn SetEvent(h: HANDLE) callconv(.winapi) BOOL;
+extern "kernel32" fn WaitForMultipleObjects(n: DWORD, handles: [*]const HANDLE, all: BOOL, ms: DWORD) callconv(.winapi) DWORD;
+extern "kernel32" fn QueryFullProcessImageNameW(process: HANDLE, flags: DWORD, buf: [*]WCHAR, size: *DWORD) callconv(.winapi) BOOL;
+
+/// What the core needs to hand us the processes the starter creates (core/starter.zig).
+const Link = extern struct { launcher: HANDLE, ready: HANDLE, done: HANDLE, mailbox: usize };
+
+/// Run Discord's own starter, which picks the client and its version, and let `seen` decide about
+/// what it starts: `wants(Discord) ?[]const u8` is the core to load into it, `loaded()` says it
+/// worked. Returns the starter's exit code: Discord's updater starts it too, and may look.
+pub fn runStarter(init: std.process.Init, folder: []const u8, dll: ?[]const u8, seen: anytype) !u32 {
+    const gpa = init.arena.allocator();
+    const exe = try std.fs.path.join(gpa, &.{ folder, original_name });
+    var pi: ProcessInformation = undefined;
+    try spawn(gpa, exe, folder, dll != null, &pi);
+    defer _ = CloseHandle(pi.process);
+    defer _ = CloseHandle(pi.thread);
+
+    // The core writes to it from the starter.
+    var mailbox: [2]usize align(8) = @splat(0);
+    if (dll) |path| {
+        const link = hookStarter(init.io, gpa, pi.process, path, &mailbox);
+        if (ResumeThread(pi.thread) == std.math.maxInt(DWORD)) log("ResumeThread failed: {d}", .{GetLastError()});
+        if (link) |events| {
+            while (WaitForMultipleObjects(2, &.{ events.ready, pi.process }, .FALSE, INFINITE) == WAIT_OBJECT_0) {
+                const client: HANDLE = @ptrFromInt(@as(*volatile usize, &mailbox[0]).*);
+                const thread: HANDLE = @ptrFromInt(@as(*volatile usize, &mailbox[1]).*);
+                defer _ = CloseHandle(client);
+                defer _ = CloseHandle(thread);
+                // The starter resumes it after this, whatever comes of it.
+                defer _ = SetEvent(events.done);
+                const discord = describe(gpa, client) catch continue;
+                const core = seen.wants(discord) orelse continue;
+                if (loadCore(init.io, gpa, client, core, "helicord_init", null)) {
+                    log("helicord loaded and initialized", .{});
+                    seen.loaded();
+                } else |err| log("helicord not loaded ({t}), Discord continues without it", .{err});
+            }
+        } else |err| log("could not follow Discord's starter ({t}), Discord runs without helicord", .{err});
+    }
+    _ = WaitForSingleObject(pi.process, INFINITE);
+    var code: DWORD = 0;
+    _ = GetExitCodeProcess(pi.process, &code);
+    return code;
+}
+
+const Events = struct { ready: HANDLE, done: HANDLE };
+
+fn hookStarter(io: Io, gpa: std.mem.Allocator, starter: HANDLE, dll: []const u8, mailbox: *[2]usize) !Events {
+    const ours: Events = .{
+        .ready = CreateEventW(null, .FALSE, .FALSE, null) orelse return error.CreateEvent,
+        .done = CreateEventW(null, .FALSE, .FALSE, null) orelse return error.CreateEvent,
+    };
+    var theirs: [3]?HANDLE = undefined;
+    // SYNCHRONIZE, PROCESS_DUP_HANDLE, PROCESS_VM_OPERATION and PROCESS_VM_WRITE.
+    const access = [_]DWORD{ 0x00100000 | 0x40 | 0x8 | 0x20, 0x2, 0x00100000 };
+    for ([_]HANDLE{ GetCurrentProcess(), ours.ready, ours.done }, access, &theirs) |h, rights, *out|
+        if (DuplicateHandle(GetCurrentProcess(), h, starter, out, rights, .FALSE, 0) == .FALSE) return error.DuplicateHandle;
+    const link: Link = .{ .launcher = theirs[0].?, .ready = theirs[1].?, .done = theirs[2].?, .mailbox = @intFromPtr(mailbox) };
+    try loadCore(io, gpa, starter, dll, "helicord_starter", std.mem.asBytes(&link));
+    return ours;
+}
+
+/// Phoenix is phoenix-<version>\Discord.exe; anything else has no version.
+fn describe(gpa: std.mem.Allocator, process: HANDLE) !root.Discord {
+    var buf: [1024]WCHAR = undefined;
+    var n: DWORD = buf.len;
+    if (QueryFullProcessImageNameW(process, 0, &buf, &n) == .FALSE) return error.NoName;
+    const exe = try std.unicode.wtf16LeToWtf8Alloc(gpa, buf[0..n]);
+    const folder = std.fs.path.dirname(exe) orelse return error.NoName;
+    const name = std.fs.path.basename(folder);
+    return .{ .exe = exe, .folder = folder, .version = if (std.mem.startsWith(u8, name, "phoenix-")) name["phoenix-".len..] else null };
+}
+
 /// The newest %LOCALAPPDATA%\Discord\phoenix-<version>\Discord.exe.
 pub fn find(io: Io, gpa: std.mem.Allocator, env: *const std.process.Environ.Map, _: []const u8) !root.Discord {
     const local = env.get("LOCALAPPDATA") orelse return error.NoLocalAppData;
-    const folder = try newestPhoenix(io, gpa, try std.fs.path.join(gpa, &.{ local, "Discord" }));
+    return newest(io, gpa, try std.fs.path.join(gpa, &.{ local, "Discord" }));
+}
+
+/// The newest Phoenix in Discord's folder `discord`.
+pub fn newest(io: Io, gpa: std.mem.Allocator, discord: []const u8) !root.Discord {
+    const folder = try newestPhoenix(io, gpa, discord);
     return .{
         .exe = try std.fs.path.join(gpa, &.{ folder, "Discord.exe" }),
         .folder = folder,
@@ -200,14 +297,15 @@ fn argsAfterProgram(line: []const WCHAR) []const WCHAR {
     return line[i..];
 }
 
-fn loadCore(io: Io, gpa: std.mem.Allocator, process: HANDLE, dll: []const u8) !void {
-    // Find helicord_init in the file first, so a broken dll never gets loaded.
+/// Load the core into `process` and run its export `entry` there, with a copy of `arg`.
+fn loadCore(io: Io, gpa: std.mem.Allocator, process: HANDLE, dll: []const u8, entry: []const u8, arg: ?[]const u8) !void {
+    // Find the export in the file first, so a broken dll never gets loaded.
     const bytes = Dir.cwd().readFileAlloc(io, dll, gpa, .limited(64 << 20)) catch |err| {
         log("could not read {s}: {t}", .{ dll, err });
         return error.NoCore;
     };
     var img = pe.Image.parse(gpa, bytes, false) catch return error.BadCore;
-    const init_rva = img.exportRva("helicord_init") orelse return error.NoInitExport;
+    const init_rva = img.exportRva(entry) orelse return error.NoInitExport;
 
     // kernel32 is mapped at the same address in every process of this boot.
     const kernel32 = GetModuleHandleW(L("kernel32.dll")) orelse return error.NoKernel32;
@@ -223,10 +321,16 @@ fn loadCore(io: Io, gpa: std.mem.Allocator, process: HANDLE, dll: []const u8) !v
     if (try runRemote(process, load_library, remote) == 0) return error.LoadLibraryFailed;
     const base = findModule(process, dll_w) orelse return error.ModuleNotFound;
 
+    var remote_arg: ?*anyopaque = null;
+    if (arg) |bytes_| {
+        // Not freed: the thread may outlive our wait for it.
+        remote_arg = VirtualAllocEx(process, null, bytes_.len, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) orelse return error.AllocFailed;
+        if (WriteProcessMemory(process, remote_arg.?, bytes_.ptr, bytes_.len, null) == .FALSE) return error.WriteFailed;
+    }
     const init_fn: *const anyopaque = @ptrFromInt(@intFromPtr(base) + init_rva);
-    const code = try runRemote(process, init_fn, null);
+    const code = try runRemote(process, init_fn, remote_arg);
     if (code != 0) {
-        log("helicord_init returned {d}", .{code});
+        log("{s} returned {d}", .{ entry, code });
         return error.InitFailed;
     }
 }

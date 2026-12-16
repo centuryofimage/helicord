@@ -118,6 +118,7 @@ fn status(s: *setup.Setup, out: *Io.Writer) !void {
     if (st.installed) |v| {
         try out.print("Installed: {s} in {s}\n", .{ if (v.len > 0) v else "unknown version", s.paths.home });
         if (st.damaged > 0) try out.print("{d} installed files are missing or changed; install again to fix that\n", .{st.damaged});
+        if (st.displaced) try out.writeAll("Discord starts without it: an update put back Discord.exe. Install again to fix that\n");
     } else try out.writeAll("Installed: no\n");
     if (st.payload) |p| {
         try out.print("This installer: {s}, for Discord", .{p.manifest.version});

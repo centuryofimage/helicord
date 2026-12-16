@@ -87,6 +87,162 @@ pub fn start(gpa: Allocator, _: Io, exe: []const u8, cwd: []const u8) !void {
     _ = CloseHandle(@ptrFromInt(pi[1]));
 }
 
+// --- Discord's starter ---
+
+/// %LOCALAPPDATA%\Discord\Discord.exe is a small program that picks a client and starts it.
+/// Shortcuts, discord:// links, autostart and Discord's own restarts all go through it, and
+/// Phoenix points shortcuts back at it. So our launcher takes its name, and runs the real one
+/// under another (launcher/windows.zig). An update can put Discord's back; that's left alone, and
+/// installing again takes over again.
+pub const Starter = struct {
+    gpa: Allocator,
+    exe: []const u8,
+    original: []const u8,
+
+    pub const State = enum { missing, discords, ours };
+
+    pub fn at(gpa: Allocator, discord: []const u8) !Starter {
+        return .{
+            .gpa = gpa,
+            .exe = try std.fs.path.join(gpa, &.{ discord, "Discord.exe" }),
+            .original = try std.fs.path.join(gpa, &.{ discord, "Discord.original.exe" }),
+        };
+    }
+
+    pub fn state(s: Starter) !State {
+        if (!try isThere(s.gpa, s.exe)) return .missing;
+        return if (try isOurs(s.gpa, s.exe)) .ours else .discords;
+    }
+
+    /// Put a copy of `launcher` in its place, which finds the rest of us in `home`.
+    pub fn take(s: Starter, launcher: []const u8, home: []const u8) !void {
+        const now = try s.state();
+        // Half taken over: an installer that died, or someone deleted it.
+        const discords = if (now == .discords) s.exe else s.original;
+        if (!try isThere(s.gpa, discords) or try isOurs(s.gpa, discords)) return error.NoStarter;
+
+        const new = try std.mem.concat(s.gpa, u8, &.{ s.original, ".new" });
+        if (CopyFileW(try wide(s.gpa, launcher), try wide(s.gpa, new), .FALSE) == .FALSE) return error.CopyFailed;
+        errdefer _ = DeleteFileW(wide(s.gpa, new) catch unreachable);
+        try dress(s.gpa, new, discords, home);
+        switch (now) {
+            // In one call, so there's always a Discord.exe.
+            .discords => if (ReplaceFileW(try wide(s.gpa, s.exe), try wide(s.gpa, new), try wide(s.gpa, s.original), 0, null, null) == .FALSE) return error.ReplaceFailed,
+            .ours => if (ReplaceFileW(try wide(s.gpa, s.exe), try wide(s.gpa, new), null, 0, null, null) == .FALSE) return error.ReplaceFailed,
+            .missing => try rename(s.gpa, undefined, new, s.exe),
+        }
+    }
+
+    /// Discord's own back in its place.
+    pub fn giveBack(s: Starter) !void {
+        const there = try isThere(s.gpa, s.original);
+        switch (try s.state()) {
+            // An update did it already; ours to clean up is only the old one.
+            .discords => if (there) {
+                _ = DeleteFileW(try wide(s.gpa, s.original));
+            },
+            .missing => if (there) try rename(s.gpa, undefined, s.original, s.exe),
+            // Without the original, ours stays: it starts the newest Phoenix by itself.
+            .ours => {
+                if (!there) return error.NoOriginal;
+                try rename(s.gpa, undefined, s.original, s.exe);
+            },
+        }
+    }
+};
+
+const HMODULE = *anyopaque;
+const Callback = *const fn (?HMODULE, usize, usize, *Copy) callconv(.winapi) BOOL;
+const LangCallback = *const fn (?HMODULE, usize, usize, u16, *Copy) callconv(.winapi) BOOL;
+
+extern "kernel32" fn GetFileAttributesW(path: [*:0]const u16) callconv(.winapi) DWORD;
+extern "kernel32" fn CopyFileW(from: [*:0]const u16, to: [*:0]const u16, fail_if_there: BOOL) callconv(.winapi) BOOL;
+extern "kernel32" fn DeleteFileW(path: [*:0]const u16) callconv(.winapi) BOOL;
+extern "kernel32" fn ReplaceFileW(replaced: [*:0]const u16, replacement: [*:0]const u16, backup: ?[*:0]const u16, flags: DWORD, a: ?*anyopaque, b: ?*anyopaque) callconv(.winapi) BOOL;
+extern "kernel32" fn LoadLibraryExW(path: [*:0]const u16, file: ?HANDLE, flags: DWORD) callconv(.winapi) ?HMODULE;
+extern "kernel32" fn FreeLibrary(module: HMODULE) callconv(.winapi) BOOL;
+extern "kernel32" fn FindResourceW(module: ?HMODULE, name: [*:0]const u16, kind: usize) callconv(.winapi) ?HANDLE;
+extern "kernel32" fn FindResourceExW(module: ?HMODULE, kind: usize, name: usize, lang: u16) callconv(.winapi) ?HANDLE;
+extern "kernel32" fn LoadResource(module: ?HMODULE, found: HANDLE) callconv(.winapi) ?HANDLE;
+extern "kernel32" fn LockResource(h: HANDLE) callconv(.winapi) ?[*]const u8;
+extern "kernel32" fn SizeofResource(module: ?HMODULE, found: HANDLE) callconv(.winapi) DWORD;
+extern "kernel32" fn EnumResourceNamesW(module: HMODULE, kind: usize, f: Callback, arg: *Copy) callconv(.winapi) BOOL;
+extern "kernel32" fn EnumResourceLanguagesW(module: HMODULE, kind: usize, name: usize, f: LangCallback, arg: *Copy) callconv(.winapi) BOOL;
+extern "kernel32" fn BeginUpdateResourceW(path: [*:0]const u16, delete_old: BOOL) callconv(.winapi) ?HANDLE;
+extern "kernel32" fn UpdateResourceW(update: HANDLE, kind: usize, name: usize, lang: u16, data: ?[*]const u8, size: DWORD) callconv(.winapi) BOOL;
+extern "kernel32" fn EndUpdateResourceW(update: HANDLE, discard: BOOL) callconv(.winapi) BOOL;
+
+const our_resource = L("HELICORD");
+const RT_ICON = 3;
+const RT_RCDATA = 10;
+const RT_GROUP_ICON = 14;
+/// What Phoenix and the updater look for in the starter: whether it can be restarted through.
+const capability = "discord-launcher-capability-version=";
+
+fn isThere(gpa: Allocator, path: []const u8) !bool {
+    return GetFileAttributesW(try wide(gpa, path)) != std.math.maxInt(DWORD);
+}
+
+fn openResources(gpa: Allocator, path: []const u8) !?HMODULE {
+    return LoadLibraryExW(try wide(gpa, path), null, 2); // LOAD_LIBRARY_AS_DATAFILE
+}
+
+fn isOurs(gpa: Allocator, path: []const u8) !bool {
+    const module = try openResources(gpa, path) orelse return false;
+    defer _ = FreeLibrary(module);
+    return FindResourceW(module, our_resource, RT_RCDATA) != null;
+}
+
+const Copy = struct { update: HANDLE, failed: bool = false };
+
+/// Give `new` what makes it work as the starter: our folder, and from Discord's own file the icon,
+/// its launcher.conf (a resource the updater reads) and the version of what it can do.
+fn dress(gpa: Allocator, new: []const u8, discords: []const u8, home: []const u8) !void {
+    const from = try openResources(gpa, discords) orelse return error.NoStarter;
+    defer _ = FreeLibrary(from);
+    var copy: Copy = .{ .update = BeginUpdateResourceW(try wide(gpa, new), .FALSE) orelse return error.UpdateFailed };
+    for ([_]usize{ RT_ICON, RT_GROUP_ICON, RT_RCDATA }) |kind| _ = EnumResourceNamesW(from, kind, copyName, &copy);
+    const ours: usize = @intFromPtr(our_resource);
+    if (UpdateResourceW(copy.update, RT_RCDATA, ours, 0, home.ptr, @intCast(home.len)) == .FALSE) copy.failed = true;
+    if (try findCapability(gpa, discords)) |text|
+        if (UpdateResourceW(copy.update, RT_RCDATA, @intFromPtr(L("CAPABILITY")), 0, text.ptr, @intCast(text.len)) == .FALSE) {
+            copy.failed = true;
+        };
+    if (EndUpdateResourceW(copy.update, if (copy.failed) .TRUE else .FALSE) == .FALSE or copy.failed) return error.UpdateFailed;
+}
+
+fn copyName(module: ?HMODULE, kind: usize, name: usize, copy: *Copy) callconv(.winapi) BOOL {
+    if (EnumResourceLanguagesW(module.?, kind, name, copyOne, copy) == .FALSE) copy.failed = true;
+    return .TRUE;
+}
+
+fn copyOne(module: ?HMODULE, kind: usize, name: usize, lang: u16, copy: *Copy) callconv(.winapi) BOOL {
+    const ok = if (FindResourceExW(module, kind, name, lang)) |found| blk: {
+        const data = LockResource(LoadResource(module, found) orelse break :blk false) orelse break :blk false;
+        break :blk UpdateResourceW(copy.update, kind, name, lang, data, SizeofResource(module, found)) != .FALSE;
+    } else false;
+    if (!ok) copy.failed = true;
+    return .TRUE;
+}
+
+/// "discord-launcher-capability-version=2;", as Discord's file has it.
+fn findCapability(gpa: Allocator, path: []const u8) !?[]const u8 {
+    const h = CreateFileW(try wide(gpa, path), 0x80000000, 7, null, 3, 0, null);
+    if (@intFromPtr(h) == INVALID_HANDLE) return error.NoStarter;
+    defer _ = CloseHandle(h);
+    var size: i64 = 0;
+    if (GetFileSizeEx(h, &size) == .FALSE or size > 64 << 20) return error.NoStarter;
+    const bytes = try gpa.alloc(u8, @intCast(size));
+    var n: DWORD = 0;
+    if (ReadFile(h, bytes.ptr, @intCast(bytes.len), &n, null) == .FALSE or n != bytes.len) return error.NoStarter;
+    const start_ = std.mem.indexOf(u8, bytes, capability) orelse return null;
+    const end = std.mem.indexOfScalarPos(u8, bytes[0..@min(bytes.len, start_ + 64)], start_, ';') orelse return null;
+    return bytes[start_ .. end + 1];
+}
+
+extern "kernel32" fn GetFileSizeEx(h: HANDLE, size: *i64) callconv(.winapi) BOOL;
+extern "kernel32" fn ReadFile(h: HANDLE, buf: [*]u8, len: DWORD, read: *DWORD, overlapped: ?*anyopaque) callconv(.winapi) BOOL;
+
 // --- shortcut ---
 
 const GUID = extern struct { a: u32, b: u16, c: u16, d: [8]u8 };

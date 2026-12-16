@@ -4,7 +4,7 @@
 //! Everything lives in one folder, by default %APPDATA%\helicord or
 //! ~/.local/share/helicord. installed.json there records the version and the hash of every file we put in it; any
 //! other file (settings.json, logs, plugins\) is the user's and is never touched, except by a
-//! purge. Nothing under the Discord folder is ever written.
+//! purge. In Discord's folder one file changes: its starter, Discord.exe (windows.zig, Starter).
 //!
 //! A change is staged in .update-<n>\ first and then moved into place one
 //! rename at a time, with a journal. If a step fails, or the process dies,
@@ -64,7 +64,7 @@ pub const Manifest = struct {
 
 pub const Paths = struct {
     home: []const u8,
-    /// Only ever read. "" when it isn't known (Linux).
+    /// "" when it isn't known (Linux).
     discord: []const u8,
     /// Linux, where it can be anywhere: what the search found.
     found: ?finder.Found = null,
@@ -74,6 +74,8 @@ pub const Paths = struct {
     payload: []const u8,
     /// Null: leave the menu alone.
     start_menu: ?[]const u8,
+    /// Take the place of Discord's starter.
+    take_starter: bool = !linux,
     update_source: ?[]const u8,
 
     /// The defaults, or the HELICORD_* variables.
@@ -90,6 +92,8 @@ pub const Paths = struct {
             .update_source = env.get("HELICORD_UPDATE_URL") orelse default_update_source,
         };
         p.chosen = p.discord.len > 0;
+        // Same for Discord's starter, unless it's said which Discord.
+        p.take_starter = !linux and (home == null or p.chosen);
         if (linux) {
             p.found = finder.find(io, gpa, env, p.home) catch null;
             if (p.found) |f| p.discord = f.folder;
@@ -123,6 +127,8 @@ pub const Status = struct {
     installed: ?[]const u8,
     /// Installed files that are missing or differ from the record.
     damaged: usize,
+    /// Installed, but Discord's own starter is back: an update did that.
+    displaced: bool = false,
 };
 
 pub const Available = struct {
@@ -186,6 +192,8 @@ pub const Setup = struct {
                 if (!std.mem.eql(u8, &got.sha256, f.sha256)) st.damaged += 1;
             }
         } else if (exists(s.io, home, os.core_name)) st.installed = "";
+        if (!linux and s.paths.take_starter and st.installed != null)
+            st.displaced = ((try s.starter()).state() catch .missing) == .discords;
         return st;
     }
 
@@ -382,7 +390,7 @@ pub const Setup = struct {
     }
 
     fn refuseHome(s: *Setup) Error {
-        return s.fail("{s} is inside Discord's folder. Helicord never writes there.", .{s.paths.home});
+        return s.fail("{s} is inside Discord's folder. Helicord needs a folder of its own.", .{s.paths.home});
     }
 
     fn closeHome(s: *Setup, home: Home) void {
@@ -590,6 +598,14 @@ pub const Setup = struct {
 
         s.message = try std.fmt.allocPrint(s.gpa, "Helicord {s} is installed.", .{m.version});
         s.saveDiscord(home);
+        if (!linux and s.paths.take_starter) if (s.takeStarter()) |_| {
+            // Discord's own shortcuts do it now.
+            if (s.paths.start_menu) |menu| Dir.cwd().deleteFile(s.io, try join(s.gpa, &.{ menu, os.shortcut_name })) catch {};
+            return;
+        } else |err| switch (err) {
+            error.NoStarter => {}, // no Discord yet
+            else => s.message = try std.fmt.allocPrint(s.gpa, "{s} Discord.exe could not be replaced ({t}), so start Discord with the Helicord shortcut.", .{ s.message, err }),
+        };
         s.writeShortcut() catch {
             s.message = try std.fmt.allocPrint(s.gpa, "{s} The {s} could not be made; start {s}.", .{ s.message, os.menu_text, try s.homePath(os.launcher_name) });
         };
@@ -600,6 +616,14 @@ pub const Setup = struct {
     fn saveDiscord(s: *Setup, home: Dir) void {
         const f = s.paths.found orelse return;
         if (s.paths.chosen) home.writeFile(s.io, .{ .sub_path = finder.saved_name, .data = f.folder }) catch {};
+    }
+
+    fn starter(s: *Setup) !os.Starter {
+        return .at(s.gpa, s.paths.discord);
+    }
+
+    fn takeStarter(s: *Setup) !void {
+        try (try s.starter()).take(try s.homePath(os.launcher_name), try absolute(s.gpa, s.io, s.paths.home));
     }
 
     fn writeShortcut(s: *Setup) !void {
@@ -620,9 +644,17 @@ pub const Setup = struct {
     /// Removes what the record lists. `purge` also removes settings, logs and plugins.
     pub fn uninstall(s: *Setup, purge: bool) Error!void {
         const home = try s.openHome(false) orelse return s.fail("Helicord isn't installed.", .{});
+        var note: []const u8 = "";
         {
             defer s.closeHome(home);
+            // First, so a Discord.exe that can't be put back keeps what it needs.
+            var kept = false;
+            if (!linux and s.paths.take_starter) (try s.starter()).giveBack() catch |err| switch (err) {
+                error.NoOriginal => kept = true,
+                else => return s.fail("Discord's own Discord.exe could not be put back ({t}). Nothing was changed. Quit Discord and try again.", .{err}),
+            };
             try s.uninstallFrom(home.dir);
+            if (kept) note = " Discord's original Discord.exe is gone; reinstall Discord to get it back.";
             // By name, not the whole folder: HELICORD_HOME could be anything.
             if (purge) for ([_][]const u8{ "plugins", settings_name, dont_warn_name, finder.saved_name, "helicord.log", "launcher.log" }) |name|
                 home.dir.deleteTree(s.io, name) catch {};
@@ -631,10 +663,10 @@ pub const Setup = struct {
             Dir.cwd().deleteFile(s.io, try join(s.gpa, &.{ menu, os.shortcut_name })) catch {};
         // Only goes when nothing is left in it.
         Dir.cwd().deleteDir(s.io, s.paths.home) catch {
-            s.message = try std.fmt.allocPrint(s.gpa, "Helicord was removed. Other files are still in {s}.", .{s.paths.home});
+            s.message = try std.fmt.allocPrint(s.gpa, "Helicord was removed. Other files are still in {s}.{s}", .{ s.paths.home, note });
             return;
         };
-        s.message = "Helicord was removed.";
+        s.message = try std.mem.concat(s.gpa, u8, &.{ "Helicord was removed.", note });
     }
 
     fn uninstallFrom(s: *Setup, home: Dir) Error!void {

@@ -62,6 +62,11 @@ pub fn waitForPid(io: Io, pid: u32) void {
     log("process {d} still running after 30 s, starting anyway", .{pid});
 }
 
+/// Only Windows has a starter to take the place of.
+pub fn starterHome(_: std.mem.Allocator) ?[]const u8 {
+    return null;
+}
+
 pub const Child = struct {
     io: Io,
     process: std.process.Child,

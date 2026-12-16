@@ -91,6 +91,7 @@ private:
         if (state_.is_installed) {
             installed = state_.installed[0] ? wxString::FromUTF8(state_.installed) : wxString("Unknown version");
             if (state_.damaged) installed += ", damaged";
+            else if (state_.displaced) installed += ", turned off by a Discord update";
         }
         installed_->SetLabelText(installed);
         available_->SetLabelText(state_.available[0] ? wxString::FromUTF8(state_.available) : wxString("No files to install"));
