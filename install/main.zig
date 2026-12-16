@@ -15,6 +15,8 @@ const usage =
     \\  update       download and install it
     \\
     \\  --purge              uninstall: remove settings, logs and plugins too
+    \\  --report             check, update: for the copy this exe is in, and write how it
+    \\                       went to update.json there
     \\  --from <url|path>    check, update: the release's .json file
     \\  --home <dir>         where Helicord goes (%APPDATA%\helicord, ~/.local/share/helicord)
     \\  --payload <dir>      the release folder (where this exe is)
@@ -57,10 +59,16 @@ fn run(gpa: std.mem.Allocator, io: Io, env: *std.process.Environ.Map, args: []co
         .{ "--discord", "HELICORD_DISCORD" },
     };
     var purge = false;
+    var report = false;
     var i: usize = 2;
     next: while (i < args.len) : (i += 1) {
         if (std.mem.eql(u8, args[i], "--purge") and command == .uninstall) {
             purge = true;
+            continue;
+        }
+        if (std.mem.eql(u8, args[i], "--report") and (command == .check or command == .update)) {
+            report = true;
+            try env.put("HELICORD_HOME", try std.process.executableDirPathAlloc(io, gpa));
             continue;
         }
         for (options) |o| if (std.mem.eql(u8, args[i], o[0]) and i + 1 < args.len) {
@@ -79,18 +87,28 @@ fn run(gpa: std.mem.Allocator, io: Io, env: *std.process.Environ.Map, args: []co
         else => return err,
     };
     var s: setup.Setup = .{ .gpa = gpa, .io = io, .paths = paths, .env = env };
+    var outcome: Report = .{ .state = .current };
     const result = switch (command) {
         .status => status(&s, out),
         .install => s.install(),
         .uninstall => s.uninstall(purge),
-        .check => if (s.check()) |_| {} else |err| err,
-        .update => s.update(),
+        .check => if (s.check()) |a| {
+            if (a.newer) outcome = .{ .state = .available, .version = a.manifest.version };
+        } else |err| err,
+        .update => if (s.update()) |v| {
+            if (v) |new| outcome = .{ .state = .installed, .version = new };
+        } else |err| err,
     };
     var code: u8 = 0;
     result catch |err| switch (err) {
         error.Failed => code = 1,
         else => return err,
     };
+    if (report) {
+        if (code != 0) outcome.state = .failed;
+        outcome.message = s.message;
+        writeReport(gpa, io, paths.home, outcome) catch return 1;
+    }
     if (s.message.len > 0) try out.print("{s}\n", .{s.message});
     if (code == 0 and (command == .install or command == .update)) {
         const st = s.status() catch return code;
@@ -100,6 +118,21 @@ fn run(gpa: std.mem.Allocator, io: Io, env: *std.process.Environ.Map, args: []co
             try out.print("Discord {s} isn't supported yet, so it will start without Helicord.\n", .{st.phoenix[0].version});
     }
     return code;
+}
+
+/// What core/updates.zig and the launcher read.
+const Report = struct {
+    state: enum { current, available, installed, failed },
+    version: []const u8 = "",
+    message: []const u8 = "",
+};
+
+/// Renamed into place, so nobody reads half of one.
+fn writeReport(gpa: std.mem.Allocator, io: Io, home: []const u8, r: Report) !void {
+    const path = try std.fs.path.join(gpa, &.{ home, setup.report_name });
+    const tmp = try std.mem.concat(gpa, u8, &.{ path, ".tmp" });
+    try Io.Dir.cwd().writeFile(io, .{ .sub_path = tmp, .data = try std.json.Stringify.valueAlloc(gpa, r, .{}) });
+    try setup.os.rename(gpa, io, tmp, path);
 }
 
 fn badUsage(out: *Io.Writer) !u8 {

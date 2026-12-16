@@ -91,7 +91,7 @@ pub fn main(init: std.process.Init) !void {
     // After Discord is on its way, so nobody has to answer to get it.
     // Without our folder there's nothing to say: someone deleted it, and nothing could remember the answer.
     if (!matched and log_file != null) if (id) |i|
-        sayUnsupported(io, gpa, here, discord.version, i) catch |err| log("could not show the message: {t}", .{err});
+        unsupported(io, gpa, here, discord.version, i) catch |err| log("could not show the message: {t}", .{err});
     if (dev) child.waitForExit();
 }
 
@@ -118,6 +118,56 @@ const dont_warn = "dont-warn.txt";
 fn warnAgain(io: Io, gpa: std.mem.Allocator, here: []const u8) void {
     const path = std.fs.path.join(gpa, &.{ here, dont_warn }) catch return;
     Dir.cwd().deleteFile(io, path) catch |err| if (err != error.FileNotFound) log("could not delete {s}: {t}", .{ dont_warn, err });
+}
+
+/// The core isn't there to look for an update, and now one would help most.
+fn unsupported(io: Io, gpa: std.mem.Allocator, here: []const u8, discord: ?[]const u8, id: build_id.Identity) !void {
+    const found = lookForUpdate(io, gpa, here) catch |err| blk: {
+        log("could not look for an update: {t}", .{err});
+        break :blk null;
+    };
+    const r = found orelse return sayUnsupported(io, gpa, here, discord, id);
+    log("update: {t} {s}", .{ r.state, r.version });
+    const installed = r.state == .installed;
+    // A newer Helicord doesn't have to know this Discord either.
+    if (r.state != .available and !(installed and findBuild(io, gpa, here, id) != null)) return sayUnsupported(io, gpa, here, discord, id);
+    _ = try os.ask(io, gpa, .{
+        .title = "Helicord",
+        .heading = try std.fmt.allocPrint(gpa, "Helicord {s} is {s}", .{ r.version, if (installed) "installed" else "available" }),
+        .text = if (installed)
+            "It supports this version of Discord. Quit Discord and start it again to load it."
+        else
+            "The installed one doesn't support this version of Discord. Run helicord-setup to update.",
+        .other = "Later",
+    });
+}
+
+const Report = struct { state: enum { current, available, installed, failed }, version: []const u8 = "" };
+
+/// Have the installer check or update, as the Helicord page's setting says (core/updates.zig).
+/// Null when that's not to look.
+fn lookForUpdate(io: Io, gpa: std.mem.Allocator, here: []const u8) !?Report {
+    const Settings = struct { updates: []const u8 = "notify" };
+    const mode = if (Dir.cwd().readFileAlloc(io, try std.fs.path.join(gpa, &.{ here, "settings.json" }), gpa, .limited(1 << 20))) |text|
+        (std.json.parseFromSliceLeaky(Settings, gpa, text, .{ .ignore_unknown_fields = true }) catch Settings{}).updates
+    else |_|
+        "notify";
+    if (dev or std.mem.eql(u8, mode, "off")) return null;
+    const command = if (std.mem.eql(u8, mode, "auto")) "update" else "check";
+    const report = try std.fs.path.join(gpa, &.{ here, "update.json" });
+    Dir.cwd().deleteFile(io, report) catch {};
+    const exe = try std.fs.path.join(gpa, &.{ here, "helicord-install" ++ os.program_suffix });
+    var child = try std.process.spawn(io, .{
+        .argv = &.{ exe, command, "--report" },
+        .stdin = .ignore,
+        .stdout = .ignore,
+        .stderr = .ignore,
+        .create_no_window = true,
+    });
+    _ = try child.wait(io);
+    const text = try Dir.cwd().readFileAlloc(io, report, gpa, .limited(64 << 10));
+    Dir.cwd().deleteFile(io, report) catch {};
+    return try std.json.parseFromSliceLeaky(Report, gpa, text, .{ .ignore_unknown_fields = true });
 }
 
 fn sayUnsupported(io: Io, gpa: std.mem.Allocator, here: []const u8, version_: ?[]const u8, id: build_id.Identity) !void {

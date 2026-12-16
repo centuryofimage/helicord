@@ -151,28 +151,37 @@ left alone unless `--discord` says which one. To try that, make a folder with a
 
 `helicord-install check` and `update`, and the window's "Check for updates", read the `.json` file from
 a URL or path, compare versions, download the zip named in it from the same place, check its size
-and sha256, unpack it, check every file in it, and install as above. Nothing checks by itself.
+and sha256, unpack it, check every file in it, and install as above.
 
-The location is `default_update_source` in `install/setup.zig`. It's unset, so the window hides the
-button. `--from` and `HELICORD_UPDATE_URL` override it. To try it:
+Discord itself checks too (`core/updates.zig`): 20 seconds after it starts and then every six hours,
+or from the button on the Helicord page's Updates tab. There the user also picks what happens by
+itself, `"updates"` in `settings.json`:
+
+| | |
+|---|---|
+| `notify` (default) | a notice in the corner offers the new version |
+| `auto` | it's installed, then the notice offers to restart Discord |
+| `off` | nothing, only the button |
+
+The core doesn't connect to anything: it runs `helicord-install check --report` or `update --report`,
+which writes what came of it to `update.json` beside it. So TLS stays out of Discord's process. Windows
+uses WinHTTP, Linux Zig's own TLS with the system's certificates. The new version loads when Discord
+restarts. When the launcher has no build file for the installed Discord, it looks for an update too,
+before saying that this version isn't supported. Dev runs never check by themselves.
+
+The location is `default_update_source` in `install/setup.zig`. `--from` and `HELICORD_UPDATE_URL`
+override it. To try it:
 
     helicord-install update --from local\dist\helicord-windows-x64.json --home T\home
 
 Only https is accepted (plain http only for localhost). The request carries `helicord-update/<version>`
 as its User-Agent and nothing else about the user.
 
-### To go live
+### Still open
 
-1. Pick a first version and make a release from a clean commit.
-2. Upload the zip and the `.json` as assets of a GitHub release. The repository has to be public, or
-   the files need another public place.
-3. Set `default_update_source` to
-   `https://github.com/centuryofimage/helicord/releases/latest/download/helicord-windows-x64.json`
-   before building that release; installed copies only know the location they were built with. The
-   zip's name resolves next to it.
-4. Decide on signing. The sha256 comes from the same place as the zip, so it protects against a
-   damaged download, not against someone who can change the release. An Ed25519 signature over the
-   `.json`, with the public key in the installer, would (`std.crypto.sign.Ed25519`); it's easiest to
-   add before the first release. Separately, unsigned exes get a SmartScreen warning, and a launcher
-   that loads a DLL into another process may be flagged by antivirus; a code signing certificate
-   helps with the first.
+Decide on signing. The sha256 comes from the same place as the zip, so it protects against a damaged
+download, not against someone who can change the release. An Ed25519 signature over the `.json`,
+with the public key in the installer, would (`std.crypto.sign.Ed25519`); copies installed before
+that won't check it. With `auto`, such a change would reach people without a question. Separately,
+unsigned exes get a SmartScreen warning, and a launcher that loads a DLL into another process may be
+flagged by antivirus; a code signing certificate helps with the first.

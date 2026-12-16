@@ -120,6 +120,8 @@ const Hitbox = extern struct {
 };
 /// `HitboxBehavior::Normal`: doesn't block what's under us.
 const behavior_normal = 0;
+/// `HitboxBehavior::BlockMouse`: nothing under us is hovered or clicked.
+const behavior_block = 1;
 
 var insert_hitbox_fn: *const fn (out: *Hitbox, window: *anyopaque, bounds: *const [4]f32, behavior: u8) callconv(.c) *Hitbox = undefined;
 var hit_test_off: usize = 0;
@@ -155,8 +157,17 @@ pub fn refresh(_: Ui, w: usize) void {
 
 /// Put a hitbox over `bounds` (window coordinates). Only during prepaint.
 pub fn insertHitbox(w: *anyopaque, bounds: [4]f32) u64 {
+    return insert(w, bounds, behavior_normal);
+}
+
+/// One that keeps the mouse from what's under it.
+pub fn insertBlockingHitbox(w: *anyopaque, bounds: [4]f32) u64 {
+    return insert(w, bounds, behavior_block);
+}
+
+fn insert(w: *anyopaque, bounds: [4]f32, behavior: u8) u64 {
     var out: Hitbox = undefined;
-    _ = insert_hitbox_fn(&out, w, &bounds, behavior_normal);
+    _ = insert_hitbox_fn(&out, w, &bounds, behavior);
     return out.id;
 }
 

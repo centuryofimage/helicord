@@ -50,15 +50,30 @@ pub const Panel = struct {
 /// drawing changed.
 pub fn settle(on_ui: Ui) bool {
     var changed = false;
+    settling = true;
+    defer settling = false;
     for (0..4) |_| {
+        stale = false;
         const drawn = ui.frame(on_ui, build);
         const h = root.content_size.y;
         const grew = h != height;
         height = h;
-        if (!drawn and !grew) break;
+        if (!drawn and !grew and !stale) break;
         changed = true;
     }
     return changed;
+}
+
+/// In `settle`, where a button's action may call `refresh`. microui can't
+/// start a frame inside another.
+var settling = false;
+/// `refresh` was called during this frame, so it needs one more.
+var stale = false;
+
+/// For a change that no event brought. The caller redraws the window.
+pub fn refresh(on_ui: Ui) void {
+    stale = true;
+    if (started and !settling) _ = settle(on_ui);
 }
 
 /// Our GPUI hitbox from the last prepaint.

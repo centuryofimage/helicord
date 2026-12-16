@@ -30,6 +30,7 @@ const plugins = @import("plugins.zig");
 const user_settings = @import("user_settings.zig");
 const settings_page = @import("ui/settings_page.zig");
 const input = @import("ui/input.zig");
+const notice = @import("ui/notice.zig");
 const slots = @import("slots.zig");
 const outgoing = @import("outgoing.zig");
 const events = @import("events.zig");
@@ -67,6 +68,7 @@ comptime {
 fn initOnMainThread() void {
     log.open();
     log.info("helicord core starting", .{});
+    startSign();
     const on_ui = thread.starting();
     if (start(on_ui) != 0) return;
     ui_thread.ensure(on_ui);
@@ -80,8 +82,27 @@ fn initOnMainThread() void {
 export fn helicord_init(_: ?*anyopaque) callconv(.c) u32 {
     log.open();
     log.info("helicord core starting", .{});
+    startSign();
     defer thread.started();
     return start(thread.starting());
+}
+
+/// A thread that does nothing but have a name. Discord's crash reports list the
+/// threads, so whoever reads one sees that the client was modded. Not after a
+/// reload: the first core is never unloaded, so its thread is still there.
+fn startSign() void {
+    const Sign = struct {
+        fn run() void {
+            os.nameThread("helicord-discord-devs-pls-ignore");
+            os.park();
+        }
+    };
+    // Not smaller: on Linux, Discord's thread-local data has to fit in it too.
+    const t = std.Thread.spawn(.{ .stack_size = 1 << 20 }, Sign.run, .{}) catch |err| {
+        log.info("sign thread: not started ({t})", .{err});
+        return;
+    };
+    t.detach();
 }
 
 /// Called by the core this one replaces, on the UI thread between frames
@@ -134,6 +155,7 @@ fn start(on_ui: thread.Ui) u32 {
     if (has(b, "user_settings", "plugins can't read Discord's settings"))
         user_settings.start(b, &at) catch log.info("user settings: could not hook user_settings.state_read", .{});
     plugins.startAll(on_ui);
+    if (ui) notice.start(on_ui);
     if (b.events.dispatch_apply.known()) events.start(b, &at, &plugins.wantsEvent, &plugins.editsEvent, &plugins.editEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
     outgoing.start(b, &at, .{ .hides_typing = &plugins.hidesTyping, .edit_message = &plugins.editMessage });
     if (!ui) return 0;

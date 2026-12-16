@@ -1,6 +1,6 @@
 //! Saved settings: settings.json beside helicord.dll, shaped like Vencord's,
 //!
-//!     { "plugins": { "MemberCount": { "enabled": true, "voiceActivity": false } } }
+//!     { "updates": "notify", "plugins": { "MemberCount": { "enabled": true, "voiceActivity": false } } }
 //!
 //! so each plugin's options sit next to its `enabled`. The parsed tree is
 //! kept, and entries of plugins that aren't loaded are written back as they were.
@@ -63,6 +63,19 @@ pub fn getInt(on_ui: thread.Ui, plugin: []const u8, key: []const u8) ?i64 {
 pub fn getString(on_ui: thread.Ui, plugin: []const u8, key: []const u8) ?[]const u8 {
     const v = get(on_ui, plugin, key) orelse return null;
     return if (v == .string) v.string else null;
+}
+
+/// One of Helicord's own settings. `updates` is also read by the launcher.
+pub fn getOwn(_: thread.Ui, key: []const u8) ?[]const u8 {
+    const v = root.object.get(key) orelse return null;
+    return if (v == .string) v.string else null;
+}
+
+pub fn setOwn(_: thread.Ui, comptime key: []const u8, value: []const u8) void {
+    const a = arena.allocator();
+    const copy = a.dupe(u8, value) catch return;
+    root.object.put(a, key, .{ .string = copy }) catch return;
+    save();
 }
 
 /// Set and save. Strings are copied.

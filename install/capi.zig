@@ -119,7 +119,7 @@ export fn heli_run(action: Action, message: *Text) c_int {
         .check => if (s.check()) |a| {
             if (a.newer) code = 2;
         } else |err| err,
-        .update => s.update(),
+        .update => if (s.update()) |_| {} else |err| err,
         .launch => s.launch(),
     }) catch |err| return report(message, &s, err);
     put(message, s.message);

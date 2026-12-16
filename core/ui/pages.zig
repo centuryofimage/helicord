@@ -9,6 +9,7 @@ const ui = @import("mu.zig");
 const w = @import("widgets.zig");
 const plugins = @import("../plugins.zig");
 const actions = @import("../actions.zig");
+const updates = @import("../updates.zig");
 const log = @import("../log.zig");
 const thread = @import("../thread.zig");
 const mu = ui.mu;
@@ -20,7 +21,7 @@ const Ui = thread.Ui;
 pub var client_version: []const u8 = "?";
 pub var discord_build: []const u8 = "?";
 
-const Tab = enum { plugins, about };
+const Tab = enum { plugins, updates, about };
 const Filter = enum { all, enabled, disabled };
 
 var tab: Tab = .plugins;
@@ -35,12 +36,14 @@ pub fn build(on_ui: Ui, c: Ctx) void {
     if (open) |i| return plugin(on_ui, c, i);
     const r = w.row(c, 32);
     ui.text(c, "Helicord", &text.title, r.x, r.y + 3, colors.text_);
-    const labels = [_][]const u8{ "Plugins", "About" };
-    const widths = w.buttonWidth(labels[0]) + w.buttonWidth(labels[1]) + 8;
+    const labels = [_][]const u8{ "Plugins", "Updates", "About" };
+    var widths: c_int = 8 * (labels.len - 1);
+    for (labels) |l| widths += w.buttonWidth(l);
     if (w.segments(c, "tab", r.x + r.w - widths, r.y, &labels, @backingInt(tab))) |t| tab = @fromBackingInt(@intCast(t));
     w.space(c, 12);
     switch (tab) {
         .plugins => pluginList(on_ui, c),
+        .updates => updatePage(on_ui, c),
         .about => about(c),
     }
 }
@@ -243,6 +246,46 @@ fn option(on_ui: Ui, c: Ctx, p: *const Plugin, k: usize) void {
     }
 }
 
+// ---- Updates -------------------------------------------------------------
+
+fn updatePage(on_ui: Ui, c: Ctx) void {
+    var buf: [128]u8 = undefined;
+    const v = updates.version();
+    const status: []const u8 = switch (updates.state) {
+        .unknown => std.fmt.bufPrint(&buf, "Helicord {s}", .{client_version}) catch "",
+        .checking => "Looking for a new version...",
+        .current => std.fmt.bufPrint(&buf, "Helicord {s} is the newest version.", .{client_version}) catch "",
+        .available => std.fmt.bufPrint(&buf, "Helicord {s} is available. This is {s}.", .{ v, client_version }) catch "",
+        .installing => "Downloading and installing...",
+        .installed => std.fmt.bufPrint(&buf, "Helicord {s} is installed. It loads when Discord restarts.", .{v}) catch "",
+        .failed => updates.message(),
+    };
+    paragraph(c, status, if (updates.state == .failed) colors.red else colors.text_);
+    w.space(c, 8);
+    const r = w.row(c, 34);
+    const label: []const u8 = switch (updates.state) {
+        .available => "Download and install",
+        .installed => "Restart Discord",
+        else => "Check for updates",
+    };
+    if (!updates.busy() and w.button(c, label, .{ .x = r.x, .y = r.y, .w = w.buttonWidth(label), .h = 34 })) switch (updates.state) {
+        .available => updates.install(on_ui),
+        .installed => actions.restart(),
+        else => updates.check(on_ui),
+    };
+
+    heading(c, "Automatic updates");
+    const choices = [_]struct { updates.Mode, []const u8 }{
+        .{ .auto, "Install new versions by itself, and say when one is ready" },
+        .{ .notify, "Only say when there's a new version" },
+        .{ .off, "Never look for one by itself" },
+    };
+    for (choices, 0..) |choice, i| {
+        if (w.radio(c, "updates", i, choice[1], updates.mode(on_ui) == choice[0])) updates.setMode(on_ui, choice[0]);
+    }
+    paragraph(c, "Looks on GitHub shortly after Discord starts and every six hours. GitHub sees your IP address and the installed Helicord version.", colors.muted);
+}
+
 // ---- About ---------------------------------------------------------------
 
 fn about(c: Ctx) void {
@@ -273,6 +316,10 @@ pub fn showForPreview(on_ui: Ui, which: []const u8) void {
     tab = .plugins;
     if (std.mem.eql(u8, which, "about")) {
         tab = .about;
+        return;
+    }
+    if (std.mem.eql(u8, which, "updates")) {
+        tab = .updates;
         return;
     }
     for (plugins.all(), 0..) |p, i| if (std.mem.eql(u8, p.name, which)) show(on_ui, i);

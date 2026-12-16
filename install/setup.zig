@@ -28,8 +28,9 @@ const Dir = std.Io.Dir;
 pub const version: []const u8 = @import("version").string;
 
 /// Where updates are published: the URL (or path) of a release's .json file.
-/// Unset until there is such a place; HELICORD_UPDATE_URL or --from override it.
-const default_update_source: ?[]const u8 = null;
+/// HELICORD_UPDATE_URL or --from override it.
+const default_update_source: ?[]const u8 = "https://github.com/centuryofimage/helicord/releases/latest/download/helicord-" ++
+    (if (linux) "linux" else "windows") ++ "-x64.json";
 
 const user_agent = "helicord-update/" ++ version;
 pub const record_name = "installed.json";
@@ -38,6 +39,8 @@ pub const manifest_name = "manifest.json";
 const settings_name = "settings.json";
 /// The launcher's "Don't show again" (launcher/main.zig).
 const dont_warn_name = "dont-warn.txt";
+/// How a check or update that Discord or the launcher started went (main.zig, `--report`).
+pub const report_name = "update.json";
 const journal_name = "journal.json";
 const work_prefix = ".update-";
 const max_manifest = 1 << 20;
@@ -82,7 +85,7 @@ pub const Paths = struct {
     /// The defaults, or the HELICORD_* variables.
     pub fn fromEnv(gpa: Allocator, io: Io, env: *const std.process.Environ.Map) !Paths {
         const places = try os.places(gpa, env);
-        const home = env.get("HELICORD_HOME");
+        const home = if (env.get("HELICORD_HOME")) |h| (if (samePath(h, places.home)) null else h) else null;
         var p: Paths = .{
             .home = home orelse places.home,
             .discord = env.get("HELICORD_DISCORD") orelse "",
@@ -156,6 +159,8 @@ pub const Setup = struct {
     /// After a call: what happened, or what went wrong, for the user.
     message: []const u8 = "",
     fault: ?Fault = null,
+    /// Replace files Discord has open too: it keeps the old ones until it's restarted.
+    while_running: bool = false,
 
     fn fail(s: *Setup, comptime fmt: []const u8, args: anytype) Error {
         s.message = try std.fmt.allocPrint(s.gpa, fmt, args);
@@ -536,6 +541,7 @@ pub const Setup = struct {
             const path = try s.homePath(step.path);
             // Our own exe is in use by us; Windows lets it be renamed.
             if (std.ascii.eqlIgnoreCase(path, self)) continue;
+            if (s.while_running) continue;
             if (os.inUse(s.gpa, path) catch false) return s.fail(
                 "{s} is in use. Quit Discord (also from the tray), close any Helicord message and try again. Nothing was changed.",
                 .{step.path},
@@ -678,7 +684,7 @@ pub const Setup = struct {
             try s.uninstallFrom(home.dir);
             if (kept) note = " Discord's original Discord.exe is gone; reinstall Discord to get it back.";
             // By name, not the whole folder: HELICORD_HOME could be anything.
-            if (purge) for ([_][]const u8{ "plugins", settings_name, dont_warn_name, finder.saved_name, "helicord.log", "launcher.log" }) |name|
+            if (purge) for ([_][]const u8{ "plugins", settings_name, dont_warn_name, report_name, finder.saved_name, "helicord.log", "launcher.log" }) |name|
                 home.dir.deleteTree(s.io, name) catch {};
         }
         if (s.paths.start_menu) |menu|
@@ -745,10 +751,11 @@ pub const Setup = struct {
         return .{ .manifest = m, .newer = newer };
     }
 
-    /// Download and install what `check` finds, if it's newer.
-    pub fn update(s: *Setup) Error!void {
+    /// Download and install what `check` finds, if it's newer. Returns the
+    /// version installed, or null if there was nothing to do.
+    pub fn update(s: *Setup) Error!?[]const u8 {
         const available = try s.check();
-        if (!available.newer) return;
+        if (!available.newer) return null;
         const archive = available.manifest.archive.?;
         const source = s.paths.update_source.?;
         // The archive sits next to the manifest.
@@ -769,7 +776,10 @@ pub const Setup = struct {
             return s.fail("{s} has no Helicord files in it.", .{archive.name});
         if (!std.mem.eql(u8, payload.manifest.version, available.manifest.version))
             return s.fail("{s} holds version {s}, not {s}.", .{ archive.name, payload.manifest.version, available.manifest.version });
+        s.while_running = true;
+        defer s.while_running = false;
         try s.installFrom(home.dir, payload);
+        return payload.manifest.version;
     }
 
     fn fetch(s: *Setup, source: []const u8, limit: usize) Error![]u8 {
@@ -833,7 +843,7 @@ fn validPath(path: []const u8) bool {
     }
     if (std.ascii.startsWithIgnoreCase(path, "plugins/")) return false;
     if (std.ascii.endsWithIgnoreCase(path, ".log")) return false;
-    for ([_][]const u8{ record_name, settings_name, dont_warn_name, finder.saved_name }) |name| if (std.ascii.eqlIgnoreCase(path, name)) return false;
+    for ([_][]const u8{ record_name, settings_name, dont_warn_name, report_name, finder.saved_name }) |name| if (std.ascii.eqlIgnoreCase(path, name)) return false;
     return true;
 }
 
@@ -847,6 +857,10 @@ fn inside(path: []const u8, parent: []const u8) bool {
         if (!std.ascii.eqlIgnoreCase(got, want)) return false;
     }
     return true;
+}
+
+fn samePath(a: []const u8, b: []const u8) bool {
+    return inside(a, b) and inside(b, a);
 }
 
 fn newerFirst(_: void, a: Phoenix, b: Phoenix) bool {
@@ -869,7 +883,7 @@ test {
 
 test "validPath" {
     for ([_][]const u8{ "helicord.dll", "builds/2.0.101321.toml", "licenses/frida-gum.txt" }) |p| try std.testing.expect(validPath(p));
-    for ([_][]const u8{ "", "/x", "../x", "a/../b", "a//b", "C:/x", "a\\b", "plugins/x.dll", "Plugins/x.dll", "helicord.log", "installed.json", "settings.json", "dont-warn.txt", ".update-0/x", "x." }) |p|
+    for ([_][]const u8{ "", "/x", "../x", "a/../b", "a//b", "C:/x", "a\\b", "plugins/x.dll", "Plugins/x.dll", "helicord.log", "installed.json", "settings.json", "dont-warn.txt", "update.json", ".update-0/x", "x." }) |p|
         try std.testing.expect(!validPath(p));
 }
 

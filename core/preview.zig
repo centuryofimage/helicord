@@ -1,5 +1,5 @@
 //! Draws the Helicord page to an HTML file, without Discord: `zig build
-//! preview -- <out.html> [about | <plugin name>]`. For looking at layout and
+//! preview -- <out.html> [about | updates | <plugin name>]`. For looking at layout and
 //! for screenshots; text is in Segoe UI, close to gg sans in width.
 //!
 //! It runs the same microui frames the core does and turns their commands
@@ -45,9 +45,9 @@ pub fn main(init: std.process.Init) !void {
 
     dc = CreateCompatibleDC(null);
     text.measure_instead = &width;
-    slots.init(&builds.known[0]);
+    slots.init(&builds.known[0].build);
     pages.client_version = "preview";
-    pages.discord_build = builds.known[0].build.version;
+    pages.discord_build = builds.known[0].build.build.version;
     const on_ui = thread.starting();
     plugins.startAll(on_ui);
     pages.showForPreview(on_ui, if (args.len > 2) args[2] else "");

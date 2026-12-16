@@ -68,12 +68,15 @@ const c = struct {
     pub extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int) c_int;
     pub extern "c" fn unsetenv(name: [*:0]const u8) c_int;
     pub extern "c" fn posix_spawnp(pid: *c_int, file: [*:0]const u8, actions: ?*anyopaque, attributes: ?*anyopaque, argv: Argv, env: Argv) c_int;
+    pub extern "c" fn waitpid(pid: c_int, status: ?*c_int, options: c_int) c_int;
     pub extern "c" var environ: Argv;
     pub extern "c" fn eventfd(initial: c_uint, flags: c_int) c_int;
     pub extern "c" fn timerfd_create(clock: c_int, flags: c_int) c_int;
     pub extern "c" fn timerfd_settime(fd: c_int, flags: c_int, new: *const [2]Timespec, old: ?*[2]Timespec) c_int;
     pub extern "c" fn epoll_ctl(epoll: c_int, operation: c_int, fd: c_int, event: ?*const EpollEvent) c_int;
     pub extern "c" fn usleep(us: c_uint) c_int;
+    pub extern "c" fn prctl(option: c_int, ...) c_int;
+    pub extern "c" fn pause() c_int;
 };
 
 const O_RDONLY = 0;
@@ -221,6 +224,16 @@ pub fn hasEnv(name: [:0]const u8) bool {
 
 pub fn setEnv(name: [:0]const u8, value: ?[:0]const u8) void {
     _ = if (value) |v| c.setenv(name, v, 1) else c.unsetenv(name);
+}
+
+/// prctl cuts off a long name; pthread_setname_np refuses it.
+pub fn nameThread(name: [:0]const u8) void {
+    const PR_SET_NAME = 15;
+    _ = c.prctl(PR_SET_NAME, name.ptr);
+}
+
+pub fn park() noreturn {
+    while (true) _ = c.pause();
 }
 
 pub const library_suffix = ".so";
@@ -382,7 +395,7 @@ pub fn exeBase() usize {
 }
 
 pub fn show(path: [:0]const u8) bool {
-    return spawn(&.{ "xdg-open", path });
+    return spawn(&.{ "xdg-open", path }) != null;
 }
 
 pub fn processId() u32 {
@@ -390,14 +403,30 @@ pub fn processId() u32 {
 }
 
 pub fn start(path: [:0]const u8) bool {
-    return spawn(&.{path});
+    return spawn(&.{path}) != null;
 }
 
-fn spawn(args: []const [:0]const u8) bool {
+pub const Helper = struct {
+    pid: c_int,
+
+    pub fn start(path: [:0]const u8, comptime args: []const [:0]const u8) ?Helper {
+        return .{ .pid = spawn(&([_][:0]const u8{path} ++ args[0..args.len].*)) orelse return null };
+    }
+
+    /// Also takes its exit code, or it would stay in the process list.
+    pub fn running(h: Helper) bool {
+        const WNOHANG = 1;
+        return c.waitpid(h.pid, null, WNOHANG) == 0;
+    }
+
+    pub fn close(_: Helper) void {}
+};
+
+fn spawn(args: []const [:0]const u8) ?c_int {
     var argv: [4:null]?[*:0]const u8 = @splat(null);
     for (args, argv[0..args.len]) |arg, *to| to.* = arg;
     var pid: c_int = 0;
-    return c.posix_spawnp(&pid, args[0], null, null, &argv, c.environ) == 0;
+    return if (c.posix_spawnp(&pid, args[0], null, null, &argv, c.environ) == 0) pid else null;
 }
 
 /// Without exit handlers: Discord's other threads are still running.

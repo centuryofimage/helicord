@@ -98,7 +98,16 @@ pub const show = impl.show;
 pub const processId = impl.processId;
 /// Start a program that outlives us.
 pub const start = impl.start;
+/// One that does something for us in the background, without a window.
+/// `running` says until when; `close` once it isn't.
+pub const Helper = impl.Helper;
 pub const exit = impl.exit;
+
+/// Give the calling thread a name, for debuggers and crash dumps. Linux keeps
+/// the first 15 bytes.
+pub const nameThread = impl.nameThread;
+/// Sleep for good.
+pub const park = impl.park;
 
 /// Calls on the thread that opened it, from its own event loop. Where that
 /// loop can't do it alone (`needs_turns`), through a hook that calls `turn`.

@@ -312,6 +312,36 @@ pub fn setEnv(name: [:0]const u8, value: ?[:0]const u8) void {
     _ = SetEnvironmentVariableW(n.of(name) orelse return, if (value) |s| v.of(s) orelse return else null);
 }
 
+extern "kernel32" fn GetCurrentThread() callconv(.winapi) *anyopaque;
+extern "kernel32" fn SetThreadDescription(thread: *anyopaque, name: [*:0]const u16) callconv(.winapi) i32;
+extern "kernel32" fn Sleep(ms: u32) callconv(.winapi) void;
+
+pub fn nameThread(name: [:0]const u8) void {
+    var w: Wide = undefined;
+    _ = SetThreadDescription(GetCurrentThread(), w.of(name) orelse return);
+}
+
+pub fn park() noreturn {
+    while (true) Sleep(std.math.maxInt(u32));
+}
+
+test "thread name" {
+    const k = struct {
+        extern "kernel32" fn GetThreadDescription(thread: *anyopaque, name: *[*:0]u16) callconv(.winapi) i32;
+        extern "kernel32" fn LocalFree(memory: *anyopaque) callconv(.winapi) ?*anyopaque;
+        fn run(same: *bool) void {
+            nameThread("helicord-discord-devs-pls-ignore");
+            var name: [*:0]u16 = undefined;
+            if (GetThreadDescription(GetCurrentThread(), &name) < 0) return;
+            defer _ = LocalFree(name);
+            same.* = std.mem.eql(u16, std.mem.span(name), L("helicord-discord-devs-pls-ignore"));
+        }
+    };
+    var same = false;
+    (try std.Thread.spawn(.{}, k.run, .{&same})).join();
+    try std.testing.expect(same);
+}
+
 pub const library_suffix = ".dll";
 pub const program_suffix = ".exe";
 
@@ -411,6 +441,37 @@ pub fn start(path: [:0]const u8) bool {
     _ = CloseHandle(@ptrFromInt(pi[1]));
     return true;
 }
+
+pub const Helper = struct {
+    process: *anyopaque,
+
+    extern "kernel32" fn WaitForSingleObject(h: *anyopaque, ms: u32) callconv(.winapi) u32;
+
+    pub fn start(path: [:0]const u8, comptime args: []const [:0]const u8) ?Helper {
+        const CREATE_NO_WINDOW = 0x08000000;
+        // The first word is only a name: the program is in `app`.
+        comptime var line: [:0]const u8 = "helper";
+        inline for (args) |a| line = line ++ " " ++ a;
+        // CreateProcessW writes to it.
+        var command = L(line).*;
+        var w: Wide = undefined;
+        var si = std.mem.zeroes(std.os.windows.STARTUPINFOW);
+        si.cb = @sizeOf(std.os.windows.STARTUPINFOW);
+        var pi: [4]usize = undefined;
+        if (CreateProcessW(w.of(path) orelse return null, &command, null, null, .FALSE, CREATE_NO_WINDOW, null, null, &si, &pi) == .FALSE) return null;
+        _ = CloseHandle(@ptrFromInt(pi[1]));
+        return .{ .process = @ptrFromInt(pi[0]) };
+    }
+
+    pub fn running(h: Helper) bool {
+        const WAIT_TIMEOUT = 0x102;
+        return WaitForSingleObject(h.process, 0) == WAIT_TIMEOUT;
+    }
+
+    pub fn close(h: Helper) void {
+        _ = CloseHandle(h.process);
+    }
+};
 
 pub fn exit() noreturn {
     ExitProcess(0);

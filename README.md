@@ -18,7 +18,8 @@ Helicord loads into Discord while it runs. On Windows it takes the place of `Dis
 of the current version, so your usual shortcuts work; uninstalling puts the original back. After an
 update of Discord, run the installer again.
 
-Phoenix is fast moving software and Helicord does not have an updater yet.
+Helicord tells you when there is a new version; the Updates tab on its page in Discord's settings can
+install it, or make that automatic.
 
 ## Plugins
 
