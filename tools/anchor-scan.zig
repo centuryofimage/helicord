@@ -110,7 +110,7 @@ pub fn main(init: std.process.Init) !void {
     std.mem.sort(Hit, hits.items, {}, hitLessThan);
 
     var buf: [64 * 1024]u8 = undefined;
-    var file_writer: std.Io.File.Writer = .init(.stdout(), io, &buf);
+    var file_writer: std.Io.File.Writer = .initStreaming(.stdout(), io, &buf);
     const out = &file_writer.interface;
     try out.print("query\tvia\tsite\tkind\tpoints_to\tdelta\tfunction\n", .{});
     for (hits.items) |h| {

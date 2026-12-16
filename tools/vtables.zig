@@ -45,7 +45,7 @@ pub fn main(init: std.process.Init) !void {
     defer img.deinit(gpa);
 
     var buf: [4096]u8 = undefined;
-    var out = std.Io.File.stdout().writer(io, &buf);
+    var out = std.Io.File.stdout().writerStreaming(io, &buf);
     const w = &out.interface;
 
     var found: usize = 0;

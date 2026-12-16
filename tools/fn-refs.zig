@@ -56,7 +56,7 @@ pub fn main(init: std.process.Init) !void {
     defer img.deinit(gpa);
 
     var buf: [64 * 1024]u8 = undefined;
-    var file_writer: std.Io.File.Writer = .init(.stdout(), io, &buf);
+    var file_writer: std.Io.File.Writer = .initStreaming(.stdout(), io, &buf);
     const out = &file_writer.interface;
     try out.print("depth\tfunction\tsite\tkind\ttarget\twhat\n", .{});
 

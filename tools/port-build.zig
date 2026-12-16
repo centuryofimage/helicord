@@ -127,7 +127,7 @@ pub fn main(init: std.process.Init) !void {
     const by_refs = try matchRefs(gpa, old, new, entries);
 
     var buf: [16 * 1024]u8 = undefined;
-    var file_writer: std.Io.File.Writer = .init(.stdout(), io, &buf);
+    var file_writer: std.Io.File.Writer = .initStreaming(.stdout(), io, &buf);
     const out = &file_writer.interface;
     try out.print("entry\tverdict\told\tnew\tsize\truns\trefs\tconstants\n", .{});
     for (entries, by_size, by_runs, by_refs) |e, size, runs, refs| {

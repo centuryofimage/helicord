@@ -117,7 +117,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     var buf: [4096]u8 = undefined;
-    var file_writer: std.Io.File.Writer = .init(.stdout(), io, &buf);
+    var file_writer: std.Io.File.Writer = .initStreaming(.stdout(), io, &buf);
     const out = &file_writer.interface;
     var failed = false;
     for (entries) |e| {
