@@ -86,8 +86,8 @@ A build file with `partial = "yes"` may lack entries: `core/main.zig` leaves out
 logs the first one missing. That's for a platform still being ported; on Windows a missing entry
 doesn't compile.
 
-Each Discord update creates a new `phoenix-<version>` folder. It starts without helicord until a build file for it exists (`docs/new-build.md`). Build files
-are also compiled into the core, so supporting a new build means a new release of helicord.
+Each Discord update creates a new `phoenix-<version>` folder. It starts without helicord until a
+build file for it exists (`docs/new-build.md`). Build files are also compiled into the core, so supporting a new build means a new release of helicord.
 
 The client's exe on disk is never modified, so updates, signature checks and the updater's `exediff` delta
 patches keep working.

@@ -1,5 +1,5 @@
 //! Discord's theme colors by role, as 0xRRGGBBAA. Dark theme values for now;
-//! reading the live theme from Discord is in todo.md.
+//! nothing reads the live theme from Discord yet.
 
 pub const icon: u32 = 0xb5bac1ff;
 pub const icon_hover: u32 = 0xdbdee1ff;

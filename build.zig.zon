@@ -1,6 +1,6 @@
 .{
     .name = .helicord,
-    .version = "0.0.0",
+    .version = "0.0.1",
     .fingerprint = 0x6978b7fd6bc9e6c2,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{

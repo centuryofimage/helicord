@@ -9,6 +9,9 @@
 .venv/
 __pycache__/
 
+# Our own notes.
+/todo.md
+
 # In case a binary ends up outside local/.
 *.exe
 *.dll

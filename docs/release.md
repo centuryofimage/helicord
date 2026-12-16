@@ -58,7 +58,8 @@ builds in a `debian:12` container. One made on a newer system is fine for trying
 
 `.github/workflows/build.yml` runs the script on both systems for every push and pull request, and
 keeps the archives and symbols with the run. Pushing a tag `v<version>`, which has to match
-`build.zig.zon`, also drafts a GitHub release with them. Nobody sees a draft until it's published by hand.
+`build.zig.zon`, also publishes them as a GitHub release, with the text in
+`.github/release-notes.md`. Change the version, push, wait for that run to pass, then tag.
 
 ### What the script checks
 

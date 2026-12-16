@@ -90,7 +90,7 @@ The test bot's token and server id are in `.env` (see `.env.example`); don't pri
 
 | Read | When |
 |------|------|
-| `todo.md` | picking work; only open tasks are in it |
+| `todo.md` | picking work; only open tasks are in it. Not in git, so a clone doesn't have it |
 | `docs/design.md` | changing the loader, element watcher, hooks, or how addresses are resolved |
 | `docs/plugins.md` | writing a plugin, adding a slot, trying a change in Discord |
 | `docs/ported-plugins.md` | porting: what's done, what's missing, what the core can't do yet |
