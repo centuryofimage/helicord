@@ -58,17 +58,17 @@ const INFINITE: DWORD = 0xffffffff;
 /// Generous: LoadLibrary here also runs Discord's process initialization.
 const remote_timeout_ms = 30_000;
 
-/// Start `exe` in `folder`, passing our own arguments through. With `dll`, load
+/// Start Discord, passing our own arguments through. With `dll`, load
 /// it and run its `woycord_init` before Discord's main thread starts. If that
 /// fails, Discord still starts, without woycord.
-pub fn launch(io: Io, gpa: std.mem.Allocator, exe: []const u8, folder: []const u8, dll: ?[]const u8) !void {
+pub fn launch(init: std.process.Init, discord: root.Discord, dll: ?[]const u8) !Child {
+    const io = init.io;
+    const gpa = init.arena.allocator();
     var pi: ProcessInformation = undefined;
-    try spawn(gpa, exe, folder, dll != null, &pi);
-    defer {
-        _ = CloseHandle(pi.thread);
-        _ = CloseHandle(pi.process);
-    }
-    const path = dll orelse return;
+    try spawn(gpa, discord.exe, discord.folder, dll != null, &pi);
+    defer _ = CloseHandle(pi.thread);
+    const child: Child = .{ .process = pi.process };
+    const path = dll orelse return child;
     log("started Discord suspended (pid {d})", .{pi.pid});
     if (loadCore(io, gpa, pi.process, path)) {
         log("woycord loaded and initialized", .{});
@@ -76,7 +76,47 @@ pub fn launch(io: Io, gpa: std.mem.Allocator, exe: []const u8, folder: []const u
         log("woycord not loaded ({t}), Discord continues without it", .{err});
     }
     if (ResumeThread(pi.thread) == std.math.maxInt(DWORD)) log("ResumeThread failed: {d}", .{GetLastError()});
-    if (root.dev) waitForExit(pi.process);
+    return child;
+}
+
+pub const core_name = "woycord.dll";
+
+/// The newest %LOCALAPPDATA%\Discord\phoenix-<version>\Discord.exe.
+pub fn find(io: Io, gpa: std.mem.Allocator, env: *const std.process.Environ.Map) !root.Discord {
+    const local = env.get("LOCALAPPDATA") orelse return error.NoLocalAppData;
+    const folder = try newestPhoenix(io, gpa, try std.fs.path.join(gpa, &.{ local, "Discord" }));
+    return .{
+        .exe = try std.fs.path.join(gpa, &.{ folder, "Discord.exe" }),
+        .folder = folder,
+        .version = std.fs.path.basename(folder)["phoenix-".len..],
+    };
+}
+
+/// The phoenix-<version> folder with the highest version.
+fn newestPhoenix(io: Io, gpa: std.mem.Allocator, discord: []const u8) ![]const u8 {
+    var dir = try Dir.cwd().openDir(io, discord, .{ .iterate = true });
+    defer dir.close(io);
+    var best: ?[]const u8 = null;
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
+        if (entry.kind != .directory or !std.mem.startsWith(u8, entry.name, "phoenix-")) continue;
+        if (best == null or newer(entry.name["phoenix-".len..], best.?["phoenix-".len..]))
+            best = try gpa.dupe(u8, entry.name);
+    }
+    return std.fs.path.join(gpa, &.{ discord, best orelse return error.FileNotFound });
+}
+
+fn newer(a: []const u8, b: []const u8) bool {
+    var ia = std.mem.splitScalar(u8, a, '.');
+    var ib = std.mem.splitScalar(u8, b, '.');
+    while (true) {
+        const pa = ia.next();
+        const pb = ib.next();
+        if (pa == null or pb == null) return pb == null and pa != null;
+        const na = std.fmt.parseInt(u64, pa.?, 10) catch 0;
+        const nb = std.fmt.parseInt(u64, pb.?, 10) catch 0;
+        if (na != nb) return na > nb;
+    }
 }
 
 extern "kernel32" fn OpenProcess(access: DWORD, inherit: BOOL, pid: DWORD) callconv(.winapi) ?HANDLE;
@@ -84,21 +124,25 @@ extern "kernel32" fn SetEnvironmentVariableW(name: [*:0]const WCHAR, value: ?[*:
 
 /// Wait up to 30 s for `pid` to exit, and keep the variable that asked for
 /// it away from Discord.
-pub fn waitForPid(pid: u32) void {
+pub fn waitForPid(_: Io, pid: u32) void {
     _ = SetEnvironmentVariableW(L("WOYCORD_WAIT_PID"), null);
     const h = OpenProcess(0x00100000, .FALSE, pid) orelse return; // SYNCHRONIZE
     defer _ = CloseHandle(h);
     if (WaitForSingleObject(h, 30_000) != WAIT_OBJECT_0) log("process {d} still running after 30 s, starting anyway", .{pid});
 }
 
-/// Dev mode: stay attached until Discord exits, then say how.
-fn waitForExit(process: HANDLE) void {
-    log("dev mode: waiting for Discord to exit", .{});
-    _ = WaitForSingleObject(process, INFINITE);
-    var code: DWORD = 0;
-    _ = GetExitCodeProcess(process, &code);
-    log("Discord exited with code 0x{x}", .{code});
-}
+pub const Child = struct {
+    process: HANDLE,
+
+    /// Dev mode: stay attached until Discord exits, then say how.
+    pub fn waitForExit(c: *Child) void {
+        log("dev mode: waiting for Discord to exit", .{});
+        _ = WaitForSingleObject(c.process, INFINITE);
+        var code: DWORD = 0;
+        _ = GetExitCodeProcess(c.process, &code);
+        log("Discord exited with code 0x{x}", .{code});
+    }
+};
 
 fn spawn(gpa: std.mem.Allocator, exe: []const u8, folder: []const u8, suspended: bool, pi: *ProcessInformation) !void {
     const exe_w = try std.unicode.wtf8ToWtf16LeAllocZ(gpa, exe);
@@ -224,3 +268,8 @@ test "argsAfterProgram" {
     try std.testing.expectEqualSlices(u16, L(""), argsAfterProgram(L("l.exe")));
 }
 
+test "newer" {
+    try std.testing.expect(newer("2.0.101400", "2.0.101321"));
+    try std.testing.expect(!newer("2.0.9", "2.0.10"));
+    try std.testing.expect(newer("2.0.1.1", "2.0.1"));
+}

@@ -150,9 +150,9 @@ fn findBuild() ?*const builds.Build {
         return null;
     };
     for (&builds.known) |*b| {
-        if (b.build.pe_hash == id.pe_hash and b.build.pe_checksum == id.pe_checksum and b.build.size_of_image == id.size_of_image) return b;
+        if (id.eql(.{ .pe = .{ .pe_hash = b.build.pe_hash, .pe_checksum = b.build.pe_checksum, .size_of_image = b.build.size_of_image } })) return b;
     }
-    log.info("no compiled-in build file matches this exe (pe_hash 0x{x}), not hooking anything", .{id.pe_hash});
+    log.info("no compiled-in build file matches this exe ({f}), not hooking anything", .{id});
     return null;
 }
 

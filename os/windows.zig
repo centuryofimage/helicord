@@ -52,7 +52,7 @@ const MB_TOPMOST = 0x40000;
 const IDOK = 1;
 const other_id = 100;
 
-pub fn ask(gpa: std.mem.Allocator, m: os.Message) !os.Answer {
+pub fn ask(_: std.Io, gpa: std.mem.Allocator, m: os.Message) !os.Answer {
     const title = try std.unicode.wtf8ToWtf16LeAllocZ(gpa, m.title);
     defer gpa.free(title);
     const heading = try std.unicode.wtf8ToWtf16LeAllocZ(gpa, m.heading);

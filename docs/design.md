@@ -40,10 +40,15 @@ from the tray's restart) skip the launcher and start without woycord. Some antiv
 flag unsigned exes that load DLLs into a child process; proxy DLLs get flagged too, so there's no
 quieter option.
 
-Other platforms come later and get their own `launch` next to `windows.zig`: on Linux
-probably `LD_PRELOAD` on the child we start, on macOS `DYLD_INSERT_LIBRARIES` if the hardened
-runtime allows it. Keep the platform-neutral part (finding the install, matching the build,
-logging) in `launcher/main.zig`.
+Each system has its own file next to `launcher/main.zig` that finds Discord and starts it; matching
+the build, logging and the message stay in `main.zig`.
+
+- **Linux** (`launcher/linux.zig`, tried on Ubuntu 26.04 with a stand-in for the core): `LD_PRELOAD`.
+  The loader runs the core's constructor on the main thread before Discord's own code. Discord's
+  children inherit the variable, down to the browser when a link is clicked, so the core has to put it
+  back first thing, to what `WOYCORD_LD_PRELOAD` says it was. The build is matched by the exe's GNU
+  build id (`gnu_build_id` in `[build]`). Discord is found on the `PATH` or through `WOYCORD_DISCORD`.
+- **macOS**: nothing yet. `DYLD_INSERT_LIBRARIES`, if the hardened runtime allows it.
 
 Native things more than one of our programs could use go in `os/`: `os/os.zig` has the functions,
 `os/<system>.zig` does them, so a port adds one file there. It has the message box so far. The

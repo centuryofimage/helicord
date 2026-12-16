@@ -63,7 +63,7 @@ core/            the injected library; core/ui/ is our UI (elements, microui, te
                  Woycord page, the inspector); entries.toml says how to find each address
 plugins/<id>/    plugin.zig and README.md; build.zig builds every folder into the core
 launcher/        woycord-launcher: starts Discord and loads the core into supported builds
-os/              native calls behind one interface, a file per system (Windows only so far)
+os/              native calls behind one interface, a file per system (Windows, Linux)
 install/         woycord-install (command line), woycord-setup (gui/, wxWidgets), licenses/
 builds/          <version>.toml: addresses for one Discord build
 lab/             Rust built with Phoenix's exact compiler, for type layouts. lab/drafts/ has addresses
@@ -105,7 +105,7 @@ language (Lua, Dyon or Gluon) may be embedded later for fast iteration, so don't
 that a script binding couldn't wrap. Rust was ruled out: the work is mostly raw pointers into
 someone else's Rust binary.
 
-Windows only for now, but macOS and Linux come later: keep platform code in `os/<os>.zig`,
+The core is Windows only for now; on Linux only the launcher works, and macOS comes later: keep platform code in `os/<os>.zig`,
 `launcher/<os>.zig` and the core's OS calls behind small interfaces. Prefer data patches (static tables, registries,
 vtables) over code hooks wherever one exists.
 

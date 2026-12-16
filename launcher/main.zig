@@ -1,9 +1,8 @@
 //! woycord-launcher: starts Discord Phoenix with woycord loaded.
 //!
-//! Point a shortcut at this exe instead of Discord.exe. It picks the newest
-//! %LOCALAPPDATA%\Discord\phoenix-<version>\Discord.exe and compares its
-//! identity (build_id.zig) with the build files. On a match it starts Discord
-//! with the core loaded (how is per platform: windows.zig); otherwise, or if
+//! Point a shortcut at this exe instead of Discord's. It finds Discord,
+//! compares its identity (build_id.zig) with the build files, and on a match
+//! starts it with the core loaded; otherwise, or if
 //! loading fails, Discord starts unmodified, and a message says so when that's
 //! because no build file matches. Arguments are passed through, and what
 //! happened goes to launcher.log next to this exe.
@@ -17,11 +16,11 @@
 //! Discord's own logging takes DISCORD_DESKTOP_LOG (a filter like RUST_LOG)
 //! and DISCORD_DESKTOP_LOG_DIR from the environment.
 //!
-//! woycord.dll and the build files are found next to this exe (builds\ beside
-//! it or one level up, which covers both %APPDATA%\woycord and zig-out\bin).
+//! The core and the build files are found next to this exe (builds/ beside it or
+//! one level up, which covers both an installed copy and zig-out/bin).
 //!
-//! Only Windows exists so far. Other platforms add a file with the same
-//! `launch` and their own install location and identity check.
+//! Where Discord is and how the core gets into it is per system: windows.zig
+//! and linux.zig, with the same functions.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -33,7 +32,16 @@ const Dir = std.Io.Dir;
 
 const platform = switch (builtin.os.tag) {
     .windows => @import("windows.zig"),
-    else => @compileError("woycord-launcher: only Windows so far"),
+    .linux => @import("linux.zig"),
+    else => @compileError("woycord-launcher: not ported to this system"),
+};
+
+pub const Discord = struct {
+    exe: []const u8,
+    /// Where it expects to be started.
+    folder: []const u8,
+    /// Null where only the exe itself knows.
+    version: ?[]const u8,
 };
 
 var log_file: ?Io.File = null;
@@ -62,13 +70,12 @@ pub fn main(init: std.process.Init) !void {
 
     // "Restart Discord" on the Woycord page starts us and then exits.
     if (init.environ_map.get("WOYCORD_WAIT_PID")) |pid| {
-        if (std.fmt.parseInt(u32, pid, 10)) |n| platform.waitForPid(n) else |_| {}
+        if (std.fmt.parseInt(u32, pid, 10)) |n| platform.waitForPid(io, n) else |_| {}
+        _ = init.environ_map.swapRemove("WOYCORD_WAIT_PID");
     }
 
-    const local = init.environ_map.get("LOCALAPPDATA") orelse return log("LOCALAPPDATA is not set", .{});
-    const discord = try std.fs.path.join(gpa, &.{ local, "Discord" });
-    const folder = newestPhoenix(io, gpa, discord) catch |err| return log("no phoenix-* folder under {s}: {t}", .{ discord, err });
-    const exe = try std.fs.path.join(gpa, &.{ folder, "Discord.exe" });
+    const discord = platform.find(io, gpa, init.environ_map) catch |err| return log("Discord not found: {t}", .{err});
+    const exe = discord.exe;
 
     var head: [4096]u8 = undefined;
     const id = if (Dir.cwd().readFile(io, exe, &head)) |bytes| build_id.fromHeaders(bytes) else |_| null;
@@ -77,30 +84,32 @@ pub fn main(init: std.process.Init) !void {
     if (matched) |b| {
         log("woycord {s}, {s}: build {s} matched", .{ version, exe, b.versionStr() });
     } else if (id) |i| {
-        log("{s}: no build file matches (pe_hash 0x{x}, checksum 0x{x}, size 0x{x}), starting Discord without woycord", .{ exe, i.pe_hash, i.pe_checksum, i.size_of_image });
+        log("{s}: no build file matches ({f}), starting Discord without woycord", .{ exe, i });
     } else {
         log("{s}: could not read its headers, starting Discord without woycord", .{exe});
     }
-    const dll = if (matched != null) try std.fs.path.join(gpa, &.{ here, "woycord.dll" }) else null;
-    try platform.launch(io, gpa, exe, folder, dll);
+    const core = if (matched != null) try std.fs.path.join(gpa, &.{ here, platform.core_name }) else null;
+    var child = try platform.launch(init, discord, core);
     // After Discord is on its way, so nobody has to answer to get it.
-    if (id != null and matched == null)
-        sayUnsupported(io, gpa, here, std.fs.path.basename(folder)["phoenix-".len..]) catch |err| log("could not show the message: {t}", .{err});
+    if (matched == null) if (id) |i|
+        sayUnsupported(io, gpa, here, discord.version, i) catch |err| log("could not show the message: {t}", .{err});
+    if (dev) child.waitForExit();
 }
 
-/// Holds the Discord version someone chose "Don't show again" for. The next
+/// Holds the Discord version (or its identity) someone chose "Don't show again" for. The next
 /// unsupported one is news again.
 const dont_warn = "dont-warn.txt";
 
-fn sayUnsupported(io: Io, gpa: std.mem.Allocator, here: []const u8, discord: []const u8) !void {
+fn sayUnsupported(io: Io, gpa: std.mem.Allocator, here: []const u8, version_: ?[]const u8, id: build_id.Identity) !void {
+    const discord = version_ orelse try std.fmt.allocPrint(gpa, "{f}", .{id});
     const path = try std.fs.path.join(gpa, &.{ here, dont_warn });
-    var buf: [64]u8 = undefined;
+    var buf: [128]u8 = undefined;
     if (Dir.cwd().readFile(io, path, &buf)) |known| {
         if (std.mem.eql(u8, std.mem.trim(u8, known, " \r\n"), discord)) return;
     } else |_| {}
-    const answer = try os.ask(gpa, .{
+    const answer = try os.ask(io, gpa, .{
         .title = "Woycord",
-        .heading = try std.fmt.allocPrint(gpa, "Woycord doesn't support Discord {s} yet", .{discord}),
+        .heading = if (version_) |v| try std.fmt.allocPrint(gpa, "Woycord doesn't support Discord {s} yet", .{v}) else "Woycord doesn't support this version of Discord yet",
         .text = "Discord will run without it until you install a version of Woycord that does.",
         .other = "Don't show again",
     });
@@ -119,33 +128,6 @@ fn openLog(io: Io, gpa: std.mem.Allocator, here: []const u8) !void {
     log_file = f;
 }
 
-/// The phoenix-<version> folder with the highest version.
-fn newestPhoenix(io: Io, gpa: std.mem.Allocator, discord: []const u8) ![]const u8 {
-    var dir = try Dir.cwd().openDir(io, discord, .{ .iterate = true });
-    defer dir.close(io);
-    var best: ?[]const u8 = null;
-    var it = dir.iterate();
-    while (try it.next(io)) |entry| {
-        if (entry.kind != .directory or !std.mem.startsWith(u8, entry.name, "phoenix-")) continue;
-        if (best == null or newer(entry.name["phoenix-".len..], best.?["phoenix-".len..]))
-            best = try gpa.dupe(u8, entry.name);
-    }
-    return std.fs.path.join(gpa, &.{ discord, best orelse return error.FileNotFound });
-}
-
-fn newer(a: []const u8, b: []const u8) bool {
-    var ia = std.mem.splitScalar(u8, a, '.');
-    var ib = std.mem.splitScalar(u8, b, '.');
-    while (true) {
-        const pa = ia.next();
-        const pb = ib.next();
-        if (pa == null or pb == null) return pb == null and pa != null;
-        const na = std.fmt.parseInt(u64, pa.?, 10) catch 0;
-        const nb = std.fmt.parseInt(u64, pb.?, 10) catch 0;
-        if (na != nb) return na > nb;
-    }
-}
-
 fn findBuild(io: Io, gpa: std.mem.Allocator, here: []const u8, id: build_id.Identity) ?build_id.Build {
     for ([_][]const u8{ "builds", "../builds" }) |sub| {
         const path = std.fs.path.join(gpa, &.{ here, sub }) catch return null;
@@ -162,12 +144,6 @@ fn findBuild(io: Io, gpa: std.mem.Allocator, here: []const u8, id: build_id.Iden
         }
     }
     return null;
-}
-
-test "newer" {
-    try std.testing.expect(newer("2.0.101400", "2.0.101321"));
-    try std.testing.expect(!newer("2.0.9", "2.0.10"));
-    try std.testing.expect(newer("2.0.1.1", "2.0.1"));
 }
 
 test {

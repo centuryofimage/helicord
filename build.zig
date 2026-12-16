@@ -128,6 +128,7 @@ pub fn build(b: *std.Build) void {
     });
     launcher.subsystem = .windows;
     b.installArtifact(launcher);
+    b.step("launcher", "Build only the launcher, also for Linux: -Dtarget=x86_64-linux-musl").dependOn(&b.addInstallArtifact(launcher, .{}).step);
 
     const install_imports = [_]std.Build.Module.Import{
         .{ .name = "build_id", .module = build_id },

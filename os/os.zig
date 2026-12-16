@@ -10,7 +10,8 @@ const builtin = @import("builtin");
 
 const impl = switch (builtin.os.tag) {
     .windows => @import("windows.zig"),
-    else => @compileError("os/: only Windows so far. Add os/<system>.zig with the functions os.zig passes on"),
+    .linux => @import("linux.zig"),
+    else => @compileError("os/: not ported to this system. Add os/<system>.zig with the functions os.zig passes on"),
 };
 
 pub const Message = struct {
@@ -27,8 +28,8 @@ pub const Answer = enum { ok, other };
 
 /// Show a native message box with two buttons and wait for an answer. Closing
 /// it counts as OK, and so does a system too old to show the other button.
-pub fn ask(gpa: std.mem.Allocator, m: Message) !Answer {
-    return impl.ask(gpa, m);
+pub fn ask(io: std.Io, gpa: std.mem.Allocator, m: Message) !Answer {
+    return impl.ask(io, gpa, m);
 }
 
 test {

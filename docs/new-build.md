@@ -48,7 +48,7 @@ looked broken, typing dots missing on a channel, was an old bug of ours (`ownKey
 That one comes from `find-fn`, which works on Linux x86_64 today; `lab/drafts/` has what it found.
 What else a port needs:
 
-- Linux: a launcher (`launcher/linux.zig`; `LD_PRELOAD` may be enough), the core's Windows calls
+- Linux: the launcher works (`zig build launcher -Dtarget=x86_64-linux-musl`). The core's Windows calls
   (`VirtualProtect`, `VirtualQuery`, module lookup) behind small interfaces, and frida-gum's Linux
   devkit. Rust's calling convention follows System V there, so functions that take or return
   structs need checking one by one.
