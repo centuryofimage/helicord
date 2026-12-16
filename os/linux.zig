@@ -368,7 +368,8 @@ pub fn writeConstant(p: usize, bytes: []const u8) bool {
     const len = std.mem.alignForward(usize, p + bytes.len, page) - from;
     const before = @as(c_int, @intFromBool(m.read)) | @as(c_int, @intFromBool(m.write)) << 1 | @as(c_int, @intFromBool(m.execute)) << 2;
     if (c.mprotect(@ptrFromInt(from), len, 1 | 2) != 0) return false;
-    @memcpy(@as([*]u8, @ptrFromInt(p)), bytes);
+    // Volatile, or the compiler may drop a write to what it knows is constant.
+    @memcpy(@as([*]volatile u8, @ptrFromInt(p)), bytes);
     _ = c.mprotect(@ptrFromInt(from), len, before);
     return true;
 }

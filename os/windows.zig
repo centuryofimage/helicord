@@ -375,7 +375,8 @@ pub fn writeConstant(p: usize, bytes: []const u8) bool {
     var protect: u32 = 0;
     const at: [*]u8 = @ptrFromInt(p);
     if (VirtualProtect(at, bytes.len, PAGE_READWRITE, &protect) == .FALSE) return false;
-    @memcpy(at, bytes);
+    // Volatile, or the compiler may drop a write to what it knows is constant.
+    @memcpy(@as([*]volatile u8, at), bytes);
     _ = VirtualProtect(at, bytes.len, protect, &protect);
     return true;
 }
