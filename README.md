@@ -23,15 +23,26 @@ install it, or make that automatic.
 
 ## Plugins
 
+ - AlwaysTrust
+ - BetterYouTubeEmbeds
+ - CharacterCounter
  - ClearURLs
+ - Declutter
+ - FixSpotifyEmbeds
  - GameActivityToggle
+ - HideQuests
  - MemberCount
  - MessageLatency
  - MessageLogger
+ - NotificationVolume
  - PlatformIndicators
+ - SendTimestamps
  - ServerListIndicators
+ - SilentMessageToggle
  - SilentTyping
+ - TextReplace
  - TypingIndicator
+ - Unindent
  - UserVoiceShow
 
 ## Building

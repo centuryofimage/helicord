@@ -32,7 +32,7 @@ DIST = ROOT / "local/dist"
 BUILD = DIST / ".build"
 WINDOWS = sys.platform == "win32"
 LICENSES = ["frida-gum", "lgpl-2.1", "capstone", "capstone-llvm", "pcre2", "libffi",
-            "zlib", "xz", "microui", "profont", "wxwidgets", "zig"]
+            "zlib", "xz", "microui", "oniguruma", "profont", "wxwidgets", "zig"]
 # Safety checks stay on: in Discord's process, a panic with a message beats
 # silently corrupted memory.
 ZIG_FLAGS = ["-Doptimize=safe"]

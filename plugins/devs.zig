@@ -32,3 +32,11 @@ pub const Etorix: Author = .{ .name = "Etorix", .discord_id = 94597845868355584 
 pub const coolelectronics: Author = .{ .name = "coolelectronics", .discord_id = 696392247205298207 };
 pub const ImLvna: Author = .{ .name = "lillith <3", .discord_id = 799319081723232267 };
 pub const arHSM: Author = .{ .name = "arHSM", .discord_id = 841509053422632990 };
+pub const Tyler: Author = .{ .name = "\\\\GGTyler\\\\", .discord_id = 143117463788191746 };
+pub const Grzesiek11: Author = .{ .name = "Grzesiek11", .discord_id = 368475654662127616 };
+pub const TheKodeToad: Author = .{ .name = "TheKodeToad", .discord_id = 706152404072267788 };
+pub const creations: Author = .{ .name = "creations", .discord_id = 209830981060788225 };
+pub const CatNoir: Author = .{ .name = "CatNoir", .discord_id = 260371016348336128 };
+pub const philipbry: Author = .{ .name = "philipbry", .discord_id = 554994003318276106 };
+pub const zt: Author = .{ .name = "zt", .discord_id = 289556910426816513 };
+pub const Trwy: Author = .{ .name = "trey", .discord_id = 354427199023218689 };

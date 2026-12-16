@@ -11,8 +11,9 @@ plugins/devs.zig  authors with their Discord ids, like Equicord's Devs
 
 build.zig builds every folder in `plugins/` into the core, so adding a plugin means adding a
 folder. A plugin module can import `helicord` (`api/helicord.zig`, the Zig side of
-`api/helicord.h`) and `devs`. It has no access to the core's files, so the header stays the only
-boundary, for our Zig plugins and for DLL plugins in other languages alike.
+`api/helicord.h`), `devs` and, for regexes, `oniguruma` (TextReplace shows how). It has no access to
+the core's files, so the header stays the only boundary, for our Zig plugins and for DLL plugins in
+other languages alike.
 
 Metadata is in `plugin`, like Equicord's `definePlugin`: `name`, `description`, `authors` (from
 `devs`), `tags`. A ported plugin also keeps the original copyright, its authors and
@@ -60,7 +61,8 @@ HideQuests are nothing but a list of slots and options.
 Videos from YouTube, TikTok and others play in a browser (CEF) that runs in other processes, without
 Helicord. `embed_script` returns JavaScript that runs in those pages before their own (`core/embeds.zig`).
 `window.top.postMessage({discordEmbedDiag: 'text'}, '*')` in it writes to Discord's log, which is the
-way to debug one. Discord gives up on CEF until it restarts if it fails to start once. On Linux it
+way to debug one. Only for some players: from Spotify's page nothing is logged, so debug that one by
+drawing on the page. Discord gives up on CEF until it restarts if it fails to start once. On Linux it
 needs user namespaces, which Ubuntu's AppArmor only allows to programs it has a profile for.
 
 ## User settings by name
@@ -83,8 +85,25 @@ Payloads hold other people's messages. Don't log them.
 ## Messages you send
 
 `edit_message` gets the text of each message you send, before it's shown or sent, and can change it
-in place. It can only get shorter. It runs on a worker thread, with the same limits as
-`edit_event`. Editing a sent message doesn't go through it. ClearURLs uses it.
+in place, up to `room` bytes: if it gets longer, the core gives Discord a bigger string. It runs on a
+worker thread, with the same limits as `edit_event`. Editing a sent message doesn't go through it.
+ClearURLs uses it. `edit_flags` does the same for flags such as @silent (SilentMessageToggle).
+
+`composing` gets the text in the message box on every change, on the UI thread (CharacterCounter).
+
+These callbacks can't ask for options. `options_changed` can: it runs at the start and after every
+change, and leaves what they need in an atomic or behind `heli.Lock` (TextReplace).
+
+## Sounds
+
+`sound` is asked before each of Discord's own sounds plays (`core/sounds.zig`) and can change its
+volume or drop it. Names include the sound pack: in December, mute is `winter_mute`. Voices, the
+soundboard and embedded players don't go through it.
+
+## Links you click
+
+`trusts_link` is asked before Discord shows its "Leaving Discord" dialog (`core/links.zig`,
+AlwaysTrust).
 
 ## Elements in lists
 

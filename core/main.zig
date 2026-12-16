@@ -33,7 +33,9 @@ const settings_page = @import("ui/settings_page.zig");
 const input = @import("ui/input.zig");
 const notice = @import("ui/notice.zig");
 const slots = @import("slots.zig");
+const links = @import("links.zig");
 const outgoing = @import("outgoing.zig");
+const sounds = @import("sounds.zig");
 const events = @import("events.zig");
 const reload = @import("reload.zig");
 const ui_thread = @import("ui_thread.zig");
@@ -159,7 +161,9 @@ fn start(on_ui: thread.Ui) u32 {
     plugins.startAll(on_ui);
     if (ui) notice.start(on_ui);
     if (b.events.dispatch_apply.known()) events.start(b, &at, &plugins.wantsEvent, &plugins.editsEvent, &plugins.editEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
-    outgoing.start(b, &at, .{ .hides_typing = &plugins.hidesTyping, .edit_message = &plugins.editMessage });
+    outgoing.start(b, &at, .{ .hides_typing = &plugins.hidesTyping, .composing = &plugins.composing, .edit_message = &plugins.editMessage, .edit_flags = &plugins.editFlags });
+    sounds.start(b, &at, &plugins.sound);
+    links.start(b, &at, &plugins.trustsLink);
     if (!ui) return 0;
     // Last: rules are only added before the watcher runs.
     watch.start(b, &at) catch {

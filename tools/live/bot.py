@@ -4,6 +4,7 @@
     python tools/live/bot.py send CHANNEL TEXT [REPLY_TO]   prints the message id
     python tools/live/bot.py edit CHANNEL MESSAGE TEXT
     python tools/live/bot.py delete CHANNEL MESSAGE...      two or more: one bulk deletion
+    python tools/live/bot.py read CHANNEL COUNT             the last ones: id, author, flags, text
     python tools/live/bot.py typing CHANNEL                 lasts about 10 s
     python tools/live/bot.py whoami
 
@@ -74,6 +75,9 @@ def main(args):
             call("DELETE", f"{channel(where)}/messages/{message}")
         case ["delete", where, _, _, *_]:
             call("POST", channel(where) + "/messages/bulk-delete", {"messages": args[2:]})
+        case ["read", where, count]:
+            for m in reversed(call("GET", channel(where) + "/messages?limit=" + count)):
+                print(m["id"], m["author"]["id"], m["flags"], ascii(m["content"]))
         case ["typing", where]:
             call("POST", channel(where) + "/typing")
         case _:

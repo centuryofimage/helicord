@@ -89,7 +89,7 @@ pub fn build(b: *std.Build) void {
     }).createModule();
     core_module.addImport("helicord_h", helicord_h);
     const test_step = b.step("test", "Run core, plugin, launcher and installer tests");
-    addBundledPlugins(b, core_module, helicord_h, test_step);
+    addBundledPlugins(b, core_module, helicord_h, addOniguruma(b, core_target, optimize), test_step);
     core_module.addObjectFile(frida_gum);
     // What frida-gum.h pulls in with #pragma comment(lib), plus Windows basics.
     const core_libs: []const []const u8 = if (linux)
@@ -265,11 +265,42 @@ fn addWxGtk(b: *std.Build, module: *std.Build.Module) void {
     for ([_][]const u8{ "X11", "wayland-client", "xkbcommon", "fontconfig", "pangoft2-1.0" }) |lib| module.linkSystemLibrary(lib, .{ .use_pkg_config = .no });
 }
 
+/// The regex engine (build.zig.zon), with its header as a module that brings the
+/// library along. Only the encoding we use, UTF-8, is built.
+fn addOniguruma(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    const src = b.dependency("oniguruma", .{}).path("src");
+    const config = if (target.result.os.tag == .windows)
+        "#define HAVE_STDINT_H 1\n#define SIZEOF_LONG 4\n"
+    else
+        "#define HAVE_STDINT_H 1\n#define HAVE_ALLOCA_H 1\n#define HAVE_SYS_TYPES_H 1\n#define HAVE_UNISTD_H 1\n#define SIZEOF_LONG 8\n";
+    const lib = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
+    lib.addIncludePath(b.addWriteFiles().add("config.h", b.fmt(
+        "{s}#define SIZEOF_INT 4\n#define SIZEOF_LONG_LONG 8\n#define SIZEOF_VOIDP 8\n#define SIZEOF_SIZE_T 8\n",
+        .{config},
+    )).dirname());
+    lib.addIncludePath(src);
+    lib.addCSourceFiles(.{
+        .root = src,
+        .files = &.{
+            "regparse.c",           "regcomp.c",           "regexec.c",           "regenc.c",            "regerror.c", "regext.c",
+            "regsyntax.c",          "regtrav.c",           "regversion.c",        "st.c",                "unicode.c",  "utf8.c",
+            "unicode_unfold_key.c", "unicode_fold1_key.c", "unicode_fold2_key.c", "unicode_fold3_key.c", "ascii.c",    "onig_init.c",
+        },
+        // Old C: it relies on things the sanitizer stops.
+        .flags = &.{ "-DHAVE_CONFIG_H", "-DONIG_STATIC", "-fno-sanitize=undefined", "-w" },
+    });
+    const header = b.addTranslateC(.{ .root_source_file = src.path(b, "oniguruma.h"), .target = target, .optimize = optimize });
+    header.defineCMacro("ONIG_STATIC", "1");
+    const module = header.createModule();
+    module.linkLibrary(b.addLibrary(.{ .name = "onig", .root_module = lib }));
+    return module;
+}
+
 /// Every plugins/<id>/plugin.zig is built into the core. A plugin module sees
-/// only "helicord" (api/helicord.zig, the header's binding) and "devs", never
-/// the core. The generated module "bundled_plugins" lists them for
+/// only "helicord" (api/helicord.zig, the header's binding), "devs" and
+/// "oniguruma", never the core. The generated module "bundled_plugins" lists them for
 /// core/plugins.zig.
-fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, helicord_h: *std.Build.Module, test_step: *std.Build.Step) void {
+fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, helicord_h: *std.Build.Module, oniguruma: *std.Build.Module, test_step: *std.Build.Step) void {
     const io = b.graph.io;
     const binding = b.createModule(.{
         .root_source_file = b.path("api/helicord.zig"),
@@ -308,6 +339,7 @@ fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, helicord_h: *std.Bu
         const m = b.createModule(.{ .root_source_file = b.path(b.fmt("plugins/{s}/plugin.zig", .{id})) });
         m.addImport("helicord", binding);
         m.addImport("devs", devs);
+        m.addImport("oniguruma", oniguruma);
         list.addImport(b.fmt("plugin:{s}", .{id}), m);
 
         // Its tests run on their own: they need only the API's types.
@@ -319,6 +351,7 @@ fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, helicord_h: *std.Bu
         });
         t.addImport("helicord", binding);
         t.addImport("devs", devs);
+        t.addImport("oniguruma", oniguruma);
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = id, .root_module = t })).step);
     }
     core.addImport("bundled_plugins", list);

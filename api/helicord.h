@@ -17,7 +17,7 @@
  * callback that gets the API table runs on Discord's UI thread, so a plugin
  * needs no locks. edit_event and edit_message don't get it: they run on
  * Discord's own threads. Called from any other thread, the API's functions do
- * nothing and log that, except log, now_ms and theme_color.
+ * nothing and log that, except log, theme_color and the clocks.
  * Don't keep a HeliDraw or a HeliEvent past the callback that got it.
  */
 #ifndef HELICORD_H
@@ -240,6 +240,11 @@ struct HeliApi {
      * `measure`; return 0 to leave it. 0 on success, -1 if this build doesn't
      * have that part. */
     int (*hide)(const char *where, int (*hidden)(void *user, const HeliApi *api, uint64_t key), void *user);
+
+    /* Seconds since 1970 in UTC, and how many seconds local time is ahead of
+     * that at a given moment. From any thread. */
+    int64_t (*unix_time)(void);
+    int64_t (*local_offset)(int64_t at);
 };
 
 /* An author, as Equicord lists them (Devs in src/utils/constants.ts). */
@@ -285,15 +290,36 @@ typedef struct HeliPlugin {
      * the others. Called for every change to the text. */
     int (*typing)(const HeliApi *api, uint64_t channel);
     /* Change a message you're sending, in place, before it's shown or sent.
-     * Return its length after that, at most `len`; keep it valid UTF-8. Not
+     * Return its length after that, at most `room`; keep it valid UTF-8.
+     * Discord turns down more than 2000 characters (4000 with Nitro). Not
      * called for edits. The same threads and limits as edit_event. */
-    size_t (*edit_message)(char *text, size_t len);
+    size_t (*edit_message)(char *text, size_t len, size_t room);
+    /* The same for the message's flags, before edit_message and also for
+     * messages without text: return them, changed or not. 1 << 2 is no embeds,
+     * 1 << 12 is @silent. Others are ignored. */
+    uint32_t (*edit_flags)(uint32_t flags);
     /* JavaScript for the pages of embedded players (YouTube, TikTok and others),
      * run in every frame before the page's own; NULL for none. Asked for when
      * the plugin or an option changes, and used for pages opened after that.
      * All plugins' scripts share about 900 bytes: check location.hostname, and
      * wrap it in a function. Must stay valid until asked again. */
     const char *(*embed_script)(const HeliApi *api);
+    /* Called after start, when the plugin is turned on and when one of its
+     * options changes: the place to keep what edit_event or edit_message need,
+     * since they can't ask for options. */
+    void (*options_changed)(const HeliApi *api);
+    /* The text in a channel's message box changed. Not called when sending a
+     * message empties it. Don't log it. */
+    void (*composing)(const HeliApi *api, uint64_t channel, const char *text, size_t len);
+    /* One of Discord's own sounds is about to play: "message1", "mute",
+     * "user_join". Change `volume` (0 to 1, with Discord's output volume
+     * already in it), or return 0 to not play it. `name` isn't NUL-terminated.
+     * The same threads and limits as edit_event. */
+    int (*sound)(const char *name, size_t len, float *volume);
+    /* You clicked a link to a site that isn't Discord's. Return nonzero to
+     * open it without the "Leaving Discord" dialog. `url` isn't
+     * NUL-terminated. The same threads and limits as edit_event. */
+    int (*trusts_link)(const char *url, size_t len);
 } HeliPlugin;
 
 #ifdef _WIN32

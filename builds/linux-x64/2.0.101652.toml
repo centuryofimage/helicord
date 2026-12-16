@@ -20,6 +20,15 @@ va = 0x16710e60
 [client.message_text]
 value = 0xe0
 
+[client.message_flags]
+value = 0x258
+
+[links.trusted_domain]
+va = 0x15ccc617
+
+[sound.play]
+va = 0x12097d96
+
 [events.dispatch_apply]
 va = 0x16457ee0
 

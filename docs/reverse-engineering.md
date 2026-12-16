@@ -67,6 +67,10 @@ For the time per frame, put a uprobe and a uretprobe on GPUI's `draw_roots` (0x1
 2.0.101652) through `/sys/kernel/tracing/uprobe_events` and subtract the timestamps. That needs no
 change to the core, so it compares two cores fairly.
 
+Uprobes are also the quickest way to see what a function gets: `+0(%di):string`, `+72(%di):x32` in the
+event line print its arguments. They take file offsets, not addresses. Put them behind a function the
+core hooks, not on it.
+
 ### rizin
 
     rizin -q -e scr.color=0 -e asm.bytes=false -c 'pd N @ addr' <exe>
@@ -187,6 +191,13 @@ is the fallback for what the tree can't express.
   `mana_*` list hosts. See `docs/ui-components.md`.
 - **Native module loader:** `crates/runtime-modules/src/{abi,load,manifest,fetch}.rs`. Not yet
   investigated.
+- **Heap.** Rust strings come from the process heap on Windows and glibc's malloc on Linux, so ours can
+  replace one that Discord will free (`rust_heap` in `os/os.zig`, which checks first on Windows).
+- **Sounds.** `voice sound` and `notification sound` in the log are `0x148c3906d` and `0x148c3c076`
+  (2.0.101652), which both end in `sound.play`. The `call-sounds` thread does the playing.
+- **The media engine** is a library of its own (`discord_media_core.dll`, `libdiscord_media_core.so`)
+  that exports only `dme_get_interface(&guid)`, which returns a table of functions without names. It
+  runs in Discord's process for now; `media_mode` in the log suggests that may change.
 - **Self-checks: none found so far.** `hook-host/src/integrity.rs` belongs to Discord's game-capture
   injector and compares Windows process integrity levels. `WinVerifyTrust` has three callers, and all
   of them check files on disk, never Discord's own code in memory:

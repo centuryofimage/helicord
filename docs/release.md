@@ -81,13 +81,15 @@ would probably fix the rest, but then crash dumps couldn't be read.
 
 - **frida-gum 17.31.1**: `zig build` downloads Frida's devkit and checks its hash, both from
   `build.zig.zon`.
+- **Oniguruma 6.9.10**: the same way, and `build.zig` compiles it. Its repository is archived, so there
+  won't be a newer one.
 - **wxWidgets 3.4.0**: `uv run tools/release/wx.py` downloads the source release, checks its sha256
   and builds a static library into `local/deps/wxwidgets/` with Visual Studio 2022's own CMake and
   Ninja. The official binaries are DLLs only. `release.py` runs it when needed.
 
 `zig build` and `zig build test` don't need wxWidgets. Only `zig build setup` does.
 
-When either version changes, update `install/licenses/README.txt` and `README-linux.txt` too.
+When a version changes, update `install/licenses/README.txt` and `README-linux.txt` too.
 
 ## The installer
 

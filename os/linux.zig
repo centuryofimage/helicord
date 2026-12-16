@@ -77,6 +77,9 @@ const c = struct {
     pub extern "c" fn usleep(us: c_uint) c_int;
     pub extern "c" fn prctl(option: c_int, ...) c_int;
     pub extern "c" fn pause() c_int;
+    pub extern "c" fn malloc(len: usize) ?*anyopaque;
+    pub extern "c" fn free(p: ?*anyopaque) void;
+    pub extern "c" fn malloc_usable_size(p: ?*anyopaque) usize;
 };
 
 const O_RDONLY = 0;
@@ -207,6 +210,30 @@ pub fn localTime() os.Time {
     _ = c.localtime_r(&t.s, &tm);
     return .{ .hour = @intCast(tm.hour), .minute = @intCast(tm.minute), .second = @intCast(tm.second), .ms = @intCast(@divTrunc(t.ns, 1_000_000)) };
 }
+
+pub fn unixTime() i64 {
+    return clock(0).s;
+}
+
+pub fn localOffset(unix: i64) i64 {
+    var tm = std.mem.zeroes(Tm);
+    return if (c.localtime_r(&unix, &tm) == null) 0 else tm.offset;
+}
+
+/// Discord imports malloc and free from glibc, like us.
+pub const rust_heap = struct {
+    pub fn alloc(len: usize) ?usize {
+        return @intFromPtr(c.malloc(len) orelse return null);
+    }
+
+    pub fn free(p: usize) void {
+        c.free(@ptrFromInt(p));
+    }
+
+    pub fn owns(p: usize, len: usize) bool {
+        return p % 16 == 0 and c.malloc_usable_size(@ptrFromInt(p)) >= len;
+    }
+};
 
 pub fn now() u64 {
     return nowMicros() / 1000;

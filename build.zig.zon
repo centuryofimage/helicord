@@ -16,6 +16,11 @@
             .hash = "N-V-__8AAEZrWwVe35dE1nLbPS4zFRJusvyDaeu4Ia3OILkC",
             .lazy = true,
         },
+        // Regexes for plugins. The last version: its repository is archived.
+        .oniguruma = .{
+            .url = "https://github.com/kkos/oniguruma/releases/download/v6.9.10/onig-6.9.10.tar.gz",
+            .hash = "N-V-__8AAACsRQAepywES-U2-QkCR-zNWAZ-8RC1ERewb1fw",
+        },
     },
     .paths = .{
         "build.zig",

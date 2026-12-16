@@ -131,7 +131,7 @@ pub fn slider(c: Ctx, key: []const u8, value: c_int, min: c_int, max: c_int) ?c_
 
 /// A line of editable text. The caret is always at the end.
 pub const Field = struct {
-    buf: [200]u8 = undefined,
+    buf: [1000]u8 = undefined,
     len: usize = 0,
 
     pub fn value(f: *const Field) []const u8 {

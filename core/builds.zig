@@ -129,6 +129,13 @@ pub const Build = struct {
         typed: Addr = .{},
         send: Addr = .{},
         message_text: Value = .{},
+        message_flags: Value = .{},
+    } = .{},
+    links: struct {
+        trusted_domain: Addr = .{},
+    } = .{},
+    sound: struct {
+        play: Addr = .{},
     } = .{},
     events: struct {
         dispatch_apply: Addr = .{},
@@ -368,10 +375,16 @@ test "parse a build file" {
         \\value = 5
         \\[client.send]
         \\va = 25
+        \\[client.message_flags]
+        \\value = 0x258
         \\[client.message_text]
         \\value = 0xe0
         \\[client.typed]
         \\va = 24
+        \\[links.trusted_domain]
+        \\va = 32
+        \\[sound.play]
+        \\va = 31
         \\[events.decode]
         \\va = 23
         \\[events.dispatch_apply]

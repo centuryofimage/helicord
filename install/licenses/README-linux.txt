@@ -17,6 +17,7 @@ In libhelicord.so:
     zlib                zlib.txt
     liblzma             xz.txt
   microui               microui.txt        https://github.com/rxi/microui
+  Oniguruma 6.9.10      oniguruma.txt      https://github.com/kkos/oniguruma
   ProFont               profont.txt
 
 In helicord-setup:

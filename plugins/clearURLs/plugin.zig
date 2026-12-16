@@ -67,7 +67,7 @@ const rules = [_]Rule{
     .{ .site = "imdb.com", .params = "ref_ pf_rd_*" },
 };
 
-fn editMessage(text: [*c]u8, len: usize) callconv(.c) usize {
+fn editMessage(text: [*c]u8, len: usize, _: usize) callconv(.c) usize {
     return clean(text[0..len]);
 }
 

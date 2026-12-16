@@ -201,6 +201,32 @@ how = "send(out, &client, &message, _): makes the pending message shown in the c
 kind = "offset"
 how = "the String (capacity, pointer, length) in client.send's message: type a known text, hook client.send and look for a pointer to it in the third argument"
 
+[client.message_flags]
+kind = "offset"
+how = "u32, the message's flags in client.send's message: send the same text with and without '@silent ' in front; this is the only field that differs, 0 and 0x1000. The message is 0x2b0 bytes (client.send copies it whole: 5 times `mov edx/r8d, 0x2b0`) on all three builds so far, so if neither that nor message_text changed, this didn't either"
+
+[find.trusted_links]
+find = "text:libdiscord.masked_link.trusted & size:0x100 & !size:0x90"
+
+[find.link_check]
+find = "file:ops-chat/src/masked_links.rs & !size:0x400"
+
+[links.trusted_domain]
+kind = "fn"
+find = "calls:find.trusted_links & calledby:find.link_check & !size:0x90"
+how = "trusted_domain(&client, url, url_len) -> bool: whether a link opens without 'Leaving Discord'. One of two functions that load the list kept under 'libdiscord.masked_link.trusted'; the shorter one is about protocols (steam://)"
+
+[find.voice_sound]
+find = "text:voice sound: off"
+
+[find.notification_sound]
+find = "text:notification sound"
+
+[sound.play]
+kind = "fn"
+find = "calledby:find.voice_sound & calledby:find.notification_sound & callers:4 & size:0x180"
+how = "play(name, name_len, &samples, volume, wanted, _, _, _): one of Discord's own sounds, by name ('message1', 'mute'). Formats 'sounds/{name}.mp3', puts it and the samples in a command for the 'call-sounds' thread and sends that; when not wanted it only frees the samples. 2.0.101321 has a small wrapper around it that its callers use, so the rule finds nothing there"
+
 [events.dispatch_apply]
 find = "text:panic while applying event"
 kind = "fn"

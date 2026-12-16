@@ -66,6 +66,10 @@ pub const newline = impl.newline;
 /// The time of day.
 pub const Time = struct { hour: u32, minute: u32, second: u32, ms: u32 };
 pub const localTime = impl.localTime;
+/// Seconds since 1970, UTC.
+pub const unixTime = impl.unixTime;
+/// Seconds local time is ahead of UTC at that moment.
+pub const localOffset = impl.localOffset;
 /// Milliseconds on a clock that only goes forward.
 pub const now = impl.now;
 /// The same clock or a finer one, in microseconds.
@@ -81,6 +85,10 @@ pub const setEnv = impl.setEnv;
 pub const library_suffix = impl.library_suffix;
 pub const Library = impl.Library;
 pub const program_suffix = impl.program_suffix;
+
+/// The heap Rust's standard allocator uses, for memory that Discord frees.
+/// `owns` says whether a pointer is a block of it with room for that many bytes.
+pub const rust_heap = impl.rust_heap;
 
 pub const Region = struct { start: usize, end: usize };
 /// Memory around [p, p+len) that can be read, if all of that can.

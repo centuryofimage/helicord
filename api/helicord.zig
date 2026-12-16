@@ -132,6 +132,20 @@ pub fn stringOption(key: [*:0]const u8, description: [*:0]const u8, default: [*:
     return o;
 }
 
+/// For what options_changed leaves to edit_message and edit_event, which run
+/// on other threads. Held for a copy or a short scan, so spinning is enough.
+pub const Lock = struct {
+    held: @import("std").atomic.Value(bool) = .init(false),
+
+    pub fn lock(l: *Lock) void {
+        while (l.held.swap(true, .acquire)) @import("std").atomic.spinLoopHint();
+    }
+
+    pub fn unlock(l: *Lock) void {
+        l.held.store(false, .release);
+    }
+};
+
 /// The API table with Zig-style calls: `Api.of(api).log("hi")`.
 pub const Api = struct {
     raw: *const RawApi,
@@ -242,6 +256,14 @@ pub const Api = struct {
     /// A clock that only goes forward.
     pub fn nowMs(a: Api) u64 {
         return a.raw.now_ms.?();
+    }
+
+    pub fn unixTime(a: Api) i64 {
+        return a.raw.unix_time.?();
+    }
+
+    pub fn localOffset(a: Api, at: i64) i64 {
+        return a.raw.local_offset.?(at);
     }
 
     pub fn currentGuild(a: Api) u64 {

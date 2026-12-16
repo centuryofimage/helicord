@@ -286,6 +286,57 @@ pub fn localTime() os.Time {
     return .{ .hour = t.hour, .minute = t.minute, .second = t.second, .ms = t.ms };
 }
 
+extern "kernel32" fn GetSystemTimeAsFileTime(t: *i64) callconv(.winapi) void;
+extern "kernel32" fn FileTimeToSystemTime(t: *const i64, out: *SystemTime) callconv(.winapi) BOOL;
+extern "kernel32" fn SystemTimeToFileTime(t: *const SystemTime, out: *i64) callconv(.winapi) BOOL;
+extern "kernel32" fn SystemTimeToTzSpecificLocalTime(zone: ?*const anyopaque, utc: *const SystemTime, local: *SystemTime) callconv(.winapi) BOOL;
+
+/// A FILETIME counts 100 ns from 1601.
+const ticks = 10_000_000;
+const from_1601 = 11_644_473_600;
+
+pub fn unixTime() i64 {
+    var t: i64 align(8) = 0;
+    GetSystemTimeAsFileTime(&t);
+    return @divFloor(t, ticks) - from_1601;
+}
+
+pub fn localOffset(unix: i64) i64 {
+    const utc: i64 = (unix + from_1601) * ticks;
+    var s: SystemTime = undefined;
+    var l: SystemTime = undefined;
+    var local: i64 = 0;
+    if (!FileTimeToSystemTime(&utc, &s).toBool() or !SystemTimeToTzSpecificLocalTime(null, &s, &l).toBool() or
+        !SystemTimeToFileTime(&l, &local).toBool()) return 0;
+    return @divFloor(local - utc, ticks);
+}
+
+extern "kernel32" fn GetProcessHeap() callconv(.winapi) *anyopaque;
+extern "kernel32" fn HeapAlloc(heap: *anyopaque, flags: u32, len: usize) callconv(.winapi) ?*anyopaque;
+extern "kernel32" fn HeapFree(heap: *anyopaque, flags: u32, p: *anyopaque) callconv(.winapi) BOOL;
+extern "kernel32" fn HeapSize(heap: *anyopaque, flags: u32, p: *const anyopaque) callconv(.winapi) usize;
+extern "kernel32" fn HeapValidate(heap: *anyopaque, flags: u32, p: *const anyopaque) callconv(.winapi) BOOL;
+
+/// Rust's `System` takes blocks like ours, aligned to 16 at most, straight from
+/// the process heap.
+pub const rust_heap = struct {
+    pub fn alloc(len: usize) ?usize {
+        return @intFromPtr(HeapAlloc(GetProcessHeap(), 0, len) orelse return null);
+    }
+
+    pub fn free(p: usize) void {
+        _ = HeapFree(GetProcessHeap(), 0, @ptrFromInt(p));
+    }
+
+    pub fn owns(p: usize, len: usize) bool {
+        if (p == 0 or p % 16 != 0) return false;
+        const block: *const anyopaque = @ptrFromInt(p);
+        if (!HeapValidate(GetProcessHeap(), 0, block).toBool()) return false;
+        const size = HeapSize(GetProcessHeap(), 0, block);
+        return size != std.math.maxInt(usize) and size >= len;
+    }
+};
+
 pub fn now() u64 {
     return GetTickCount64();
 }

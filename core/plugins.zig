@@ -73,6 +73,7 @@ pub const Plugin = struct {
         config.set(on_ui, self.name, "enabled", .{ .bool = on });
         defer updateEmbeds(on_ui);
         const p = self.raw orelse return;
+        if (on) self.optionsChanged();
         if (p.toggled) |f| {
             calling = index(self);
             defer calling = null;
@@ -98,9 +99,19 @@ pub const Plugin = struct {
         return config.getString(on_ui, self.name, std.mem.span(o.key)) orelse if (o.default_string) |d| std.mem.span(d) else "";
     }
 
-    pub fn setOption(self: Plugin, on_ui: Ui, o: h.HeliOption, value: std.json.Value) void {
+    pub fn setOption(self: *const Plugin, on_ui: Ui, o: h.HeliOption, value: std.json.Value) void {
         config.set(on_ui, self.name, std.mem.span(o.key), value);
+        self.optionsChanged();
         updateEmbeds(on_ui);
+    }
+
+    fn optionsChanged(self: *const Plugin) void {
+        const f = (self.raw orelse return).options_changed orelse return;
+        if (self.failed) return;
+        const before = calling;
+        calling = index(self);
+        defer calling = before;
+        f(&api);
     }
 };
 
@@ -163,6 +174,7 @@ fn startPlugin(on_ui: Ui, p: *const h.HeliPlugin, from: []const u8) void {
         log.info("plugins: {s} ({s}) failed to start ({d}); turned off", .{ name, from, rc });
         return;
     }
+    list[i].optionsChanged();
     log.info("plugins: {s} ({s}, {d} rules) is {s}", .{ name, from, list[i].count, if (list[i].on) "on" else "off" });
 }
 
@@ -250,18 +262,65 @@ pub fn hidesTyping(_: Ui, channel: u64) bool {
     return false;
 }
 
+pub fn composing(_: Ui, channel: u64, text: []const u8) void {
+    for (list[0..count], 0..) |*p, i| {
+        const f = (p.raw orelse continue).composing orelse continue;
+        if (!p.on or p.failed) continue;
+        calling = i;
+        defer calling = null;
+        f(&api, channel, text.ptr, text.len);
+    }
+}
+
 /// On a worker thread, like editEvent. Returns the new length.
-pub fn editMessage(text: []u8) usize {
-    var len = text.len;
+pub fn editMessage(room: []u8, before: usize) usize {
+    var len = before;
     for (list[0..count], 0..) |*p, i| {
         const r = p.raw orelse continue;
         const f = r.edit_message orelse continue;
         if (!p.isOn() or p.failed or len == 0) continue;
         editing = i;
         defer editing = null;
-        len = @min(len, f(text.ptr, len));
+        len = @min(room.len, f(room.ptr, len, room.len));
     }
     return len;
+}
+
+/// Whether a plugin trusts a link you clicked, on any thread.
+pub fn trustsLink(url: []const u8) bool {
+    for (list[0..count], 0..) |*p, i| {
+        const f = (p.raw orelse continue).trusts_link orelse continue;
+        if (!p.isOn() or p.failed) continue;
+        editing = i;
+        defer editing = null;
+        if (f(url.ptr, url.len) != 0) return true;
+    }
+    return false;
+}
+
+/// One of Discord's sounds is about to play, on any thread. False to not play it.
+pub fn sound(name: []const u8, volume: *f32) bool {
+    for (list[0..count], 0..) |*p, i| {
+        const f = (p.raw orelse continue).sound orelse continue;
+        if (!p.isOn() or p.failed) continue;
+        editing = i;
+        defer editing = null;
+        if (f(name.ptr, name.len, volume) == 0) return false;
+    }
+    return true;
+}
+
+/// On a worker thread too, for every message.
+pub fn editFlags(before: u32) u32 {
+    var flags = before;
+    for (list[0..count], 0..) |*p, i| {
+        const f = (p.raw orelse continue).edit_flags orelse continue;
+        if (!p.isOn() or p.failed) continue;
+        editing = i;
+        defer editing = null;
+        flags = f(flags);
+    }
+    return flags;
 }
 
 /// Put together what plugins want to run in embedded players.
@@ -332,6 +391,8 @@ const on_any_thread = struct {
     pub const log = apiLog;
     pub const theme_color = themeColor;
     pub const now_ms = nowMs;
+    pub const unix_time = unixTime;
+    pub const local_offset = localOffset;
 };
 
 /// What a call from the wrong thread returns, where 0 would mean something.
@@ -471,7 +532,7 @@ fn setOptionInt(on_ui: Ui, key: [*c]const u8, value: c_int) void {
 
 /// Strings in the settings tree aren't NUL-terminated, so they're handed out
 /// as copies, the last few of which stay valid.
-var strings: [16][256]u8 = undefined;
+var strings: [16][1024]u8 = undefined;
 var next_string: usize = 0;
 
 fn optionString(on_ui: Ui, key: [*c]const u8) [*c]const u8 {
@@ -516,6 +577,14 @@ fn currentUser(on_ui: Ui) u64 {
 
 fn nowMs() callconv(.c) u64 {
     return os.now();
+}
+
+fn unixTime() callconv(.c) i64 {
+    return os.unixTime();
+}
+
+fn localOffset(at: i64) callconv(.c) i64 {
+    return os.localOffset(at);
 }
 
 fn currentGuild(_: Ui) u64 {
