@@ -38,7 +38,7 @@ which is the one thing it still asks about.
 
 Run live on 2026-12-15, and every address worked: the Woycord page and its switches, the version
 line, buttons and tooltips, the member list, typing dots, deleted and edited messages, hiding
-typing, changing a sent message, the activity setting, and the call timer. The one thing that
+typing, changing a sent message, and the activity setting. The one thing that
 looked broken, typing dots missing on a channel, was an old bug of ours (`ownKey` in
 `core/watch.zig`).
 

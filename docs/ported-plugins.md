@@ -10,7 +10,6 @@ each port. Vencord commit: `7d6d15f2`, checked out in `local/ref/vencord`.
 |--------|------|-------|----------|--------|
 | ClearURLs | Vencord | removes tracking parameters from links you send, before they're shown or sent | messages you edit; its own shorter list of parameters, where Vencord downloads the ClearURLs project's regexes | a YouTube link sent in the test server, checked by the bot; unit tests |
 | GameActivityToggle | Equicord | button, icon states, click, tooltip | right-click Spotify menu, old icon option, location in the Toolbox | used by hand |
-| CallTimer | Vencord | timer in the voice panel, both formats | other people's time in their hover card | seen live under the channel name, unit tests |
 | MemberCount | Vencord | online, total and voice counts above the member list, tooltips | counts in the server tooltip | seen live, unit tests |
 | MessageLatency | Vencord | icon and tooltip on late messages, clock ahead, old Android clients, `ignoreSelf` | the icon is after the name and time, not before them | seen live, `ignoreSelf` too; unit tests |
 | MessageLogger | Vencord | deleted messages stay, with a red overlay; earlier versions of edited messages above the text; `logDeletes`, `logEdits`, `ignoreBots`, `ignoreSelf` | deleted attachments, red text style, collapsing, the history window and edit times, markdown in old versions, the other ignore options, menu items to clear the log. Edits only for messages that arrived while Discord was running: others have no known earlier text. Your own deletions always go: the client removes them itself | single and bulk deletions and edits by the test bot, with `ignoreBots` off; `ignoreSelf` only in unit tests |
@@ -34,6 +33,8 @@ Most gaps above come down to a few things plugins can't do yet:
 
 - **ReplyTimestamp** (Vencord): a reply's preview has no readable id of the message it answers, only
   hashes. MESSAGE_CREATE has it, but older messages would get no timestamp.
+- **CallTimer** (Vencord): ported, then removed on 2026-12-15. Phoenix shows its own call timer next
+  to the channel name.
 - **NoF1** (Vencord): no F1 binding was found in Phoenix.
 
 ## Next
