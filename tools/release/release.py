@@ -25,6 +25,8 @@ import time
 import zipfile
 from pathlib import Path
 
+import wx
+
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "local/dist"
 BUILD = DIST / ".build"
@@ -46,6 +48,8 @@ else:
     SETUP, INSTALL, LAUNCHER, CORE = "helicord-setup", "helicord-install", "helicord-launcher", "libhelicord.so"
     BUILD_FILES, README, NOTICES, SHORTCUT = "builds/linux-x64", "README-linux.txt", "README-linux.txt", "helicord.desktop"
     LICENSES += ["libunwind", "llvm", "musl"]
+    # Zig asks pkg-config about GTK too.
+    os.environ |= wx.PKG_CONFIG
 BINARIES = [SETUP, INSTALL, LAUNCHER, CORE]
 # Ours are well below this, and Discord.exe is 500 MB.
 MAX_FILE = 24 << 20

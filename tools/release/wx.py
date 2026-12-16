@@ -84,6 +84,9 @@ if not WINDOWS:
 TRIM = "/d1trimfile:" if WINDOWS else "-ffile-prefix-map="
 PREFIX = "C:/wxwidgets" if WINDOWS else "/wxwidgets"
 LINUX_TARGET = "x86_64-linux-gnu.2.31"
+# Debian's libc headers are in the second folder, and libtiff's .pc file on Debian 12 asks for it by
+# name. It would come before Zig's libc; pkg-config leaves out what it's told is a system folder.
+PKG_CONFIG = {"PKG_CONFIG_SYSTEM_INCLUDE_PATH": "/usr/include:/usr/include/x86_64-linux-gnu"}
 
 
 def stamp() -> str:
@@ -162,7 +165,7 @@ def linux_tools(src: Path) -> tuple[Path, dict[str, str], list[str]]:
     # Where Debian and Ubuntu keep libraries; Zig, unlike their gcc, doesn't say.
     options.append("-DCMAKE_LIBRARY_ARCHITECTURE=x86_64-linux-gnu")
     flags = f"{TRIM}{src}={PREFIX}"
-    return Path(cmake), dict(os.environ), [*options, f"-DCMAKE_C_FLAGS={flags}", f"-DCMAKE_CXX_FLAGS={flags}"]
+    return Path(cmake), dict(os.environ) | PKG_CONFIG, [*options, f"-DCMAKE_C_FLAGS={flags}", f"-DCMAKE_CXX_FLAGS={flags}"]
 
 
 def main() -> None:

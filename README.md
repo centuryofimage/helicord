@@ -1,32 +1,36 @@
 # Helicord
 
-Helicord is a mod for Discord's Phoenix client, the new native desktop app. It adds plugins, many of
-them ported from [Vencord](https://github.com/Vendicated/Vencord) and
-[Equicord](https://github.com/Equicord/Equicord). It's written in Zig.
+A client mod for Discord Phoenix. It's written in Zig, and most of its
+plugins are ported from [Vencord](https://github.com/Vendicated/Vencord) and
+[Equicord](https://github.com/Equicord/Equicord).
 
-It's still in alpha, and Windows x64 only. The installer works, but there is no release to download
-yet, so you have to build it.
+Alpha software
 
-Helicord loads into Discord when you start it from the Helicord shortcut. It doesn't change Discord's
-files. Discord versions it doesn't know start without it; the ones it knows are in `builds/`.
+## Install
 
-## Build and try it
+Get the [latest release](https://github.com/centuryofimage/helicord/releases/latest) 
 
-You need the Zig version named in `build.zig.zon`, and Visual Studio 2022 Build Tools.
+- **Windows:** quit Discord and run `helicord-setup.exe`
+- **Linux:** quit Discord and run `./helicord-setup`, which needs GTK 3, or `./helicord-install install`
+  in a terminal. Discord from Flatpak or Snap isn't supported yet.
 
-    zig build
-    zig build test
-    zig-out\bin\helicord-install.exe install
+Helicord loads into Discord while it runs.
 
-Quit Discord, then start "Helicord" from the Start menu. Plugins are turned on and off on the Helicord
-page in Discord's settings. `helicord-install.exe uninstall` removes it.
+Pheonix is fast moving software and Helicord does not have an updater yet.
 
-## Docs
+## Plugins
 
-- [docs/plugins.md](docs/plugins.md): writing a plugin
-- [docs/ported-plugins.md](docs/ported-plugins.md): the plugins there are, and what they can't do yet
-- [docs/design.md](docs/design.md): how it works
-- [AGENTS.md](AGENTS.md): rules for working on it, and a list of the other docs
-- [todo.md](todo.md): what's left
+ClearURLs, GameActivityToggle, MemberCount, MessageLatency, MessageLogger, PlatformIndicators,
+ServerListIndicators, SilentTyping, TypingIndicator and UserVoiceShow. Turn them on and off on the
+Helicord page in Discord's settings.
 
-License: GPL-3.0-or-later, see [LICENSE](LICENSE).
+## Building
+
+`zig build` and `zig build test`, with the Zig version in `build.zig.zon`, plus Visual Studio 2022 Build
+Tools on Windows. [docs/release.md](docs/release.md) covers releases, and
+[docs/plugins.md](docs/plugins.md) writing a plugin.
+
+## License
+
+GPL-3.0-or-later. Helicord isn't made or endorsed by Discord, and client mods are against its terms of
+service.
