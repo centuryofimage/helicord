@@ -106,9 +106,10 @@ test "install, update, uninstall" {
     try w.tmp.dir.writeFile(io, .{ .sub_path = "home/plugins/mine.dll", .data = "x" });
     try w.tmp.dir.writeFile(io, .{ .sub_path = "home/woycord.log", .data = "x" });
     try w.tmp.dir.writeFile(io, .{ .sub_path = "home/settings.json", .data = "{}" });
+    try w.tmp.dir.writeFile(io, .{ .sub_path = "home/dont-warn.txt", .data = "2.0.1" });
     var s2 = try w.at("r2");
     try s2.install();
-    try w.expectHome(&v2, 3);
+    try w.expectHome(&v2, 4);
     const st = try s2.status();
     try expectEqualStrings("2.0.0", st.installed.?);
     try std.testing.expectEqual(0, st.damaged);

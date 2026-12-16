@@ -105,17 +105,27 @@ pub fn build(b: *std.Build) void {
 
     // Starts Discord with the core loaded (launcher/main.zig). A GUI-subsystem
     // exe, so a shortcut to it doesn't flash a console window.
+    const os = b.createModule(.{
+        .root_source_file = b.path("os/os.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
     const launcher_module = b.createModule(.{
         .root_source_file = b.path("launcher/main.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
             .{ .name = "build_id", .module = build_id },
+            .{ .name = "os", .module = os },
             .{ .name = "pe", .module = pe },
             .{ .name = "version", .module = version_module },
         },
     });
-    const launcher = b.addExecutable(.{ .name = "woycord-launcher", .root_module = launcher_module });
+    const launcher = b.addExecutable(.{
+        .name = "woycord-launcher",
+        .root_module = launcher_module,
+        .win32_manifest = b.path("os/windows.manifest"),
+    });
     launcher.subsystem = .windows;
     b.installArtifact(launcher);
 
@@ -147,6 +157,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(core_tests).step);
     const launcher_tests = b.addTest(.{ .root_module = launcher_module });
     test_step.dependOn(&b.addRunArtifact(launcher_tests).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = os })).step);
     const setup_tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("install/setup.zig"),
         .target = target,

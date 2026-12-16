@@ -29,6 +29,8 @@ pub const record_name = "installed.json";
 pub const manifest_name = "manifest.json";
 /// The core's, written while Discord runs.
 const settings_name = "settings.json";
+/// The launcher's "Don't show again" (launcher/main.zig).
+const dont_warn_name = "dont-warn.txt";
 const journal_name = "journal.json";
 const work_prefix = ".update-";
 const max_manifest = 1 << 20;
@@ -492,7 +494,7 @@ pub const Setup = struct {
             // Our own exe is in use by us; Windows lets it be renamed.
             if (std.ascii.eqlIgnoreCase(path, self)) continue;
             if (os.inUse(s.gpa, path) catch false) return s.fail(
-                "{s} is in use. Quit Discord (also from the tray) and try again. Nothing was changed.",
+                "{s} is in use. Quit Discord (also from the tray), close any Woycord message and try again. Nothing was changed.",
                 .{step.path},
             );
         }
@@ -580,7 +582,7 @@ pub const Setup = struct {
             defer s.closeHome(home);
             try s.uninstallFrom(home.dir);
             // By name, not the whole folder: WOYCORD_HOME could be anything.
-            if (purge) for ([_][]const u8{ "plugins", settings_name, "woycord.log", "launcher.log" }) |name|
+            if (purge) for ([_][]const u8{ "plugins", settings_name, dont_warn_name, "woycord.log", "launcher.log" }) |name|
                 home.dir.deleteTree(s.io, name) catch {};
         }
         if (s.paths.start_menu) |menu|
@@ -738,7 +740,8 @@ fn validPath(path: []const u8) bool {
     }
     if (std.ascii.startsWithIgnoreCase(path, "plugins/")) return false;
     if (std.ascii.endsWithIgnoreCase(path, ".log")) return false;
-    return !std.ascii.eqlIgnoreCase(path, record_name) and !std.ascii.eqlIgnoreCase(path, settings_name);
+    for ([_][]const u8{ record_name, settings_name, dont_warn_name }) |name| if (std.ascii.eqlIgnoreCase(path, name)) return false;
+    return true;
 }
 
 /// Whether `path` is `parent` or below it.
@@ -771,7 +774,7 @@ test {
 
 test "validPath" {
     for ([_][]const u8{ "woycord.dll", "builds/2.0.101321.toml", "licenses/frida-gum.txt" }) |p| try std.testing.expect(validPath(p));
-    for ([_][]const u8{ "", "/x", "../x", "a/../b", "a//b", "C:/x", "a\\b", "plugins/x.dll", "Plugins/x.dll", "woycord.log", "installed.json", "settings.json", ".update-0/x", "x." }) |p|
+    for ([_][]const u8{ "", "/x", "../x", "a/../b", "a//b", "C:/x", "a\\b", "plugins/x.dll", "Plugins/x.dll", "woycord.log", "installed.json", "settings.json", "dont-warn.txt", ".update-0/x", "x." }) |p|
         try std.testing.expect(!validPath(p));
 }
 

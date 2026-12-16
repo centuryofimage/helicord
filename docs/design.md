@@ -22,7 +22,8 @@ Discord is started through our launcher; the installer makes a Start menu shortc
    reads its identity from the PE headers: `pe_hash` (the COFF timestamp, which Discord's
    reproducible builds fill with a content hash), `pe_checksum` and `size_of_image`. It compares
    them with the `[build]` table of every build file (`launcher/build_id.zig`).
-3. No match: it starts Discord normally, so an unsupported build runs unmodified.
+3. No match: it starts Discord normally, so an unsupported build runs unmodified. Then a
+   message says so, with a "Don't show again" that holds for that Discord version.
 4. Match (`launcher/windows.zig`): it starts Discord suspended, calls `LoadLibraryW(woycord.dll)` on
    a remote thread, then the core's `woycord_init` export on a second one, and resumes the main
    thread. `woycord_init` runs outside the loader lock and before any of Discord's own code. If a
@@ -43,6 +44,11 @@ Other platforms come later and get their own `launch` next to `windows.zig`: on 
 probably `LD_PRELOAD` on the child we start, on macOS `DYLD_INSERT_LIBRARIES` if the hardened
 runtime allows it. Keep the platform-neutral part (finding the install, matching the build,
 logging) in `launcher/main.zig`.
+
+Native things more than one of our programs could use go in `os/`: `os/os.zig` has the functions,
+`os/<system>.zig` does them, so a port adds one file there. It has the message box so far. The
+core's and the installer's Windows calls are still in their own files (`core/files.zig`,
+`install/windows.zig`) and move there when a second platform needs them.
 
 Each Discord update creates a new `phoenix-<version>` folder. The launcher always takes the newest,
 and starts it without woycord until a build file for it exists (`docs/new-build.md`). Build files

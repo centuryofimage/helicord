@@ -4,8 +4,9 @@
 //! %LOCALAPPDATA%\Discord\phoenix-<version>\Discord.exe and compares its
 //! identity (build_id.zig) with the build files. On a match it starts Discord
 //! with the core loaded (how is per platform: windows.zig); otherwise, or if
-//! loading fails, Discord starts unmodified. Arguments are passed through, and
-//! what happened goes to launcher.log next to this exe.
+//! loading fails, Discord starts unmodified, and a message says so when that's
+//! because no build file matches. Arguments are passed through, and what
+//! happened goes to launcher.log next to this exe.
 //!
 //! With WOYCORD_WAIT_PID set, it first waits for that process to exit: the
 //! core's "Restart Discord" button starts the launcher that way.
@@ -25,6 +26,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const build_id = @import("build_id");
+const os = @import("os");
 const version = @import("version").string;
 const Io = std.Io;
 const Dir = std.Io.Dir;
@@ -81,6 +83,28 @@ pub fn main(init: std.process.Init) !void {
     }
     const dll = if (matched != null) try std.fs.path.join(gpa, &.{ here, "woycord.dll" }) else null;
     try platform.launch(io, gpa, exe, folder, dll);
+    // After Discord is on its way, so nobody has to answer to get it.
+    if (id != null and matched == null)
+        sayUnsupported(io, gpa, here, std.fs.path.basename(folder)["phoenix-".len..]) catch |err| log("could not show the message: {t}", .{err});
+}
+
+/// Holds the Discord version someone chose "Don't show again" for. The next
+/// unsupported one is news again.
+const dont_warn = "dont-warn.txt";
+
+fn sayUnsupported(io: Io, gpa: std.mem.Allocator, here: []const u8, discord: []const u8) !void {
+    const path = try std.fs.path.join(gpa, &.{ here, dont_warn });
+    var buf: [64]u8 = undefined;
+    if (Dir.cwd().readFile(io, path, &buf)) |known| {
+        if (std.mem.eql(u8, std.mem.trim(u8, known, " \r\n"), discord)) return;
+    } else |_| {}
+    const answer = try os.ask(gpa, .{
+        .title = "Woycord",
+        .heading = try std.fmt.allocPrint(gpa, "Woycord doesn't support Discord {s} yet", .{discord}),
+        .text = "Discord will run without it until you install a version of Woycord that does.",
+        .other = "Don't show again",
+    });
+    if (answer == .other) try Dir.cwd().writeFile(io, .{ .sub_path = path, .data = discord });
 }
 
 fn openLog(io: Io, gpa: std.mem.Allocator, here: []const u8) !void {
