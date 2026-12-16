@@ -105,10 +105,10 @@ saves them in `%APPDATA%\woycord\settings.json` next to whether the plugin is on
   (`core/reload.zig`). Use this, not a restart: each restart is another gateway login. Events since
   login are replayed to the new plugins, except messages.
 - `tools/live/dev-run.sh` starts that Discord: builds, installs, restarts it with the core and logs
-  to `dumps/dev-run.log`. Needed once, and after a crash or a change to the launcher. The log says
+  to `local/dumps/dev-run.log`. Needed once, and after a crash or a change to the launcher. The log says
   where each plugin's element first showed up.
 - `tools/live/testserver.sh` clicks and types in Discord, only while the server in
-  `dumps/test-server.txt` is open. `tools/live/bot.py` is a second person there: it posts, edits,
+  `TEST_SERVER` in `.env` is open. `tools/live/bot.py` is a second person there: it posts, edits,
   deletes (also in bulk) and types, with the token in `.env` (gitignored). The client handles your
   own deletions differently. `uv run tools/live/bot-watch.py`
   prints the events it gets, which is what others see of you. `tools/live/shot.ps1` takes screenshots without the server list.

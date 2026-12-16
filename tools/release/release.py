@@ -5,7 +5,7 @@
 
     uv run tools/release/release.py [--allow-dirty]
 
-Writes to dist/ and nothing else; publishing is up to you. Only files named in
+Writes to local/dist/ and nothing else; publishing is up to you. Only files named in
 `contents` go in.
 """
 
@@ -23,16 +23,12 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DIST = ROOT / "dist"
+DIST = ROOT / "local/dist"
 BUILD = DIST / ".build"
 TARGET = "windows-x64"
 # Safety checks stay on: in Discord's process, a panic with a message beats
 # silently corrupted memory.
 ZIG_FLAGS = ["-Doptimize=safe", "-Dtarget=x86_64-windows"]
-
-# licenses/README.txt names this version, so the library has to be this one.
-FRIDA_GUM = ROOT / "deps/frida-gum/frida-gum.lib"
-FRIDA_GUM_SHA256 = "0f9de5aae54677ea5e75776a759cc7be8b3e075ded2a2e1f36f39945bc40bacb"
 
 BINARIES = ["woycord-setup.exe", "woycord-install.exe", "woycord-launcher.exe", "woycord.dll"]
 LICENSES = ["README", "frida-gum", "lgpl-2.1", "capstone", "capstone-llvm", "pcre2", "libffi",
@@ -76,7 +72,7 @@ def contents(build_files: dict[str, Path]) -> dict[str, Path]:
     files = {name: BUILD / "bin" / name for name in BINARIES}
     files |= {f"builds/{path.name}": path for path in build_files.values()}
     files["LICENSE.txt"] = ROOT / "LICENSE"
-    files |= {f"licenses/{name}.txt": ROOT / f"licenses/{name}.txt" for name in LICENSES}
+    files |= {f"licenses/{name}.txt": ROOT / f"install/licenses/{name}.txt" for name in LICENSES}
     files["README.txt"] = BUILD / "README.txt"
     return files
 
@@ -133,7 +129,7 @@ def try_out(archive: Path) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="build a release into dist/")
+    ap = argparse.ArgumentParser(description="build a release into local/dist/")
     ap.add_argument("--allow-dirty", action="store_true", help="build with uncommitted changes, for trying things out")
     args = ap.parse_args()
 
@@ -144,10 +140,10 @@ def main() -> None:
     version = re.search(r'\.version = "([^"]+)"', (ROOT / "build.zig.zon").read_text(encoding="utf-8"))[1]
     name = f"woycord-{version}-{TARGET}"
 
-    if not FRIDA_GUM.is_file():
-        sys.exit("deps/frida-gum is missing; see docs/release.md")
-    if sha256(FRIDA_GUM) != FRIDA_GUM_SHA256:
-        sys.exit("deps/frida-gum isn't the version in licenses/README.txt; update both")
+    notices = (ROOT / "install/licenses/README.txt").read_text(encoding="utf-8")
+    frida = re.search(r"frida-gum-devkit-([\d.]+)-", (ROOT / "build.zig.zon").read_text(encoding="utf-8"))[1]
+    if f"frida-gum {frida} " not in notices:
+        sys.exit(f"build.zig.zon has frida-gum {frida}, install/licenses/README.txt names another version")
     run("uv", "run", ROOT / "tools/release/wx.py")
 
     folder = DIST / name

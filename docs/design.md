@@ -133,7 +133,7 @@ learned writing them:
   2.0.101321 and 2.0.101652, so `file:/poll_create.rs` holds and the full path doesn't.
 - Don't use line numbers.
 - Inlining differs per platform. Every line works on both Windows builds, but `client.send`,
-  `events.decode` and the text functions still need their own for Linux. `builds-draft/` has what was found there.
+  `events.decode` and the text functions still need their own for Linux. `lab/drafts/` has what was found there.
 - macOS and ARM aren't supported yet: that needs a Mach-O reader and arm64 reference scanning.
 
 Functions without strings or paths of their own (most of `[gpui.*]`) can be found by where a known

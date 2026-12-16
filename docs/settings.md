@@ -35,7 +35,7 @@ tables keyed by the same `*_sidebar_item` strings (at `0x151d5dd80` and `0x154d6
 - `language_and_time_sidebar_item` `0x155ec3508` → panel → category → `language_select_setting`
   (kind 19), `time_format_setting` (kind 17)
 
-`dumps/settings-tree.py <exe> <node>` prints a subtree.
+`tools/settings-tree.py <exe> <node>` prints a subtree.
 
 ## Adding to the tree (for search only)
 

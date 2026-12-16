@@ -7,25 +7,16 @@
     python tools/live/bot.py typing CHANNEL                 lasts about 10 s
     python tools/live/bot.py whoami
 
-CHANNEL is a name or an id. Uses the bot token in .env (BOT_TOKEN) and refuses
-any channel outside the server in dumps/test-server.txt.
+CHANNEL is a name or an id. Uses BOT_TOKEN from .env and refuses
+any channel outside TEST_SERVER (.env).
 """
 
 import json
-import pathlib
 import sys
 import urllib.error
 import urllib.request
 
-root = pathlib.Path(__file__).resolve().parents[2]
-
-
-def token():
-    for line in (root / ".env").read_text(encoding="utf-8").splitlines():
-        key, _, value = line.partition("=")
-        if key.strip() == "BOT_TOKEN":
-            return value.strip().strip("\"'")
-    sys.exit("no BOT_TOKEN in .env")
+from env import env
 
 
 def call(method, path, body=None):
@@ -34,7 +25,7 @@ def call(method, path, body=None):
         method=method,
         data=None if body is None else json.dumps(body).encode(),
         headers={
-            "Authorization": "Bot " + token(),
+            "Authorization": "Bot " + env("BOT_TOKEN"),
             "Content-Type": "application/json",
             # Discord turns away urllib's own agent and asks for this form.
             "User-Agent": "DiscordBot (https://example.com, 1)",
@@ -51,8 +42,7 @@ def call(method, path, body=None):
 
 
 def channels():
-    guild = (root / "dumps/test-server.txt").read_text().strip()
-    return call("GET", f"/guilds/{guild}/channels")
+    return call("GET", f"/guilds/{env('TEST_SERVER')}/channels")
 
 
 def channel(name):

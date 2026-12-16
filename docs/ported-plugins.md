@@ -1,7 +1,7 @@
 # Ported plugins
 
 Every plugin ported so far, what's missing from each, and how far it was tested. Update this with
-each port. Vencord commit: `7d6d15f2`, checked out in `ref/vencord`.
+each port. Vencord commit: `7d6d15f2`, checked out in `local/ref/vencord`.
 
 "Seen live" means the core logged where the element landed in a running Discord, and
 `tools/live/inspect.sh` agreed with the layout. Nobody has judged the looks yet unless it says so.

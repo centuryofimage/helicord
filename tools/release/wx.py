@@ -7,7 +7,7 @@
 
 Downloads the pinned source release from GitHub, checks its sha256, and builds
 one static library (static CRT, small size, only the parts we use) into
-deps/wxwidgets/{include,lib}. Needs Visual Studio 2022 with the C++ workload;
+local/deps/wxwidgets/{include,lib}. Needs Visual Studio 2022 with the C++ workload;
 its bundled CMake and Ninja are used. Nothing is installed system-wide.
 
 wxWidgets only publishes DLL builds, so the static library is built here.
@@ -29,7 +29,7 @@ URL = f"https://github.com/wxWidgets/wxWidgets/releases/download/v{VERSION}/wxWi
 SHA256 = "3a2eaecd33dc7df15f7538998a63e9b628fe92f4d9c0f2314c29ea77cde9393f"
 
 ROOT = Path(__file__).resolve().parents[2]
-DEST = ROOT / "deps" / "wxwidgets"
+DEST = ROOT / "local/deps/wxwidgets"
 
 # Everything bundled with wxWidgets is off: the window needs no image formats,
 # and each library left in would need its own notice in licenses/.
@@ -119,7 +119,7 @@ def vs_env(vs: Path) -> dict[str, str]:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="fetch and build wxWidgets into deps/wxwidgets")
+    ap = argparse.ArgumentParser(description="fetch and build wxWidgets into local/deps/wxwidgets")
     ap.add_argument("--force", action="store_true", help="rebuild even if it is up to date")
     args = ap.parse_args()
     if ready() and not args.force:

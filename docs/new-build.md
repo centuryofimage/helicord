@@ -8,13 +8,13 @@ but nothing breaks either.
 2. Write the build file from the newest one we have (a few seconds):
 
        zig build -Doptimize=ReleaseFast
-       zig-out/bin/port-build <old exe> builds/<old>.toml <new exe> <new> builds/<new>.toml > dumps/port.tsv
+       zig-out/bin/port-build <old exe> builds/<old>.toml <new exe> <new> builds/<new>.toml > local/dumps/port.tsv
 
 3. `zig build` names the first address the core needs and `port-build` wasn't sure of. Look at that
-   entry's line in `dumps/port.tsv`, and find it with its `find` line (`find-fn <new exe>
+   entry's line in `local/dumps/port.tsv`, and find it with its `find` line (`find-fn <new exe>
    builds/<old>.toml <entry>`) or its `how`. Add it, and improve the `find` or `how` if it misled
    you. Repeat until it builds.
-4. Check the struct offsets at the end of `dumps/port.tsv`. One clear winner with many votes that
+4. Check the struct offsets at the end of `local/dumps/port.tsv`. One clear winner with many votes that
    equals the old value is fine. For the rest, the `constants` column of functions that use the same
    struct shows whether its fields moved.
 5. Try it live: `tools/live/dev-run.sh` on that build, then the Woycord page, a plugin with a button,
@@ -38,7 +38,7 @@ looked broken, typing dots missing on a channel, was an old bug of ours (`ownKey
 ## Other platforms
 
 `port-build` needs two builds for the same platform, so it can't make the first Linux or macOS file.
-That one comes from `find-fn`, which works on Linux x86_64 today; `builds-draft/` has what it found.
+That one comes from `find-fn`, which works on Linux x86_64 today; `lab/drafts/` has what it found.
 What else a port needs:
 
 - Linux: a launcher (`launcher/linux.zig`; `LD_PRELOAD` may be enough), the core's Windows calls

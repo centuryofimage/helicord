@@ -6,7 +6,7 @@ list in `todo.md`.
 
 ## Hard rules
 
-1. **Don't redistribute the Discord binary.** The exe and bulk dumps of it (`extracted/`, full
+1. **Don't redistribute the Discord binary.** The exe and bulk dumps of it (`local/discord/`, full
    decompiles, whole string lists) stay local and gitignored. Quoting what a finding needs is fine:
    addresses, a string, a short disassembly or decompiled excerpt, with the build and address it
    came from. What we ship is tooling, patch specs and per-build address data that the user's
@@ -38,7 +38,7 @@ plugin code, so it's obvious what breaks and where to look.
 
 ## Discord's own architecture (build 2.0.101321)
 
-Source paths are embedded in the binary (`extracted/srcfiles.txt`). Useful landmarks:
+Source paths are embedded in the binary (`local/dumps/strings-2.0.101321/srcfiles.txt`). Useful landmarks:
 
 - **State is Flux/Redux-shaped.** `crates/state-core` (`selector.rs`, `change_set.rs`, `cache.rs`,
   `domains/{guilds,presence,relationships,...}.rs`), `crates/reducers`, `crates/client/src/client_selectors.rs`,
@@ -77,12 +77,12 @@ core/            the injected library (Zig), `zig build test`; core/ui/ is our U
 launcher/       woycord-launcher: starts Discord and loads the core into supported builds
 install/         woycord-install (command line) and woycord-setup (gui/, wxWidgets): install, update, uninstall
 builds/          <version>.toml address maps, each entry with a `how` recipe for re-finding it
-builds-draft/    addresses found for builds and platforms we don't support yet; nothing uses them
+lab/drafts/    addresses found for builds and platforms we don't support yet; nothing uses them
 tools/           Zig analysis tools: anchor-scan, find-fn, fn-refs, pe-info, shared pe.zig; tools/live: frida scripts;
                  tools/distro: fetch and unpack Phoenix `.distro` packages for every platform (uv)
                  tools/release: the local release command, see docs/release.md
 lab/             Rust built with Phoenix's exact compiler, for layouts and codegen comparison
-extracted/       binary-derived dumps. gitignored, kept local
+local/discord/       binary-derived dumps. gitignored, kept local
 ```
 
 ```
@@ -126,7 +126,7 @@ ported plugin:
   start with `external/+desktop_crates+...`, so Discord builds with Bazel (rules_rust). Small
   constants are loaded with `push imm8; pop reg`, which LLVM only does for minsize code, so the
   release profile is probably `opt-level = "z"`.
-- Reading the binary is fine. Strings already dumped are in `extracted/`. It's a 500-600 MB image
+- Reading the binary is fine. Strings already dumped are in `local/discord/`. It's a 500-600 MB image
   that almost nothing short of IDA handles whole, so only read and decompile parts of it: kuna on
   known addresses, rizin `pd` for linear disassembly, our tools for scans. Never run whole-program
   analysis.
@@ -142,7 +142,7 @@ ported plugin:
   functions through `.pdata`. The `delta` column is 0 for an exact reference.
 - **`find-fn`** (`tools/find-fn.zig`) finds build file entries in any build's exe, Linux included,
   from their `find` lines (docs/design.md, "Resolving addresses per build"). Give every new `fn`
-  entry one if it can have one, and check it on 2.0.101652 in `extracted/distro` too.
+  entry one if it can have one, and check it on 2.0.101652 in `local/discord` too.
 - **`port-build`** (`tools/port-build.zig`) writes the build file for a new Discord version from the
   last one, in seconds, by matching code. docs/new-build.md has the steps.
 - **`fn-refs`** (`tools/fn-refs.zig`) is the reverse: the strings, panic locations, calls and
@@ -155,13 +155,13 @@ ported plugin:
   `-Zprint-type-sizes`, and `lab/asm.sh [symbol]` dumps asm and LLVM IR of `lab/probe`, all with
   the pinned compiler. Nothing is linked: ~~there's no MSVC linker on this machine, and in Git Bash
   `link` is coreutils' `link`, not MSVC's.~~ we have msvc now so free to update this
-- **GPUI reference build:** `lab/gpui-ref/assemble.py` copies gpui and its path deps out of `ref/zed`,
+- **GPUI reference build:** `lab/gpui-ref/assemble.py` copies gpui and its path deps out of `local/ref/zed`,
   `lab/gpui-ref/build-types.sh` writes every type layout to `out/gpui-types.txt` using the
   `x86_64-pc-windows-gnu` host toolchain and MSYS2's `/c/msys64/ucrt64/bin` binutils (no MSVC needed).
   `lab/offsets.py <types.txt> <Type> <field.path>` gives an offset. Discord's fork differs in places,
   so confirm live.
 - `tools/vtables.zig` lists Rust trait-object vtables by the size of the type behind them.
-- kuna decompiles one known address in about 25 s: `kuna decompile <exe> 0xADDR --addr > dumps/kuna/ADDR.c`.
+- kuna decompiles one known address in about 25 s: `kuna decompile <exe> 0xADDR --addr > local/dumps/kuna/ADDR.c`.
 - **Keep frida hooks on hot paths cheap.** Layout runs thousands of times a second on the UI thread;
   a probe doing thousands of guarded reads per call made Discord stall. Sample, and read only what
   you need.
@@ -196,9 +196,9 @@ ported plugin:
 - The reversing toolkit is `~/.local/bin/kuna.exe`, a Ghidra-like CLI (decompile, xrefs, strings,
   `bsim` similarity, `fid`/`flirt`, `rust-signatures`). Run `kuna docs` or `kuna install-skill` for
   usage. `bsim` is the main tool for re-finding functions across builds. Write kuna output to
-  `dumps/` (gitignored), never to tracked files.
-- Public reference clones go in `ref/` (gitignored): `ref/equicord`, `ref/vencord`, `ref/zed`.
-- **GPUI reference:** `ref/zed` is checked out at `cd585371e8` (2026-11-25), a sparse checkout of
+  `local/dumps/` (gitignored), never to tracked files.
+- Public reference clones go in `ref/` (gitignored): `local/ref/equicord`, `local/ref/vencord`, `local/ref/zed`.
+- **GPUI reference:** `local/ref/zed` is checked out at `cd585371e8` (2026-11-25), a sparse checkout of
   the gpui, gpui_windows, gpui_platform, scheduler and util crates. Discord's `vendor/gpui-pre`
   fork was taken between 2026-11-12 (it has `path_winding.rs`) and about 2026-11-30 (it uses
   taffy 0.15, and lacks a string added on 11-30). The fork adds many `discord_*` modules plus HDR,
@@ -219,7 +219,7 @@ ported plugin:
 - **Don't restart Discord to try a change:** `tools/live/reload.sh` swaps the core in the running one
   (docs/plugins.md, "Trying things out"). Restarts log in to Discord's gateway again; keep them rare.
 - **Dev runs:** `tools/live/dev-run.sh`, or by hand: quit Discord, `zig-out/bin/woycord-install.exe install`, then start
-  `WOYCORD_DEV=1 "$APPDATA/woycord/woycord-launcher.exe" > dumps/dev-run.log 2>&1 &`. Discord then
+  `WOYCORD_DEV=1 "$APPDATA/woycord/woycord-launcher.exe" > local/dumps/dev-run.log 2>&1 &`. Discord then
   shares the launcher's stdout and stderr: Discord's own logs (as text; `DISCORD_DESKTOP_LOG` is
   the filter, like `RUST_LOG`), Rust panics, the core's log lines (prefixed `woycord`), and the
   launcher's own, ending with Discord's exit code. Crashes from native faults leave no panic
@@ -249,7 +249,7 @@ ported plugin:
 
 - **Never read their messages** on their own account: no screenshots or snapshots of Discord's
   window, and the accessibility tree only for element ids and positions, filtered so that names and
-  text aren't printed. On the **test account** (its server is in `dumps/test-server.txt`),
+  text aren't printed. On the **test account** (its server is `TEST_SERVER` in `.env`),
   screenshots, the accessibility tree, sending messages and joining voice are fine, except the
   server list on the left: `tools/live/shot.ps1` crops it, and don't print its names. Don't open
   other servers. Check which account is logged in first; `tools/live/testserver.sh` refuses input
@@ -257,7 +257,7 @@ ported plugin:
 - **Input goes through `agent-desktop` mouse and key commands** (`mouse-move`, `mouse-wheel`,
   `press`, as in `tools/live/jiggle.sh`). Clicking and scrolling by accessibility ref doesn't work
   in Phoenix. Stop when Discord loses focus: the user may have clicked away.
-- **Port from Vencord first** (`ref/vencord`), then Equicord: Vencord's plugins are cleaner and
+- **Port from Vencord first** (`local/ref/vencord`), then Equicord: Vencord's plugins are cleaner and
   better designed, Equicord accepts nearly everything. Pick ones that need few questions.
 - **Track every port in `docs/ported-plugins.md`**, including the features that aren't done.
 - **Stay out of compiled GPUI** where possible. It's inlined everywhere and hard to work with.

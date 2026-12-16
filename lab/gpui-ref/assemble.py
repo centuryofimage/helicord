@@ -2,12 +2,12 @@
 
     uv run --no-project python lab/gpui-ref/assemble.py
 
-Zed's own workspace lists 263 members, and our clone of it (ref/zed) is sparse
+Zed's own workspace lists 263 members, and our clone of it (local/ref/zed) is sparse
 and blobless, so building gpui in place would fetch most of Zed. This copies
 just the path-dependency closure of gpui (Windows deps only) into
 lab/gpui-ref/crates, writes a root Cargo.toml whose [workspace.dependencies]
 are Zed's minus crates we don't have, and reuses Zed's Cargo.lock so versions
-match the commit. Missing crates are added to ref/zed's sparse checkout.
+match the commit. Missing crates are added to local/ref/zed's sparse checkout.
 
 dev-dependencies are dropped from the copies: cargo resolves them for every
 workspace member, and they pull in test-only crates we never build.
@@ -21,7 +21,7 @@ import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ZED = HERE.parent.parent / "ref" / "zed"
+ZED = HERE.parent.parent / "local/ref/zed"
 OUT = HERE / "crates"
 ROOT_CRATES = ["gpui"]
 

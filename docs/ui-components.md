@@ -7,8 +7,8 @@ hidden settings page 13 (see `docs/settings.md`) and draws a heading, a descript
 a button.
 
 The reference for all of this is the Phoenix settings page (`system_page.rs`, renderer
-`0x140323060`), decompiled with kuna into `dumps/kuna/140323060.c` and its callees into
-`dumps/kuna/settings-callees/`.
+`0x140323060`), decompiled with kuna into `local/dumps/kuna/140323060.c` and its callees into
+`local/dumps/kuna/settings-callees/`.
 
 ## Calling convention
 

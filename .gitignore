@@ -1,30 +1,22 @@
-# Binary-derived material. Never commit, never upload.
-extracted/
-dumps/
-*.exe
-*.pdb
-*.r2
-*.gzf
-*.rep/
+# Everything a clone doesn't have: Discord's files, reference repos, scratch
+# output, releases. tools/workspace.py recreates it. Never commit or upload it.
+/local/
 
-# build output
-zig-out/
-dist/
+# Build output.
+/zig-out/
+/zig-pkg/
 .zig-cache/
-build/
-*.obj
-*.lib
+.venv/
+__pycache__/
+
+# In case a binary ends up outside local/.
+*.exe
 *.dll
+*.lib
+*.obj
+*.pdb
 
-# public reference repos (zed/gpui, equicord, vencord)
-ref/
+# The test account's bot token and server; see .env.example.
+/.env
 
-# third-party binaries: frida-gum devkit (see AGENTS.md, "Hook backend")
-deps/
-
-# Claude Code worktrees
-.claude/worktrees/
-
-# secrets: the test bot's token
-.env
-.env.*
+/.claude/worktrees/

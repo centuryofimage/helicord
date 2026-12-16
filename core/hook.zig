@@ -1,6 +1,6 @@
 //! Code hooks, behind one small interface so the backend can change.
 //!
-//! Backend: frida-gum (deps/frida-gum, statically linked), the engine under
+//! Backend: frida-gum (build.zig.zon, statically linked), the engine under
 //! Frida. The live scripts in tools/live run on the same engine, so what works
 //! there behaves the same here. Only the few gum functions we use are
 //! declared, by hand, instead of translating its 2 MB header.
@@ -119,7 +119,7 @@ pub fn detachAll() void {
 }
 
 /// frida-gum's C API, the part we use. Signatures from frida-gum.h of the
-/// devkit in deps/ (2026-12-08).
+/// 17.31.1 devkit (2026-12-08).
 const gum = struct {
     const Interceptor = opaque {};
     const InvocationListener = opaque {};

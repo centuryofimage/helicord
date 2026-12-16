@@ -9,7 +9,7 @@ home="$APPDATA/woycord"
 rm -f "$home"/woycord-reload-*.dll 2>/dev/null
 name="woycord-reload-$(date +%s).dll"
 cp zig-out/bin/woycord.dll "$home/$name" || exit 1
-before=$(wc -l < dumps/dev-run.log)
+before=$(wc -l < local/dumps/dev-run.log)
 printf '%s' "$name" > "$home/reload.txt"
 sleep "${1:-3}"
-tail -n "+$((before + 1))" dumps/dev-run.log | tr -d '\r' | grep -a '^woycord\|panicked'
+tail -n "+$((before + 1))" local/dumps/dev-run.log | tr -d '\r' | grep -a '^woycord\|panicked'

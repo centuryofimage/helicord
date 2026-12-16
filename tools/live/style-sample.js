@@ -7,7 +7,7 @@
 // which the core doesn't hook. Style is 0x278 bytes; offsets from
 // lab/offsets.py: size +0x1d8, min_size +0x1e8, background +0x170,
 // padding +0x140, display +0x271, flex_direction +0x272.
-// Writes the most common pointer-free style to dumps/style-template.bin.
+// Writes the most common pointer-free style to local/dumps/style-template.bin.
 
 const LINK_BASE = ptr("0x140000000");
 const exe = Process.getModuleByName("Discord.exe");

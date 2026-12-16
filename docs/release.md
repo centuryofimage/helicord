@@ -15,7 +15,7 @@ first time, most of it wxWidgets; under a minute after that.
 The version is `.version` in `build.zig.zon` and nowhere else: the core, the launcher, the installer
 and the file names take it from there. To release, change it, commit, run the command.
 
-Output, in `dist/` (gitignored):
+Output, in `local/dist/` (gitignored):
 
 | File | For |
 |------|-----|
@@ -32,11 +32,11 @@ of every file).
 ### What the script checks
 
 - The folder holds exactly the files in `contents()`, and build files are taken from git, so a stray
-  file or anything from `extracted/` or `dumps/` can't get in. To ship a new file, add it there.
+  file or anything from `local/discord/` or `local/dumps/` can't get in. To ship a new file, add it there.
 - Only our four binaries may be executables, and no file may be over 24 MB (Discord.exe is 500 MB).
 - No file contains this machine's user name, home folder or repo path. This caught wxWidgets
   embedding its source and install paths, which is what the `/d1trimfile` and prefix in `wx.py` are for.
-- `deps/frida-gum` is the version that `licenses/README.txt` names.
+- `deps/frida-gum` is the version that `install/licenses/README.txt` names.
 
 ### Repeatability
 
@@ -58,7 +58,7 @@ Both go in `deps/` (gitignored).
 
 `zig build` and `zig build test` don't need wxWidgets. Only `zig build setup` does.
 
-When either version changes, update `licenses/README.txt` too.
+When either version changes, update `install/licenses/README.txt` too.
 
 ## The installer
 

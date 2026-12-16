@@ -6,21 +6,20 @@
     uv run tools/live/bot-watch.py [SECONDS]
 
 Prints the time, the event, the channel and the user, and for messages their
-flags. Only the server in dumps/test-server.txt.
+flags. Only TEST_SERVER from .env.
 """
 
 import asyncio
 import json
-import pathlib
 import sys
 import time
 
 import websockets
 
-root = pathlib.Path(__file__).resolve().parents[2]
-guild = (root / "dumps/test-server.txt").read_text().strip()
-lines = (root / ".env").read_text(encoding="utf-8").splitlines()
-token = next(l.split("=", 1)[1].strip().strip("\"'") for l in lines if l.startswith("BOT_TOKEN="))
+from env import env
+
+guild = env("TEST_SERVER")
+token = env("BOT_TOKEN")
 # GUILD_MESSAGES and GUILD_MESSAGE_TYPING; neither needs approval.
 intents = 1 << 9 | 1 << 11
 

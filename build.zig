@@ -41,9 +41,10 @@ pub fn build(b: *std.Build) void {
     });
 
     // The core, loaded into Phoenix. Built for the MSVC ABI because it links the
-    // frida-gum devkit (deps/frida-gum, see AGENTS.md), which is an MSVC static
+    // frida-gum devkit (build.zig.zon, see AGENTS.md), which is an MSVC static
     // library built with /MT.
     const core_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .msvc });
+    const frida_gum = b.dependency("frida_gum", .{}).path("frida-gum.lib");
     const core_module = b.createModule(.{
         .root_source_file = b.path("core/main.zig"),
         .target = core_target,
@@ -74,7 +75,7 @@ pub fn build(b: *std.Build) void {
     core_module.addImport("woycord_h", woycord_h);
     const test_step = b.step("test", "Run core, plugin, launcher and installer tests");
     addBundledPlugins(b, core_module, woycord_h, test_step);
-    core_module.addObjectFile(b.path("deps/frida-gum/frida-gum.lib"));
+    core_module.addObjectFile(frida_gum);
     // What frida-gum.h pulls in with #pragma comment(lib), plus Windows basics.
     const core_libs = [_][]const u8{ "dnsapi", "iphlpapi", "psapi", "shlwapi", "winmm", "ws2_32", "advapi32", "ole32", "user32", "shell32" };
     for (core_libs) |lib|
@@ -95,7 +96,7 @@ pub fn build(b: *std.Build) void {
     });
     for (core_module.import_table.keys(), core_module.import_table.values()) |name, m| preview_module.addImport(name, m);
     preview_module.addCSourceFile(.{ .file = b.path("core/ui/microui/microui.c"), .flags = &.{ "-std=c99", "-fno-sanitize=alignment" } });
-    preview_module.addObjectFile(b.path("deps/frida-gum/frida-gum.lib"));
+    preview_module.addObjectFile(frida_gum);
     for (core_libs ++ [_][]const u8{"gdi32"}) |lib| preview_module.linkSystemLibrary(lib, .{});
     const preview = b.addRunArtifact(b.addExecutable(.{ .name = "woycord-preview", .root_module = preview_module }));
     preview.addPassthruArgs();
@@ -156,7 +157,7 @@ pub fn build(b: *std.Build) void {
 
 /// woycord-setup.exe, the installer window (install/gui), built by `zig build
 /// setup`. Not part of the default build: it needs wxWidgets, which
-/// tools/release/wx.py fetches and builds into deps/wxwidgets. The MSVC ABI
+/// tools/release/wx.py fetches and builds into local/deps/wxwidgets. The MSVC ABI
 /// because that's how wxWidgets is built.
 fn addSetupWindow(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, imports: []const std.Build.Module.Import) void {
     const module = b.createModule(.{
@@ -170,11 +171,11 @@ fn addSetupWindow(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std
     module.addCSourceFile(.{ .file = b.path("install/gui/main.cpp"), .flags = &wx_flags });
     module.addWin32ResourceFile(.{
         .file = b.path("install/gui/setup.rc"),
-        .include_paths = &.{ b.path("deps/wxwidgets/include"), b.path("deps/wxwidgets/lib/vc_x64_lib/mswu") },
+        .include_paths = &.{ b.path("local/deps/wxwidgets/include"), b.path("local/deps/wxwidgets/lib/vc_x64_lib/mswu") },
     });
-    module.addIncludePath(b.path("deps/wxwidgets/include"));
-    module.addIncludePath(b.path("deps/wxwidgets/lib/vc_x64_lib/mswu"));
-    module.addObjectFile(b.path("deps/wxwidgets/lib/vc_x64_lib/wxmsw34u.lib"));
+    module.addIncludePath(b.path("local/deps/wxwidgets/include"));
+    module.addIncludePath(b.path("local/deps/wxwidgets/lib/vc_x64_lib/mswu"));
+    module.addObjectFile(b.path("local/deps/wxwidgets/lib/vc_x64_lib/wxmsw34u.lib"));
     for ([_][]const u8{ "kernel32", "user32", "gdi32", "gdiplus", "msimg32", "comdlg32", "winspool", "winmm", "shell32", "shlwapi", "comctl32", "ole32", "oleaut32", "uuid", "rpcrt4", "advapi32", "version", "ws2_32", "wininet", "oleacc", "uxtheme", "winhttp" }) |lib|
         module.linkSystemLibrary(lib, .{});
     const exe = b.addExecutable(.{ .name = "woycord-setup", .root_module = module });

@@ -7,7 +7,7 @@ its `how`.
 
 ## What carries over and what doesn't
 
-- **Logic** is upstream GPUI's: `ref/zed/crates/gpui/src` (window.rs, elements/div.rs,
+- **Logic** is upstream GPUI's: `local/ref/zed/crates/gpui/src` (window.rs, elements/div.rs,
   interactive.rs). Read the upstream function first; the fork adds code but keeps the shape.
 - **Type layouts** (Style, PaintQuad, Hitbox, HitTest, PlatformInput, SmallVec) come from the
   compiler: `lab/gpui-ref/build-types.sh` and `lab/offsets.py`. Rust lays out a struct the same way
