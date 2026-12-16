@@ -25,6 +25,7 @@ const theme = @import("ui/theme.zig");
 const panel = @import("ui/panel.zig");
 const pages = @import("ui/pages.zig");
 const inspect = @import("ui/inspect.zig");
+const views = @import("ui/views.zig");
 const plugins = @import("plugins.zig");
 const user_settings = @import("user_settings.zig");
 const settings_page = @import("ui/settings_page.zig");
@@ -119,6 +120,7 @@ fn start(on_ui: thread.Ui) u32 {
         slots.init(b);
         text.init(b, &at);
         full_tree.init(b);
+        views.init(b, &at);
         addOwnFeatures(on_ui);
         pages.client_version = version;
         pages.discord_build = b.build.version;
@@ -223,6 +225,7 @@ test {
     _ = thread;
     _ = watch;
     _ = full_tree;
+    _ = views;
     _ = @import("rust.zig");
     _ = @import("ui/font.zig");
     _ = @import("ui/text.zig");

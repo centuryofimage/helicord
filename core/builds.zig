@@ -99,6 +99,8 @@ pub const Build = struct {
         style_template: struct { hex: []const u8 = "" } = .{},
         dispatch_event: Addr = .{},
         window_refresh: Addr = .{},
+        app_notify: Addr = .{},
+        view_stack: Value = .{},
         insert_hitbox: Addr = .{},
         mouse_hit_test: Value = .{},
         input_mouse_down: Value = .{},
@@ -323,6 +325,10 @@ test "parse a build file" {
         \\hex = "00ff"
         \\[gpui.dispatch_event]
         \\va = 12
+        \\[gpui.app_notify]
+        \\va = 24
+        \\[gpui.view_stack]
+        \\value = 0x2c98
         \\[gpui.window_refresh]
         \\va = 14
         \\[gpui.insert_hitbox]

@@ -163,6 +163,8 @@ pub var current_channel: u64 = 0;
 /// The Divs being laid out, outermost first.
 var stack: [256]Frame = undefined;
 var depth: usize = 0;
+/// The window being laid out, for a rule's `make`.
+pub var window: usize = 0;
 /// Calls that went past the stack's size, so leave() stays balanced.
 var overflow: usize = 0;
 
@@ -190,6 +192,7 @@ const Hooks = struct {
             return;
         }
         const env = c.arg(0);
+        window = c.arg(1);
         const children = mem.read(usize, env +% children_off) orelse 0;
         const id = if (children != 0) readId(children) else null;
 

@@ -63,6 +63,10 @@ shows how much of Discord's time is ours. frida-gum's trampolines are under `[JI
 thread; `[JIT]` on other threads is the software renderer. Profile a core built with
 `-Doptimize=safe`, as releases are: `linux.sh` builds a slower one.
 
+For the time per frame, put a uprobe and a uretprobe on GPUI's `draw_roots` (0x151091a0 in the Linux
+2.0.101652) through `/sys/kernel/tracing/uprobe_events` and subtract the timestamps. That needs no
+change to the core, so it compares two cores fairly.
+
 ### rizin
 
     rizin -q -e scr.color=0 -e asm.bytes=false -c 'pd N @ addr' <exe>

@@ -21,6 +21,7 @@ const user_settings = @import("user_settings.zig");
 const slots = @import("slots.zig");
 const theme = @import("ui/theme.zig");
 const tooltip = @import("ui/tooltip.zig");
+const views = @import("ui/views.zig");
 const config = @import("config.zig");
 const events = @import("events.zig");
 const ui_thread = @import("ui_thread.zig");
@@ -40,6 +41,8 @@ pub const Plugin = struct {
     /// What it exports; null for the core's own features.
     raw: ?*const h.WoyPlugin = null,
     on: bool = true,
+    /// Where its elements go, for `redraw`.
+    seen: views.Seen = .{},
     failed: bool = false,
 
     pub fn optionCount(self: Plugin) usize {
@@ -555,7 +558,7 @@ fn setUserSetting(on_ui: Ui, name: [*c]const u8, value: c_int) c_int {
 }
 
 fn apiRedraw(on_ui: Ui) void {
-    input.redraw(on_ui);
+    if (calling) |i| views.redraw(on_ui, &list[i].seen) else input.redraw(on_ui);
 }
 
 // ---- Elements ------------------------------------------------------------
@@ -625,6 +628,7 @@ var ring_next: usize = 0;
 /// The watcher's question at each match (`Rule.add.keyed`).
 fn makeInstance(_: Ui, ctx: usize, key: u64) ?element.AnyElement {
     const t = &templates[ctx];
+    views.note(&list[t.plugin].seen, watch.window);
     var w = t.desc.width;
     var hh = t.desc.height;
     if (t.desc.measure) |f| {

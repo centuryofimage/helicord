@@ -19,6 +19,7 @@ const rust = @import("../rust.zig");
 const log = @import("../log.zig");
 const font = @import("font.zig");
 const text_mod = @import("text.zig");
+const views = @import("views.zig");
 
 pub const Bounds = extern struct { x: f32 = 0, y: f32 = 0, w: f32 = 0, h: f32 = 0 };
 pub const Hsla = extern struct { h: f32, s: f32, l: f32, a: f32 };
@@ -108,6 +109,7 @@ fn Vtable(comptime T: type) type {
     return struct {
         fn requestLayout(el: *T, window: *anyopaque, cx: *anyopaque) callconv(.c) u64 {
             text_mod.setWindow(window);
+            views.setApp(cx);
             // The callee takes the Style by value and drops it; the template
             // owns nothing on the heap, so a copy is safe to give away.
             var style = style_template;

@@ -137,6 +137,14 @@ changed, so actions never run mid-frame and cached views can replay our last pai
 text through the same shaping, so its layout matches what's drawn. Key presses go to the text field
 that has focus, and Discord doesn't see the ones it uses.
 
+### Redrawing
+
+`api.redraw()` redraws only the GPUI views the plugin has elements in (`core/ui/views.zig`): the
+watcher notes the view each plugin is asked for elements in, and `App::notify` marks those as
+changed. `Window::refresh` draws everything again without GPUI's caches. With the typing dots
+calling it every 150 ms, a frame took 22 ms in the Linux VM; now it takes about 4, as when idle.
+It's still what happens when the offsets for the views are wrong, and for our own page.
+
 ## Threads
 
 Nearly all our state belongs to Discord's UI thread and has no locks. `core/thread.zig` makes that a

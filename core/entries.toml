@@ -406,6 +406,14 @@ how = "PlatformInput tag of KeyDown, from tools/live/probes/input-tags.js (seen 
 kind = "fn"
 how = "Window::refresh(window): 79 bytes, the smallest of the 32 callers of set_dirty 0x149b74780 (the call dispatch_event makes with the invalidator and true). Loads the invalidator Rc from window+0x37a8, checks its borrow flag and draw_phase (+0x70), sets window+0x4146 (refreshing) to 1, tail-calls set_dirty(invalidator, true)"
 
+[gpui.app_notify]
+kind = "fn"
+how = "App::notify(&mut App, EntityId): the id comes as two u32, version then index. invalidate_view is inlined in it: the one place in the exe with `inc qword [inv+0x48]`, a call, and then a look at the draw phase, `movzx eax, byte [inv+0x70]; add al, 0xfd`. The entry is the start of the function around that"
+
+[gpui.view_stack]
+kind = "field"
+how = "Window.rendered_entity_stack, a Vec<EntityId> (capacity, pointer, length). gpui.view_layout pushes on it: cmp with the capacity, then two u32 stored at pointer + length * 8, and the length is one more. The most common Window field with that store in the exe is its pointer, at +8"
+
 [gpui.insert_hitbox]
 kind = "fn"
 how = "Window::insert_hitbox(out *Hitbox, window, &Bounds, behavior u8). The function that does `id = window[next_hitbox_id]; window[next_hitbox_id] = id + 1; out.id = id`: next_hitbox_id (+0x3ff0) was found as a Window u64 growing every frame (tools/live/probes/find-hitbox-fields.js), then the only GPUI store to it. Inlines content_mask() (+0x2cd0/+0x2cd8 stack, else viewport at +0x3990), writes the 48-byte Hitbox (id, bounds +8, content_mask +0x18, behavior +0x28) and pushes it onto next_frame.hitboxes (Vec at +0x18c0)"

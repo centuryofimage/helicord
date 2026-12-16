@@ -168,8 +168,9 @@ struct WoyApi {
     int (*get_user_setting)(const char *name);
     int (*set_user_setting)(const char *name, int value);
 
-    /* Redraw the window, when what your elements show has changed. Not from
-     * measure or draw. */
+    /* Redraw your elements, when what they show has changed. Only the parts of
+     * the window they're in, so it's fine for an animation. Not from measure or
+     * draw. */
     void (*redraw)(void);
 
     /* A color of Discord's current theme. */

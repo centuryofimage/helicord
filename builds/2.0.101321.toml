@@ -144,6 +144,12 @@ value = 7
 [gpui.window_refresh]
 va = 0x149bd77c0
 
+[gpui.app_notify]
+va = 0x149b8e350
+
+[gpui.view_stack]
+value = 0x2c98
+
 [gpui.insert_hitbox]
 va = 0x149bbe9a0
 
