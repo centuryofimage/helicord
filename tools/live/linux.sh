@@ -4,6 +4,7 @@
 #     tools/live/linux.sh start              build, copy and (re)start Discord: a gateway login
 #     tools/live/linux.sh reload [seconds]   swap the core in the running one, and print its log
 #     tools/live/linux.sh log [lines]        the end of Discord's output and ours
+#     tools/live/linux.sh release            make the Linux release of HEAD there, into local/dist
 #     tools/live/linux.sh shot OUT.png       Discord's window without the server list; test account only
 cd "$(dirname "$0")/../.." || exit 1
 host=$(sed -n 's/^LINUX_HOST=//p' .env | tr -d '\r')
@@ -39,6 +40,15 @@ reload)
 log)
     ssh "$host" "cd ~/woycord; grep -a '^woycord\|panic\|^launcher' discord.log | tail -${2:-20}"
     ;;
+release)
+    # Built there: the installer window needs GTK's headers (docs/release.md, "On Linux").
+    git bundle create -q - HEAD | ssh "$host" 'cat >/tmp/woycord.bundle; mkdir -p ~/woycord-src; cd ~/woycord-src || exit 1
+        [ -d .git ] || git init -q; git fetch -q /tmp/woycord.bundle HEAD; rm /tmp/woycord.bundle
+        git checkout -qf --detach FETCH_HEAD && git clean -fdq
+        PATH=~/.local/bin:$PATH python3 tools/release/release.py' || exit 1
+    mkdir -p local/dist
+    ssh "$host" 'cd ~/woycord-src/local/dist && tar cf - woycord-*linux-x64*' | tar xf - -C local/dist
+    ;;
 shot)
     # Cut while capturing: the server list (72 wide) must not end up in a file.
     ssh "$host" 'export DISPLAY=:0; eval "$(xdotool getactivewindow getwindowgeometry --shell)"
@@ -46,7 +56,7 @@ shot)
         scrot -o -a $((X + 76)),$Y,$((WIDTH - 76)),$HEIGHT /tmp/woycord-shot.png && cat /tmp/woycord-shot.png; rm -f /tmp/woycord-shot.png' >"$2"
     ;;
 *)
-    sed -n '2,8s/^# \{0,1\}//p' "$0"
+    sed -n '2,9s/^# \{0,1\}//p' "$0"
     exit 1
     ;;
 esac

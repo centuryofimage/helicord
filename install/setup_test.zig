@@ -2,7 +2,8 @@
 
 const std = @import("std");
 const setup = @import("setup.zig");
-const os = @import("windows.zig");
+const os = setup.os;
+const linux = @import("builtin").os.tag == .linux;
 const Dir = std.Io.Dir;
 const io = std.testing.io;
 const expect = std.testing.expect;
@@ -11,14 +12,14 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 const Entry = struct { []const u8, []const u8 };
 
 const v1 = [_]Entry{
-    .{ "woycord-launcher.exe", "launcher 1" },
-    .{ "woycord.dll", "core 1" },
+    .{ os.launcher_name, "launcher 1" },
+    .{ os.core_name, "core 1" },
     .{ "builds/1.toml", "build 1" },
     .{ "builds/gone.toml", "only in 1" },
 };
 const v2 = [_]Entry{
-    .{ "woycord-launcher.exe", "launcher 2" },
-    .{ "woycord.dll", "core 2" },
+    .{ os.launcher_name, "launcher 2" },
+    .{ os.core_name, "core 2" },
     .{ "builds/1.toml", "build 1" },
     .{ "builds/2.toml", "only in 2" },
 };
@@ -99,7 +100,7 @@ test "install, update, uninstall" {
     var s = try w.at("r1");
     try s.install();
     try w.expectHome(&v1, 0);
-    try expect(w.has("menu/Woycord.lnk"));
+    try expect(w.has("menu/" ++ os.shortcut_name));
     try expectEqualStrings("1.0.0", (try s.status()).installed.?);
 
     try w.tmp.dir.createDirPath(io, "home/plugins");
@@ -115,7 +116,7 @@ test "install, update, uninstall" {
     try std.testing.expectEqual(0, st.damaged);
 
     try s2.uninstall(false);
-    try expect(!w.has("home/woycord.dll") and !w.has("home/builds") and !w.has("home/installed.json") and !w.has("menu/Woycord.lnk"));
+    try expect(!w.has("home/" ++ os.core_name) and !w.has("home/builds") and !w.has("home/installed.json") and !w.has("menu/" ++ os.shortcut_name));
     try expect(w.has("home/plugins/mine.dll") and w.has("home/woycord.log") and w.has("home/settings.json"));
     try std.testing.expectError(error.Failed, s2.uninstall(false));
 
@@ -162,13 +163,15 @@ test "a killed installer is undone by the next run" {
 }
 
 test "a file in use stops the update before it starts" {
+    // On Linux nothing has to be.
+    if (linux) return error.SkipZigTest;
     var w: World = undefined;
     try w.init();
     defer w.deinit();
     var s = try w.at("r1");
     try s.install();
 
-    const dll = try w.path("home/woycord.dll");
+    const dll = try w.path("home/" ++ os.core_name);
     const held = try os.holdForTest(w.arena.allocator(), dll);
     var s2 = try w.at("r2");
     try std.testing.expectError(error.Failed, s2.install());
@@ -186,7 +189,7 @@ test "refuses a damaged release, and Discord's folder" {
     var w: World = undefined;
     try w.init();
     defer w.deinit();
-    try w.tmp.dir.writeFile(io, .{ .sub_path = "r2/woycord.dll", .data = "core X" });
+    try w.tmp.dir.writeFile(io, .{ .sub_path = "r2/" ++ os.core_name, .data = "core X" });
     var s = try w.at("r2");
     try std.testing.expectError(error.Failed, s.install());
     try expect(!w.has("home"));
@@ -204,7 +207,7 @@ test "installs over a copy without a record" {
     try w.init();
     defer w.deinit();
     try w.tmp.dir.createDirPath(io, "home/builds");
-    for ([_][]const u8{ "home/woycord.dll", "home/woycord-launcher.exe", "home/builds/1.toml" }) |p|
+    for ([_][]const u8{ "home/" ++ os.core_name, "home/" ++ os.launcher_name, "home/builds/1.toml" }) |p|
         try w.tmp.dir.writeFile(io, .{ .sub_path = p, .data = "old" });
     var s = try w.at("r1");
     try expectEqualStrings("", (try s.status()).installed.?);

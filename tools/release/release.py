@@ -5,18 +5,21 @@
 
     uv run tools/release/release.py [--allow-dirty]
 
-Writes to local/dist/ and nothing else; publishing is up to you. Only files named in
-`contents` go in.
+Makes the release for the system it runs on, Windows or Linux. Writes to local/dist/ and
+nothing else; publishing is up to you. Only files named in `contents` go in.
 """
 
 import argparse
+import gzip
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import zipfile
@@ -25,14 +28,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "local/dist"
 BUILD = DIST / ".build"
-TARGET = "windows-x64"
+WINDOWS = sys.platform == "win32"
+LICENSES = ["frida-gum", "lgpl-2.1", "capstone", "capstone-llvm", "pcre2", "libffi",
+            "zlib", "xz", "microui", "profont", "wxwidgets", "zig"]
 # Safety checks stay on: in Discord's process, a panic with a message beats
 # silently corrupted memory.
-ZIG_FLAGS = ["-Doptimize=safe", "-Dtarget=x86_64-windows"]
-
-BINARIES = ["woycord-setup.exe", "woycord-install.exe", "woycord-launcher.exe", "woycord.dll"]
-LICENSES = ["README", "frida-gum", "lgpl-2.1", "capstone", "capstone-llvm", "pcre2", "libffi",
-            "zlib", "xz", "microui", "profont", "wxwidgets", "zig"]
+ZIG_FLAGS = ["-Doptimize=safe"]
+if WINDOWS:
+    TARGET, ARCHIVE = "windows-x64", ".zip"
+    ZIG_FLAGS.append("-Dtarget=x86_64-windows")
+    SETUP, INSTALL, LAUNCHER, CORE = "woycord-setup.exe", "woycord-install.exe", "woycord-launcher.exe", "woycord.dll"
+    BUILD_FILES, README, NOTICES, SHORTCUT = "builds", "README.txt", "README.txt", "Woycord.lnk"
+else:
+    TARGET, ARCHIVE = "linux-x64", ".tar.gz"
+    # musl, so the launcher and the command line need nothing at all.
+    ZIG_FLAGS.append("-Dtarget=x86_64-linux-musl")
+    SETUP, INSTALL, LAUNCHER, CORE = "woycord-setup", "woycord-install", "woycord-launcher", "libwoycord.so"
+    BUILD_FILES, README, NOTICES, SHORTCUT = "builds/linux-x64", "README-linux.txt", "README-linux.txt", "woycord.desktop"
+    LICENSES += ["libunwind", "llvm", "musl"]
+BINARIES = [SETUP, INSTALL, LAUNCHER, CORE]
 # Ours are well below this, and Discord.exe is 500 MB.
 MAX_FILE = 24 << 20
 
@@ -58,7 +72,7 @@ def dump(path: Path, data: dict) -> None:
 def builds() -> dict[str, Path]:
     """Tracked build files by Discord version, so a stray one can't slip in."""
     found = {}
-    for name in git("ls-files", ":(glob)builds/*.toml").splitlines():
+    for name in git("ls-files", f":(glob){BUILD_FILES}/*.toml").splitlines():
         path = ROOT / name
         version = re.search(r'^version = "([^"]+)"', path.read_text(encoding="utf-8"), re.M)
         if not version or path.stem != version[1]:
@@ -67,11 +81,16 @@ def builds() -> dict[str, Path]:
     return dict(sorted(found.items()))
 
 
+def built(binary: str) -> Path:
+    return BUILD / ("lib" if binary.endswith(".so") else "bin") / binary
+
+
 def contents(build_files: dict[str, Path]) -> dict[str, Path]:
     """The allowlist: path in the release -> where it comes from."""
-    files = {name: BUILD / "bin" / name for name in BINARIES}
+    files = {name: built(name) for name in BINARIES}
     files |= {f"builds/{path.name}": path for path in build_files.values()}
     files["LICENSE.txt"] = ROOT / "LICENSE"
+    files["licenses/README.txt"] = ROOT / "install/licenses" / NOTICES
     files |= {f"licenses/{name}.txt": ROOT / f"install/licenses/{name}.txt" for name in LICENSES}
     files["README.txt"] = BUILD / "README.txt"
     return files
@@ -90,7 +109,7 @@ def check(folder: Path, files: dict[str, Path]) -> None:
         data = path.read_bytes()
         if len(data) > MAX_FILE:
             sys.exit(f"{rel} is {len(data)} bytes; that can't be ours")
-        if (data[:2] == b"MZ") != (rel in BINARIES):
+        if (data[:2] == b"MZ" or data[:4] == b"\x7fELF") != (rel in BINARIES):
             sys.exit(f"{rel}: only {', '.join(BINARIES)} may be executables")
         low = data.lower()
         for needle in needles:
@@ -98,30 +117,57 @@ def check(folder: Path, files: dict[str, Path]) -> None:
                 sys.exit(f"{rel} contains a path or name from this machine")
 
 
-def make_zip(folder: Path, out: Path, when: int) -> None:
-    """Sorted, with the commit's time on every file, so a rerun gives the same zip."""
-    date = time.gmtime(when)[:6]
-    with zipfile.ZipFile(out, "w") as z:
-        for path in sorted(p for p in folder.rglob("*") if p.is_file()):
-            info = zipfile.ZipInfo(f"{folder.name}/{path.relative_to(folder).as_posix()}", date)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = 0o644 << 16
-            z.writestr(info, path.read_bytes(), compresslevel=9)
+def make_archive(folder: Path, out: Path, when: int) -> None:
+    """Sorted, with the commit's time on every file, so a rerun gives the same archive."""
+    files = [(f"{folder.name}/{p.relative_to(folder).as_posix()}", p) for p in sorted(folder.rglob("*")) if p.is_file()]
+    if WINDOWS:
+        with zipfile.ZipFile(out, "w") as z:
+            for name, path in files:
+                info = zipfile.ZipInfo(name, time.gmtime(when)[:6])
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                z.writestr(info, path.read_bytes(), compresslevel=9)
+        return
+    with open(out, "wb") as f, gzip.GzipFile("", "wb", 9, f, when) as gz, tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as t:
+        for name, path in files:
+            info = tarfile.TarInfo(name)
+            data = path.read_bytes()
+            info.size, info.mtime, info.mode = len(data), when, 0o755 if path.name in BINARIES else 0o644
+            t.addfile(info, io.BytesIO(data))
 
 
-def try_out(archive: Path) -> None:
-    """Install from the finished zip into a temporary folder and take it out again."""
+def keep_symbols(symbols: Path) -> None:
+    """Set aside what reading a crash of this exact build takes. Not part of the release."""
+    shutil.rmtree(symbols, ignore_errors=True)
+    symbols.mkdir(parents=True)
+    for binary in BINARIES:
+        path = built(binary)
+        if WINDOWS:
+            shutil.copy(path.with_suffix(".pdb"), symbols)
+        else:
+            run("objcopy", "--only-keep-debug", path, symbols / f"{binary}.debug")
+            run("strip", "--strip-unneeded", path)
+
+
+def try_out(archive: Path, name: str) -> None:
+    """Install from the finished archive into a temporary folder and take it out again."""
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
-        with zipfile.ZipFile(archive) as z:
-            z.extractall(t)
-        exe = t / archive.stem / "woycord-install.exe"
+        if WINDOWS:
+            with zipfile.ZipFile(archive) as z:
+                z.extractall(t)
+        else:
+            with tarfile.open(archive) as z:
+                z.extractall(t, filter="data")
+        exe = t / name / INSTALL
         places = ["--home", t / "home", "--start-menu", t / "menu", "--discord", t / "no-discord"]
         run(exe, "install", *places)
-        for name in (*BINARIES, "installed.json"):
-            if not (t / "home" / name).is_file():
-                sys.exit(f"trial install left out {name}")
-        if not (t / "menu/Woycord.lnk").is_file():
+        for file in (*BINARIES, "installed.json"):
+            if not (t / "home" / file).is_file():
+                sys.exit(f"trial install left out {file}")
+        if not WINDOWS and not os.access(t / "home" / LAUNCHER, os.X_OK):
+            sys.exit("the installed launcher can't be run")
+        if not (t / "menu" / SHORTCUT).is_file():
             sys.exit("trial install made no shortcut")
         run(exe, "uninstall", *places)
         if (t / "home").exists():
@@ -140,14 +186,14 @@ def main() -> None:
     version = re.search(r'\.version = "([^"]+)"', (ROOT / "build.zig.zon").read_text(encoding="utf-8"))[1]
     name = f"woycord-{version}-{TARGET}"
 
-    notices = (ROOT / "install/licenses/README.txt").read_text(encoding="utf-8")
+    notices = (ROOT / "install/licenses" / NOTICES).read_text(encoding="utf-8")
     frida = re.search(r"frida-gum-devkit-([\d.]+)-", (ROOT / "build.zig.zon").read_text(encoding="utf-8"))[1]
     if f"frida-gum {frida} " not in notices:
-        sys.exit(f"build.zig.zon has frida-gum {frida}, install/licenses/README.txt names another version")
-    run("uv", "run", ROOT / "tools/release/wx.py")
+        sys.exit(f"build.zig.zon has frida-gum {frida}, install/licenses/{NOTICES} names another version")
+    run(sys.executable, ROOT / "tools/release/wx.py")
 
     folder = DIST / name
-    archive = DIST / f"{name}.zip"
+    archive = DIST / f"{name}{ARCHIVE}"
     feed = DIST / f"woycord-{TARGET}.json"
     for d in (BUILD, folder):
         shutil.rmtree(d, ignore_errors=True)
@@ -157,12 +203,13 @@ def main() -> None:
     run("zig", "build", "test")
     run("zig", "build", "test", *ZIG_FLAGS)
     run("zig", "build", "install", "setup", *ZIG_FLAGS, "--prefix", BUILD)
+    keep_symbols(DIST / f"{name}-symbols")
 
     build_files = builds()
-    text = (ROOT / "tools/release/README.txt").read_text(encoding="utf-8")
+    text = (ROOT / "tools/release" / README).read_text(encoding="utf-8")
     for key, value in {"VERSION": version, "COMMIT": commit, "BUILDS": ", ".join(build_files)}.items():
         text = text.replace(f"@{key}@", value)
-    (BUILD / "README.txt").write_text(text, encoding="utf-8", newline="\r\n")
+    (BUILD / "README.txt").write_text(text, encoding="utf-8", newline="\r\n" if WINDOWS else "\n")
 
     files = contents(build_files)
     for rel, src in files.items():
@@ -182,16 +229,10 @@ def main() -> None:
     dump(folder / "manifest.json", manifest)
     check(folder, files)
 
-    make_zip(folder, archive, int(git("log", "-1", "--format=%ct")))
-    try_out(archive)
+    make_archive(folder, archive, int(git("log", "-1", "--format=%ct")))
+    try_out(archive, name)
     dump(feed, manifest | {"archive": {"name": archive.name, "size": archive.stat().st_size, "sha256": sha256(archive)}})
 
-    # For reading crash dumps from this exact build. Not part of the release.
-    symbols = DIST / f"{name}-symbols"
-    shutil.rmtree(symbols, ignore_errors=True)
-    symbols.mkdir()
-    for binary in BINARIES:
-        shutil.copy(BUILD / "bin" / Path(binary).with_suffix(".pdb"), symbols)
     shutil.rmtree(BUILD)
 
     print(f"\n{name} (commit {commit[:12]}{', dirty' if dirty else ''})")

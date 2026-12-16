@@ -14,6 +14,8 @@ pub fn build(b: *std.Build) void {
     // for. No target of its own, so it builds for whoever imports it.
     const build_id = b.createModule(.{ .root_source_file = b.path("launcher/build_id.zig") });
 
+    const find_discord = b.createModule(.{ .root_source_file = b.path("launcher/find_linux.zig") });
+
     const tools_step = b.step("tools", "Build only the command-line tools");
     inline for (tools) |name| {
         const exe = b.addExecutable(.{
@@ -132,7 +134,7 @@ pub fn build(b: *std.Build) void {
     preview_module.addObjectFile(frida_gum);
     for (core_libs) |lib| preview_module.linkSystemLibrary(lib, .{});
     if (!linux) preview_module.linkSystemLibrary("gdi32", .{});
-    const preview = b.addRunArtifact(b.addExecutable(.{ .name = "woycord-preview", .root_module = preview_module }));
+    const preview = b.addRunArtifact(b.addExecutable(.{ .name = "woycord-preview", .root_module = preview_module, .use_llvm = true }));
     preview.addPassthruArgs();
     b.step("preview", "Draw the Woycord page to an HTML file").dependOn(&preview.step);
 
@@ -145,6 +147,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "build_id", .module = build_id },
             .{ .name = "os", .module = os },
+            .{ .name = "find_discord", .module = find_discord },
             .{ .name = "pe", .module = pe },
             .{ .name = "version", .module = version_module },
         },
@@ -159,6 +162,7 @@ pub fn build(b: *std.Build) void {
     b.step("launcher", "The same for the launcher").dependOn(&b.addInstallArtifact(launcher, .{}).step);
 
     const install_imports = [_]std.Build.Module.Import{
+        .{ .name = "find_discord", .module = find_discord },
         .{ .name = "build_id", .module = build_id },
         .{ .name = "version", .module = version_module },
     };
@@ -181,7 +185,7 @@ pub fn build(b: *std.Build) void {
         .include_extensions = &.{".toml"},
     });
 
-    const core_tests = b.addTest(.{ .root_module = core_module });
+    const core_tests = b.addTest(.{ .root_module = core_module, .use_llvm = true });
     // Build files and the build_id parser also get tested on the host.
     test_step.dependOn(&b.addRunArtifact(core_tests).step);
     const launcher_tests = b.addTest(.{ .root_module = launcher_module });
@@ -192,6 +196,11 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .link_libc = true,
     }), .use_llvm = true })).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("launcher/find_linux.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) })).step);
     const setup_tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("install/setup.zig"),
         .target = target,
@@ -203,8 +212,8 @@ pub fn build(b: *std.Build) void {
 
 /// woycord-setup.exe, the installer window (install/gui), built by `zig build
 /// setup`. Not part of the default build: it needs wxWidgets, which
-/// tools/release/wx.py fetches and builds into local/deps/wxwidgets. The MSVC ABI
-/// because that's how wxWidgets is built.
+/// tools/release/wx.py fetches and builds into local/deps/wxwidgets. The core's
+/// target, because that's how wxWidgets is built.
 fn addSetupWindow(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, imports: []const std.Build.Module.Import) void {
     const module = b.createModule(.{
         .root_source_file = b.path("install/capi.zig"),
@@ -213,20 +222,47 @@ fn addSetupWindow(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std
         .link_libc = true,
         .imports = imports,
     });
-    const wx_flags = [_][]const u8{ "-std=c++17", "-D__WXMSW__", "-D_UNICODE", "-DUNICODE", "-DNDEBUG", "-DwxDEBUG_LEVEL=0", "-D_CRT_SECURE_NO_WARNINGS" };
-    module.addCSourceFile(.{ .file = b.path("install/gui/main.cpp"), .flags = &wx_flags });
-    module.addWin32ResourceFile(.{
-        .file = b.path("install/gui/setup.rc"),
-        .include_paths = &.{ b.path("local/deps/wxwidgets/include"), b.path("local/deps/wxwidgets/lib/vc_x64_lib/mswu") },
-    });
-    module.addIncludePath(b.path("local/deps/wxwidgets/include"));
-    module.addIncludePath(b.path("local/deps/wxwidgets/lib/vc_x64_lib/mswu"));
-    module.addObjectFile(b.path("local/deps/wxwidgets/lib/vc_x64_lib/wxmsw34u.lib"));
-    for ([_][]const u8{ "kernel32", "user32", "gdi32", "gdiplus", "msimg32", "comdlg32", "winspool", "winmm", "shell32", "shlwapi", "comctl32", "ole32", "oleaut32", "uuid", "rpcrt4", "advapi32", "version", "ws2_32", "wininet", "oleacc", "uxtheme", "winhttp" }) |lib|
-        module.linkSystemLibrary(lib, .{});
+    if (target.result.os.tag == .linux) addWxGtk(b, module) else {
+        const wx_flags = [_][]const u8{ "-std=c++17", "-D__WXMSW__", "-D_UNICODE", "-DUNICODE", "-DNDEBUG", "-DwxDEBUG_LEVEL=0", "-D_CRT_SECURE_NO_WARNINGS" };
+        module.addCSourceFile(.{ .file = b.path("install/gui/main.cpp"), .flags = &wx_flags });
+        module.addWin32ResourceFile(.{
+            .file = b.path("install/gui/setup.rc"),
+            .include_paths = &.{ b.path("local/deps/wxwidgets/include"), b.path("local/deps/wxwidgets/lib/vc_x64_lib/mswu") },
+        });
+        module.addIncludePath(b.path("local/deps/wxwidgets/include"));
+        module.addIncludePath(b.path("local/deps/wxwidgets/lib/vc_x64_lib/mswu"));
+        module.addObjectFile(b.path("local/deps/wxwidgets/lib/vc_x64_lib/wxmsw34u.lib"));
+        for ([_][]const u8{ "kernel32", "user32", "gdi32", "gdiplus", "msimg32", "comdlg32", "winspool", "winmm", "shell32", "shlwapi", "comctl32", "ole32", "oleaut32", "uuid", "rpcrt4", "advapi32", "version", "ws2_32", "wininet", "oleacc", "uxtheme", "winhttp" }) |lib|
+            module.linkSystemLibrary(lib, .{});
+    }
     const exe = b.addExecutable(.{ .name = "woycord-setup", .root_module = module });
+    // This machine's GTK wants a newer glibc than we do, and the user's comes
+    // with its own.
+    exe.linker_allow_shlib_undefined = true;
     exe.subsystem = .windows;
     b.step("setup", "Build the installer window (needs tools/release/wx.py first)").dependOn(&b.addInstallArtifact(exe, .{}).step);
+}
+
+/// wxWidgets on Linux: static, over the system's GTK 3. Built there rather
+/// than cross-compiled, because it needs GTK's headers and libraries.
+fn addWxGtk(b: *std.Build, module: *std.Build.Module) void {
+    const wx = "local/deps/wxwidgets/";
+    module.addCSourceFile(.{
+        .file = b.path("install/gui/main.cpp"),
+        .flags = &.{
+            "-std=c++17", "-D__WXGTK__",  "-D__WXGTK3__", "-D_FILE_OFFSET_BITS=64", "-DNDEBUG", "-DwxDEBUG_LEVEL=0",
+            // GTK's headers include X11's, which are there.
+            "-idirafter", "/usr/include",
+        },
+    });
+    module.link_libcpp = true;
+    module.addIncludePath(b.path(wx ++ "include/wx-3.4"));
+    module.addIncludePath(b.path(wx ++ "lib/wx/include/gtk3-unicode-static-3.4"));
+    module.addObjectFile(b.path(wx ++ "lib/libwx_gtk3u-3.4.a"));
+    module.addLibraryPath(.{ .cwd_relative = "/usr/lib/x86_64-linux-gnu" });
+    module.linkSystemLibrary("gtk+-3.0", .{ .use_pkg_config = .force });
+    // GTK uses all of these itself, so nobody has to install them for us.
+    for ([_][]const u8{ "X11", "wayland-client", "xkbcommon", "fontconfig", "pangoft2-1.0" }) |lib| module.linkSystemLibrary(lib, .{ .use_pkg_config = .no });
 }
 
 /// Every plugins/<id>/plugin.zig is built into the core. A plugin module sees

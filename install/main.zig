@@ -16,10 +16,10 @@ const usage =
     \\
     \\  --purge              uninstall: remove settings, logs and plugins too
     \\  --from <url|path>    check, update: the release's .json file
-    \\  --home <dir>         where Woycord goes (%APPDATA%\woycord)
+    \\  --home <dir>         where Woycord goes (%APPDATA%\woycord, ~/.local/share/woycord)
     \\  --payload <dir>      the release folder (where this exe is)
     \\  --start-menu <dir>   where the shortcut goes
-    \\  --discord <dir>      where Discord is (%LOCALAPPDATA%\Discord)
+    \\  --discord <dir>      where Discord is (%LOCALAPPDATA%\Discord; searched for on Linux)
     \\
     \\WOYCORD_HOME, WOYCORD_PAYLOAD, WOYCORD_START_MENU, WOYCORD_DISCORD and
     \\WOYCORD_UPDATE_URL do the same. With another home, the shortcut is only
@@ -72,13 +72,13 @@ fn run(gpa: std.mem.Allocator, io: Io, env: *std.process.Environ.Map, args: []co
     }
 
     const paths = setup.Paths.fromEnv(gpa, io, env) catch |err| switch (err) {
-        error.NoAppData => {
-            try out.writeAll("APPDATA or LOCALAPPDATA is not set\n");
+        error.NoHome => {
+            try out.writeAll(setup.os.no_folders ++ "\n");
             return 1;
         },
         else => return err,
     };
-    var s: setup.Setup = .{ .gpa = gpa, .io = io, .paths = paths };
+    var s: setup.Setup = .{ .gpa = gpa, .io = io, .paths = paths, .env = env };
     const result = switch (command) {
         .status => status(&s, out),
         .install => s.install(),
@@ -95,7 +95,7 @@ fn run(gpa: std.mem.Allocator, io: Io, env: *std.process.Environ.Map, args: []co
     if (code == 0 and (command == .install or command == .update)) {
         const st = s.status() catch return code;
         if (st.phoenix.len == 0)
-            try out.print("Discord Phoenix wasn't found in {s}.\n", .{paths.discord})
+            try out.print("{s}\n", .{try s.notFound()})
         else if (!st.phoenix[0].supported)
             try out.print("Discord {s} isn't supported yet, so it will start without Woycord.\n", .{st.phoenix[0].version});
     }
@@ -109,7 +109,7 @@ fn badUsage(out: *Io.Writer) !u8 {
 
 fn status(s: *setup.Setup, out: *Io.Writer) !void {
     const st = try s.status();
-    if (st.phoenix.len == 0) try out.print("Discord: not found in {s}\n", .{s.paths.discord});
+    if (st.phoenix.len == 0) try out.print("{s}\n", .{try s.notFound()});
     for (st.phoenix, 0..) |p, i| try out.print("Discord {s}: {s}{s}\n", .{
         p.version,
         if (p.supported) "supported" else "not supported",

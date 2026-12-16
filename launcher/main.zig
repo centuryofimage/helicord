@@ -74,7 +74,7 @@ pub fn main(init: std.process.Init) !void {
         _ = init.environ_map.swapRemove("WOYCORD_WAIT_PID");
     }
 
-    const discord = platform.find(io, gpa, init.environ_map) catch |err| return log("Discord not found: {t}", .{err});
+    const discord = platform.find(io, gpa, init.environ_map, here) catch |err| return log("Discord not found: {t}", .{err});
     const exe = discord.exe;
 
     var head: [4096]u8 = undefined;

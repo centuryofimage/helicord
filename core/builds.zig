@@ -285,6 +285,8 @@ test "parse a build file" {
         \\pe_hash = 0x10
         \\pe_checksum = 0x20
         \\size_of_image = 0x30
+        \\[loop.dispatch]
+        \\va = 26
         \\[gpui.div_layout_closure]
         \\kind = "fn"
         \\va = 0x140001000

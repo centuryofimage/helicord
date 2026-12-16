@@ -7,8 +7,11 @@
 
 Downloads the pinned source release from GitHub, checks its sha256, and builds
 one static library (static CRT, small size, only the parts we use) into
-local/deps/wxwidgets/{include,lib}. Needs Visual Studio 2022 with the C++ workload;
-its bundled CMake and Ninja are used. Nothing is installed system-wide.
+local/deps/wxwidgets/{include,lib}. Nothing is installed system-wide.
+
+Windows: needs Visual Studio 2022 with the C++ workload; its bundled CMake and Ninja
+are used. Linux: needs cmake, ninja and GTK 3's headers (Ubuntu: cmake ninja-build
+libgtk-3-dev), and compiles with Zig, for the same old glibc as the core (build.zig).
 
 wxWidgets only publishes DLL builds, so the static library is built here.
 """
@@ -17,6 +20,7 @@ import argparse
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -30,6 +34,7 @@ SHA256 = "3a2eaecd33dc7df15f7538998a63e9b628fe92f4d9c0f2314c29ea77cde9393f"
 
 ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / "local/deps/wxwidgets"
+WINDOWS = sys.platform == "win32"
 
 # Everything bundled with wxWidgets is off: the window needs no image formats,
 # and each library left in would need its own notice in licenses/.
@@ -68,9 +73,17 @@ OPTIONS = {
     "wxUSE_WXHTML_HELP": "OFF", # needs HTML
     "wxUSE_SVG": "OFF", # needs PNG
 }
+if not WINDOWS:
+    # Each of these would be one more library the user has to have.
+    OPTIONS |= {name: "OFF" for name in (
+        "wxUSE_GTKPRINT", "wxUSE_LIBGNOMEVFS", "wxUSE_LIBMSPACK", "wxUSE_LIBNOTIFY", "wxUSE_LIBSDL",
+        "wxUSE_DETECT_SM", "wxUSE_SECRETSTORE", "wxUSE_SOUND", "wxUSE_SPELLCHECK", "wxUSE_XTEST", "wxUSE_GLCANVAS_EGL",
+        "wxUSE_WEBREQUEST", "wxUSE_FSWATCHER", "wxUSE_PRINTING_ARCHITECTURE",
+    )}
 
-TRIM = "/d1trimfile:"
-PREFIX = "C:/wxwidgets"
+TRIM = "/d1trimfile:" if WINDOWS else "-ffile-prefix-map="
+PREFIX = "C:/wxwidgets" if WINDOWS else "/wxwidgets"
+LINUX_TARGET = "x86_64-linux-gnu.2.31"
 
 
 def stamp() -> str:
@@ -118,6 +131,40 @@ def vs_env(vs: Path) -> dict[str, str]:
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line[1:])
 
 
+def windows_tools(src: Path) -> tuple[Path, dict[str, str], list[str]]:
+    """cmake, the environment to run it in, and its options for the compiler."""
+    vs = visual_studio()
+    env = vs_env(vs)
+    # Log calls embed __FILE__, and with it the user name in this folder's
+    # path. cl.exe reads extra flags from CL; this one cuts the prefix off.
+    env["CL"] = f'{TRIM}"{src}"'
+    tools = vs / "Common7/IDE/CommonExtensions/Microsoft/CMake"
+    # cl.exe by name: MSYS2's gcc is often first on PATH.
+    return tools / "CMake/bin/cmake.exe", env, [
+        f"-DCMAKE_MAKE_PROGRAM={tools / 'Ninja/ninja.exe'}", "-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl",
+    ]
+
+
+def linux_tools(src: Path) -> tuple[Path, dict[str, str], list[str]]:
+    zig = shutil.which("zig") or sys.exit("zig isn't on the PATH")
+    cmake = shutil.which("cmake") or sys.exit("cmake isn't on the PATH")
+    # CMake wants a compiler that is one file. GTK's headers include X11's,
+    # which are in /usr/include, after Zig's own libc.
+    # wxWidgets names the time it was built, which would make every build differ.
+    args = f"-target {LINUX_TARGET} -idirafter /usr/include -Wno-builtin-macro-redefined '-D__DATE__=\"\"' '-D__TIME__=\"\"'"
+    options = []
+    for name, args in {"cc": f"cc {args}", "c++": f"c++ {args}", "ar": "ar", "ranlib": "ranlib"}.items():
+        script = DEST / f"zig-{name}"
+        script.write_text(f'#!/bin/sh\nexec {shlex.quote(zig)} {args} "$@"\n')
+        script.chmod(0o755)
+        variable = {"cc": "C_COMPILER", "c++": "CXX_COMPILER"}.get(name, name.upper())
+        options.append(f"-DCMAKE_{variable}={script}")
+    # Where Debian and Ubuntu keep libraries; Zig, unlike their gcc, doesn't say.
+    options.append("-DCMAKE_LIBRARY_ARCHITECTURE=x86_64-linux-gnu")
+    flags = f"{TRIM}{src}={PREFIX}"
+    return Path(cmake), dict(os.environ), [*options, f"-DCMAKE_C_FLAGS={flags}", f"-DCMAKE_CXX_FLAGS={flags}"]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="fetch and build wxWidgets into local/deps/wxwidgets")
     ap.add_argument("--force", action="store_true", help="rebuild even if it is up to date")
@@ -135,21 +182,12 @@ def main() -> None:
     with zipfile.ZipFile(archive) as z:
         z.extractall(src)
 
-    vs = visual_studio()
-    env = vs_env(vs)
-    # Log calls embed __FILE__, and with it the user name in this folder's
-    # path. cl.exe reads extra flags from CL; this one cuts the prefix off.
-    env["CL"] = f'{TRIM}"{src}"'
-    tools = vs / "Common7/IDE/CommonExtensions/Microsoft/CMake"
-    cmake = tools / "CMake/bin/cmake.exe"
+    cmake, env, compiler = (windows_tools if WINDOWS else linux_tools)(src)
     subprocess.run(
-        [cmake, "-S", src, "-B", build, "-G", "Ninja",
-         f"-DCMAKE_MAKE_PROGRAM={tools / 'Ninja/ninja.exe'}",
+        [cmake, "-S", src, "-B", build, "-G", "Ninja", *compiler,
          # Baked into the library, so not a path from this machine. The real
          # one is given to --install below.
          f"-DCMAKE_INSTALL_PREFIX={PREFIX}",
-         # cl.exe by name: MSYS2's gcc is often first on PATH.
-         "-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl",
          *(f"-D{k}={v}" for k, v in OPTIONS.items())],
         env=env, check=True,
     )

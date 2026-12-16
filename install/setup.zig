@@ -1,8 +1,8 @@
 //! Installing, updating and removing woycord. The command line (main.zig) and
 //! the window (capi.zig, gui/) both call this, so there's one implementation.
 //!
-//! Everything lives in one folder, %APPDATA%\woycord by default. installed.json
-//! there records the version and the hash of every file we put in it; any
+//! Everything lives in one folder, by default %APPDATA%\woycord or
+//! ~/.local/share/woycord. installed.json there records the version and the hash of every file we put in it; any
 //! other file (settings.json, logs, plugins\) is the user's and is never touched, except by a
 //! purge. Nothing under the Discord folder is ever written.
 //!
@@ -11,8 +11,15 @@
 //! the journal says how to put the old files back (docs/release.md).
 
 const std = @import("std");
+const builtin = @import("builtin");
 const build_id = @import("build_id");
-const os = @import("windows.zig");
+const finder = @import("find_discord");
+pub const os = switch (builtin.os.tag) {
+    .windows => @import("windows.zig"),
+    .linux => @import("linux.zig"),
+    else => @compileError("woycord-install: not ported to this system"),
+};
+const linux = builtin.os.tag == .linux;
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Dir = std.Io.Dir;
@@ -24,7 +31,6 @@ pub const version: []const u8 = @import("version").string;
 const default_update_source: ?[]const u8 = null;
 
 const user_agent = "woycord-update/" ++ version;
-const shortcut_name = "Woycord.lnk";
 pub const record_name = "installed.json";
 pub const manifest_name = "manifest.json";
 /// The core's, written while Discord runs.
@@ -58,31 +64,39 @@ pub const Manifest = struct {
 
 pub const Paths = struct {
     home: []const u8,
-    /// Only ever read.
+    /// Only ever read. "" when it isn't known (Linux).
     discord: []const u8,
+    /// Linux, where it can be anywhere: what the search found.
+    found: ?finder.Found = null,
+    /// The user said where Discord is.
+    chosen: bool = false,
     /// The release folder to install from.
     payload: []const u8,
-    /// Null: leave the Start menu alone.
+    /// Null: leave the menu alone.
     start_menu: ?[]const u8,
     update_source: ?[]const u8,
 
-    /// The defaults, or the WOYCORD_* variables. APPDATA is used for the Start
-    /// menu too, rather than asking the shell, so that a test that redirects
-    /// it can't reach the real one.
+    /// The defaults, or the WOYCORD_* variables.
     pub fn fromEnv(gpa: Allocator, io: Io, env: *const std.process.Environ.Map) !Paths {
-        const local = env.get("LOCALAPPDATA") orelse return error.NoAppData;
-        const roaming = env.get("APPDATA") orelse return error.NoAppData;
+        const places = try os.places(gpa, env);
         const home = env.get("WOYCORD_HOME");
-        return .{
-            .home = home orelse try join(gpa, &.{ roaming, "woycord" }),
-            .discord = env.get("WOYCORD_DISCORD") orelse try join(gpa, &.{ local, "Discord" }),
+        var p: Paths = .{
+            .home = home orelse places.home,
+            .discord = env.get("WOYCORD_DISCORD") orelse "",
             .payload = env.get("WOYCORD_PAYLOAD") orelse try std.process.executableDirPathAlloc(io, gpa),
             // A redirected home is a test or a second copy; neither should
             // take over the real shortcut.
-            .start_menu = env.get("WOYCORD_START_MENU") orelse
-                if (home != null) null else try join(gpa, &.{ roaming, "Microsoft", "Windows", "Start Menu", "Programs" }),
+            .start_menu = env.get("WOYCORD_START_MENU") orelse if (home != null) null else places.start_menu,
             .update_source = env.get("WOYCORD_UPDATE_URL") orelse default_update_source,
         };
+        p.chosen = p.discord.len > 0;
+        if (linux) {
+            p.found = finder.find(io, gpa, env, p.home) catch null;
+            if (p.found) |f| p.discord = f.folder;
+        } else if (!p.chosen) {
+            p.discord = try join(gpa, &.{ env.get("LOCALAPPDATA") orelse return error.NoHome, "Discord" });
+        }
+        return p;
     }
 };
 
@@ -130,6 +144,8 @@ pub const Setup = struct {
     gpa: Allocator,
     io: Io,
     paths: Paths,
+    /// For a download's proxy.
+    env: ?*const std.process.Environ.Map = null,
     /// After a call: what happened, or what went wrong, for the user.
     message: []const u8 = "",
     fault: ?Fault = null,
@@ -147,8 +163,14 @@ pub const Setup = struct {
         const builds = if (payload) |p| p.builds else try s.loadBuilds(try join(s.gpa, &.{ s.paths.home, "builds" }));
         for (phoenix) |*p| if (p.identity) |id| {
             p.supported = for (builds) |*b| {
-                if (b.id.eql(id)) break true;
+                if (!b.id.eql(id)) continue;
+                if (p.version.len == 0) p.version = try s.gpa.dupe(u8, b.versionStr());
+                break true;
             } else false;
+        };
+
+        for (phoenix) |*p| if (p.version.len == 0) {
+            p.version = "(unknown version)";
         };
 
         var st: Status = .{ .phoenix = phoenix, .payload = payload, .installed = null, .damaged = 0 };
@@ -163,13 +185,24 @@ pub const Setup = struct {
                 };
                 if (!std.mem.eql(u8, &got.sha256, f.sha256)) st.damaged += 1;
             }
-        } else if (exists(s.io, home, "woycord.dll")) st.installed = "";
+        } else if (exists(s.io, home, os.core_name)) st.installed = "";
         return st;
     }
 
-    /// Every phoenix-<version> folder, newest first.
+    /// Windows: every phoenix-<version> folder, newest first. Linux: the one found.
     fn listPhoenix(s: *Setup) Error![]Phoenix {
         var list: std.ArrayList(Phoenix) = .empty;
+        if (linux) {
+            const f = s.paths.found orelse return list.items;
+            var head: [4096]u8 = undefined;
+            const bytes = Dir.cwd().readFile(s.io, f.exe, &head) catch null;
+            try list.append(s.gpa, .{
+                .name = f.folder,
+                .version = f.version orelse "",
+                .identity = if (bytes) |b| build_id.fromHeaders(b) else null,
+            });
+            return list.items;
+        }
         var dir = Dir.cwd().openDir(s.io, s.paths.discord, .{ .iterate = true }) catch return list.items;
         defer dir.close(s.io);
         var it = dir.iterate();
@@ -222,7 +255,7 @@ pub const Setup = struct {
             src.* = try join(s.gpa, &.{ path, f.path });
             if (!verify) continue;
             const got = s.hashFile(dir, f.path) catch
-                return s.fail("{s} is missing. Extract the whole zip and try again.", .{f.path});
+                return s.fail("{s} is missing. Extract the whole archive and try again.", .{f.path});
             if (got.size != f.size or !std.mem.eql(u8, &got.sha256, f.sha256))
                 return s.fail("{s} is damaged (its hash doesn't match). Download Woycord again.", .{f.path});
         }
@@ -231,13 +264,12 @@ pub const Setup = struct {
 
     /// A build tree has no manifest: take the files zig build puts there.
     fn devPayload(s: *Setup, path: []const u8, dir: Dir) Error!?Payload {
-        const required = [_][]const u8{ "woycord-launcher.exe", "woycord.dll" };
-        const optional = [_][]const u8{ "woycord-install.exe", "woycord-setup.exe" };
-        for (required) |name| if (!exists(s.io, dir, name)) return null;
+        for ([_][]const u8{ os.launcher_name, os.built_core }) |name| if (!exists(s.io, dir, name)) return null;
 
         var files: std.ArrayList(File) = .empty;
         var sources: std.ArrayList([]const u8) = .empty;
-        for (required ++ optional) |name| {
+        try s.addSource(&files, &sources, os.core_name, try join(s.gpa, &.{ path, os.built_core }));
+        for ([_][]const u8{os.launcher_name} ++ os.installer_names) |name| {
             if (!exists(s.io, dir, name)) continue;
             try s.addSource(&files, &sources, name, try join(s.gpa, &.{ path, name }));
         }
@@ -320,6 +352,7 @@ pub const Setup = struct {
         const cwd = Dir.cwd();
         const path = try std.fs.path.resolveAlloc(s.gpa, &.{s.paths.home});
         if (inside(path, s.paths.discord)) return s.refuseHome();
+        if (create) if (os.badHome(path)) |why| return s.fail("{s} {s}.", .{ path, why });
         // By where it really leads too, in case of a junction, and before
         // creating anything: the part of the path that exists decides.
         if (absolute(s.gpa, s.io, s.paths.discord)) |discord| {
@@ -434,13 +467,13 @@ pub const Setup = struct {
         if (step.replaces) {
             const old = try std.mem.concat(s.gpa, u8, &.{ "old/", step.path });
             try work.dir.createDirPath(s.io, std.fs.path.dirnamePosix(old).?);
-            try os.rename(s.gpa, try s.homePath(step.path), try s.workPath(work, "old", step.path));
+            try os.rename(s.gpa, s.io, try s.homePath(step.path), try s.workPath(work, "old", step.path));
         }
         // Between the two renames is the worst place to stop.
         if (s.fault) |f| if (f.at_step == i) return error.TestFault;
         if (step.adds) {
             if (std.fs.path.dirnamePosix(step.path)) |parent| try home.createDirPath(s.io, parent);
-            try os.rename(s.gpa, try s.workPath(work, "new", step.path), try s.homePath(step.path));
+            try os.rename(s.gpa, s.io, try s.workPath(work, "new", step.path), try s.homePath(step.path));
         }
     }
 
@@ -452,7 +485,7 @@ pub const Setup = struct {
             const step = steps[i];
             if (step.replaces) {
                 // Not in old\: this step never ran, or is already undone.
-                os.rename(s.gpa, try s.workPath(work, "old", step.path), try s.homePath(step.path)) catch |err| switch (err) {
+                os.rename(s.gpa, s.io, try s.workPath(work, "old", step.path), try s.homePath(step.path)) catch |err| switch (err) {
                     error.FileNotFound => {},
                     else => return err,
                 };
@@ -502,7 +535,7 @@ pub const Setup = struct {
 
     pub fn install(s: *Setup) Error!void {
         const payload = try s.loadPayload(s.paths.payload, true) orelse return s.fail(
-            "No Woycord files next to the installer. Extract the whole zip and run it from there.",
+            "No Woycord files next to the installer. Extract the whole archive and run it from there.",
             .{},
         );
         const home = (try s.openHome(true)).?;
@@ -556,9 +589,17 @@ pub const Setup = struct {
         try s.commit(home, work, steps.items);
 
         s.message = try std.fmt.allocPrint(s.gpa, "Woycord {s} is installed.", .{m.version});
+        s.saveDiscord(home);
         s.writeShortcut() catch {
-            s.message = try std.fmt.allocPrint(s.gpa, "{s} The Start menu shortcut could not be made; start {s}.", .{ s.message, try s.homePath("woycord-launcher.exe") });
+            s.message = try std.fmt.allocPrint(s.gpa, "{s} The {s} could not be made; start {s}.", .{ s.message, os.menu_text, try s.homePath(os.launcher_name) });
         };
+    }
+
+    /// Tell the launcher where the user said Discord is. On Windows it's
+    /// always in the same place.
+    fn saveDiscord(s: *Setup, home: Dir) void {
+        const f = s.paths.found orelse return;
+        if (s.paths.chosen) home.writeFile(s.io, .{ .sub_path = finder.saved_name, .data = f.folder }) catch {};
     }
 
     fn writeShortcut(s: *Setup) !void {
@@ -568,8 +609,9 @@ pub const Setup = struct {
         const home = try absolute(s.gpa, s.io, s.paths.home);
         try os.writeShortcut(
             s.gpa,
-            try join(s.gpa, &.{ try absolute(s.gpa, s.io, menu), shortcut_name }),
-            try join(s.gpa, &.{ home, "woycord-launcher.exe" }),
+            s.io,
+            try join(s.gpa, &.{ try absolute(s.gpa, s.io, menu), os.shortcut_name }),
+            try join(s.gpa, &.{ home, os.launcher_name }),
             home,
             "Discord with Woycord",
         );
@@ -582,11 +624,11 @@ pub const Setup = struct {
             defer s.closeHome(home);
             try s.uninstallFrom(home.dir);
             // By name, not the whole folder: WOYCORD_HOME could be anything.
-            if (purge) for ([_][]const u8{ "plugins", settings_name, dont_warn_name, "woycord.log", "launcher.log" }) |name|
+            if (purge) for ([_][]const u8{ "plugins", settings_name, dont_warn_name, finder.saved_name, "woycord.log", "launcher.log" }) |name|
                 home.dir.deleteTree(s.io, name) catch {};
         }
         if (s.paths.start_menu) |menu|
-            Dir.cwd().deleteFile(s.io, try join(s.gpa, &.{ menu, shortcut_name })) catch {};
+            Dir.cwd().deleteFile(s.io, try join(s.gpa, &.{ menu, os.shortcut_name })) catch {};
         // Only goes when nothing is left in it.
         Dir.cwd().deleteDir(s.io, s.paths.home) catch {
             s.message = try std.fmt.allocPrint(s.gpa, "Woycord was removed. Other files are still in {s}.", .{s.paths.home});
@@ -603,7 +645,7 @@ pub const Setup = struct {
             try steps.append(s.gpa, .{ .path = record_name, .replaces = true, .adds = false });
         } else {
             // Installed before there was a record.
-            for ([_][]const u8{ "woycord.dll", "woycord-launcher.exe" }) |name| if (exists(s.io, home, name))
+            for ([_][]const u8{ os.core_name, os.launcher_name }) |name| if (exists(s.io, home, name))
                 try steps.append(s.gpa, .{ .path = name, .replaces = true, .adds = false });
             if (steps.items.len == 0) return s.fail("Woycord isn't installed.", .{});
             if (home.openDir(s.io, "builds", .{ .iterate = true })) |builds| {
@@ -621,6 +663,12 @@ pub const Setup = struct {
         try s.commit(home, work, steps.items);
     }
 
+    /// What to say when there's no Discord.
+    pub fn notFound(s: *Setup) Error![]const u8 {
+        if (linux and !s.paths.chosen) return "Discord Phoenix wasn't found. Say where it is with --discord.";
+        return std.fmt.allocPrint(s.gpa, "Discord Phoenix wasn't found in {s}.", .{s.paths.discord});
+    }
+
     // --- updates ---
 
     /// What the update source offers.
@@ -630,7 +678,7 @@ pub const Setup = struct {
         const m = try s.parseManifest(try s.fetch(source, max_manifest), source);
         const archive = m.archive orelse return s.fail("{s} doesn't name an archive.", .{source});
         if (!validPath(archive.name) or std.mem.indexOfScalar(u8, archive.name, '/') != null or
-            !std.mem.endsWith(u8, archive.name, ".zip") or archive.sha256.len != 64)
+            !std.mem.endsWith(u8, archive.name, os.archive_ext) or archive.sha256.len != 64)
             return s.fail("{s} names a bad archive.", .{source});
         const newer = if (std.SemanticVersion.parse(installed)) |have|
             (std.SemanticVersion.parse(m.version) catch unreachable).order(have) == .gt
@@ -661,8 +709,8 @@ pub const Setup = struct {
         defer s.closeHome(home);
         const work = try s.openWork(home.dir);
         defer s.closeWork(home.dir, work);
-        s.unpack(work.dir, bytes) catch |err| return s.fail("Could not unpack {s}: {t}", .{ archive.name, err });
-        const folder = archive.name[0 .. archive.name.len - ".zip".len];
+        os.unpack(s.io, work.dir, bytes) catch |err| return s.fail("Could not unpack {s}: {t}", .{ archive.name, err });
+        const folder = archive.name[0 .. archive.name.len - os.archive_ext.len];
         const payload = try s.loadPayload(try join(s.gpa, &.{ s.paths.home, work.name, folder }), true) orelse
             return s.fail("{s} has no Woycord files in it.", .{archive.name});
         if (!std.mem.eql(u8, payload.manifest.version, available.manifest.version))
@@ -670,21 +718,12 @@ pub const Setup = struct {
         try s.installFrom(home.dir, payload);
     }
 
-    fn unpack(s: *Setup, dest: Dir, bytes: []const u8) !void {
-        try dest.writeFile(s.io, .{ .sub_path = "download.zip", .data = bytes });
-        const f = try dest.openFile(s.io, "download.zip", .{});
-        defer f.close(s.io);
-        var buf: [16 * 1024]u8 = undefined;
-        var r = f.reader(s.io, &buf);
-        try std.zip.extract(dest, &r, .{});
-    }
-
     fn fetch(s: *Setup, source: []const u8, limit: usize) Error![]u8 {
         if (!isUrl(source)) return Dir.cwd().readFileAlloc(s.io, source, s.gpa, .limited(limit)) catch |err| switch (err) {
             error.OutOfMemory => error.OutOfMemory,
             else => s.fail("Could not read {s}: {t}", .{ source, err }),
         };
-        return os.download(s.gpa, source, user_agent, limit) catch |err| switch (err) {
+        return os.download(s.gpa, s.io, s.env, source, user_agent, limit) catch |err| switch (err) {
             error.OutOfMemory => error.OutOfMemory,
             error.NotHttps => s.fail("Updates are only downloaded over https.", .{}),
             else => s.fail("Could not download {s}: {t}", .{ source, err }),
@@ -692,9 +731,9 @@ pub const Setup = struct {
     }
 
     pub fn launch(s: *Setup) Error!void {
-        const exe = try s.homePath("woycord-launcher.exe");
+        const exe = try s.homePath(os.launcher_name);
         Dir.cwd().access(s.io, exe, .{}) catch return s.fail("Woycord isn't installed.", .{});
-        os.start(s.gpa, exe, s.paths.home) catch return s.fail("Could not start {s}.", .{exe});
+        os.start(s.gpa, s.io, exe, s.paths.home) catch return s.fail("Could not start {s}.", .{exe});
         s.message = "Starting Discord.";
     }
 
@@ -704,7 +743,7 @@ pub const Setup = struct {
 
     fn homePath(s: *Setup, rel: []const u8) Error![]const u8 {
         const path = try join(s.gpa, &.{ s.paths.home, rel });
-        std.mem.replaceScalar(u8, path, '/', '\\');
+        if (!linux) std.mem.replaceScalar(u8, path, '/', '\\');
         return path;
     }
 };
@@ -740,12 +779,13 @@ fn validPath(path: []const u8) bool {
     }
     if (std.ascii.startsWithIgnoreCase(path, "plugins/")) return false;
     if (std.ascii.endsWithIgnoreCase(path, ".log")) return false;
-    for ([_][]const u8{ record_name, settings_name, dont_warn_name }) |name| if (std.ascii.eqlIgnoreCase(path, name)) return false;
+    for ([_][]const u8{ record_name, settings_name, dont_warn_name, finder.saved_name }) |name| if (std.ascii.eqlIgnoreCase(path, name)) return false;
     return true;
 }
 
 /// Whether `path` is `parent` or below it.
 fn inside(path: []const u8, parent: []const u8) bool {
+    if (parent.len == 0) return false;
     var a = std.mem.tokenizeAny(u8, path, "/\\");
     var b = std.mem.tokenizeAny(u8, parent, "/\\");
     while (b.next()) |want| {
@@ -769,6 +809,7 @@ fn newerFirst(_: void, a: Phoenix, b: Phoenix) bool {
 }
 
 test {
+    _ = os;
     _ = @import("setup_test.zig");
 }
 

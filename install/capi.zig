@@ -2,11 +2,14 @@
 //! stands alone: it reads the paths, does one thing and frees everything.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const setup = @import("setup.zig");
 
 /// wxWidgets brings WinMain and the C runtime its entry point; this keeps Zig
 /// from adding its own.
 pub const WinMainCRTStartup = {};
+/// The same on Linux, where the C runtime has it.
+pub const _start = {};
 
 const Text = [512]u8;
 
@@ -42,8 +45,11 @@ const Call = struct {
         const gpa = c.arena.allocator();
         const io = c.threaded.io();
         const env = try gpa.create(std.process.Environ.Map);
-        env.* = try (std.process.Environ{ .block = .global }).createMap(gpa);
-        return .{ .gpa = gpa, .io = io, .paths = try .fromEnv(gpa, io, env) };
+        env.* = try (std.process.Environ{ .block = if (builtin.os.tag == .windows)
+            .global
+        else
+            .{ .slice = std.mem.span(@as([*:null]const ?[*:0]const u8, @ptrCast(std.c.environ))) } }).createMap(gpa);
+        return .{ .gpa = gpa, .io = io, .paths = try .fromEnv(gpa, io, env), .env = env };
     }
 };
 

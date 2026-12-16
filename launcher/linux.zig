@@ -8,6 +8,7 @@
 
 const std = @import("std");
 const root = @import("root");
+const finder = @import("find_discord");
 const log = root.log;
 const Io = std.Io;
 const Dir = std.Io.Dir;
@@ -15,25 +16,9 @@ const Map = std.process.Environ.Map;
 
 pub const core_name = "libwoycord.so";
 
-const exe_name = "discord-phoenix";
-
-/// WOYCORD_DISCORD if it's set, either the exe or the folder that has
-/// bin/discord-phoenix; otherwise `discord-phoenix` on the PATH.
-pub fn find(io: Io, gpa: std.mem.Allocator, env: *const Map) !root.Discord {
-    if (env.get("WOYCORD_DISCORD")) |given| {
-        return at(io, gpa, try std.fs.path.join(gpa, &.{ given, "bin", exe_name })) catch at(io, gpa, given);
-    }
-    var dirs = std.mem.tokenizeScalar(u8, env.get("PATH") orelse "", ':');
-    while (dirs.next()) |dir|
-        return at(io, gpa, try std.fs.path.join(gpa, &.{ dir, exe_name })) catch continue;
-    return error.FileNotFound;
-}
-
-/// Links followed, since Discord looks for its libraries beside the real file.
-fn at(io: Io, gpa: std.mem.Allocator, path: []const u8) !root.Discord {
-    const exe = try Dir.cwd().realPathFileAlloc(io, path, gpa);
-    if ((try Dir.cwd().statFile(io, exe, .{})).kind != .file) return error.FileNotFound;
-    return .{ .exe = exe, .folder = std.fs.path.dirname(exe).?, .version = null };
+pub fn find(io: Io, gpa: std.mem.Allocator, env: *const Map, here: []const u8) !root.Discord {
+    const f = try finder.find(io, gpa, env, here);
+    return .{ .exe = f.exe, .folder = f.folder, .version = f.version };
 }
 
 /// Start Discord, passing our own arguments through. With `core`, load that

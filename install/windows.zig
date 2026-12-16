@@ -1,9 +1,36 @@
-//! What the installer needs from Windows: is a file in use, the Start menu
-//! shortcut, an HTTPS download, and starting the launcher. Another platform
-//! adds a file with the same functions.
+//! What the installer needs from Windows: names and folders, is a file in use,
+//! the Start menu shortcut, an HTTPS download, and starting the launcher.
+//! linux.zig has the same names.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const Io = std.Io;
+const Map = std.process.Environ.Map;
+
+pub const core_name = "woycord.dll";
+pub const launcher_name = "woycord-launcher.exe";
+pub const installer_names = [_][]const u8{ "woycord-install.exe", "woycord-setup.exe" };
+pub const shortcut_name = "Woycord.lnk";
+pub const archive_ext = ".zip";
+pub const built_core = core_name;
+pub const menu_text = "Start menu shortcut";
+pub const no_folders = "APPDATA or LOCALAPPDATA is not set";
+
+pub const Places = struct { home: []const u8, start_menu: []const u8 };
+
+/// APPDATA is used for the Start menu too, rather than asking the shell, so
+/// that a test that redirects it can't reach the real one.
+pub fn places(gpa: Allocator, env: *const Map) !Places {
+    const roaming = env.get("APPDATA") orelse return error.NoHome;
+    return .{
+        .home = try std.fs.path.join(gpa, &.{ roaming, "woycord" }),
+        .start_menu = try std.fs.path.join(gpa, &.{ roaming, "Microsoft", "Windows", "Start Menu", "Programs" }),
+    };
+}
+
+pub fn badHome(_: []const u8) ?[]const u8 {
+    return null;
+}
 
 const BOOL = std.os.windows.BOOL;
 const DWORD = u32;
@@ -40,7 +67,7 @@ extern "kernel32" fn MoveFileExW(from: [*:0]const u16, to: [*:0]const u16, flags
 
 /// Rename, replacing what's there. Not Dir.rename, which opens the file in a
 /// way that fails for a running exe; the installer has to move its own.
-pub fn rename(gpa: Allocator, from: []const u8, to: []const u8) !void {
+pub fn rename(gpa: Allocator, _: Io, from: []const u8, to: []const u8) !void {
     if (MoveFileExW(try wide(gpa, from), try wide(gpa, to), 1) != .FALSE) return;
     return switch (GetLastError()) {
         2, 3 => error.FileNotFound,
@@ -50,7 +77,7 @@ pub fn rename(gpa: Allocator, from: []const u8, to: []const u8) !void {
     };
 }
 
-pub fn start(gpa: Allocator, exe: []const u8, cwd: []const u8) !void {
+pub fn start(gpa: Allocator, _: Io, exe: []const u8, cwd: []const u8) !void {
     var si = std.mem.zeroes(std.os.windows.STARTUPINFOW);
     si.cb = @sizeOf(std.os.windows.STARTUPINFOW);
     var pi: [4]usize = undefined;
@@ -93,7 +120,7 @@ const Com = extern struct {
 
 const Str = struct { [*:0]const u16 };
 
-pub fn writeShortcut(gpa: Allocator, link: []const u8, target: []const u8, cwd: []const u8, description: []const u8) !void {
+pub fn writeShortcut(gpa: Allocator, _: Io, link: []const u8, target: []const u8, cwd: []const u8, description: []const u8) !void {
     const init = CoInitializeEx(null, 2); // apartment threaded
     defer if (init >= 0) CoUninitialize();
     var link_obj: ?*Com = null;
@@ -126,7 +153,8 @@ extern "winhttp" fn WinHttpReadData(request: HANDLE, buf: [*]u8, len: DWORD, rea
 extern "winhttp" fn WinHttpSetTimeouts(h: HANDLE, resolve: c_int, connect: c_int, send: c_int, receive: c_int) callconv(.winapi) BOOL;
 extern "winhttp" fn WinHttpCloseHandle(h: HANDLE) callconv(.winapi) BOOL;
 
-pub fn download(gpa: Allocator, url: []const u8, user_agent: []const u8, limit: usize) ![]u8 {
+/// WinHTTP finds the proxy by itself.
+pub fn download(gpa: Allocator, _: Io, _: ?*const Map, url: []const u8, user_agent: []const u8, limit: usize) ![]u8 {
     const uri = std.Uri.parse(url) catch return error.BadUrl;
     var host_buf: [255]u8 = undefined;
     const raw_host = uri.host orelse return error.BadUrl;
@@ -171,6 +199,15 @@ pub fn download(gpa: Allocator, url: []const u8, user_agent: []const u8, limit: 
         body.items.len += n;
         if (body.items.len > limit) return error.TooLarge;
     }
+}
+
+pub fn unpack(io: Io, dest: Io.Dir, bytes: []const u8) !void {
+    try dest.writeFile(io, .{ .sub_path = "download.zip", .data = bytes });
+    const f = try dest.openFile(io, "download.zip", .{});
+    defer f.close(io);
+    var buf: [16 * 1024]u8 = undefined;
+    var r = f.reader(io, &buf);
+    try std.zip.extract(dest, &r, .{});
 }
 
 /// Keep `path` open the way a loaded DLL is: readable, not writable.

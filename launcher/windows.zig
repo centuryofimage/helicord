@@ -82,7 +82,7 @@ pub fn launch(init: std.process.Init, discord: root.Discord, dll: ?[]const u8) !
 pub const core_name = "woycord.dll";
 
 /// The newest %LOCALAPPDATA%\Discord\phoenix-<version>\Discord.exe.
-pub fn find(io: Io, gpa: std.mem.Allocator, env: *const std.process.Environ.Map) !root.Discord {
+pub fn find(io: Io, gpa: std.mem.Allocator, env: *const std.process.Environ.Map, _: []const u8) !root.Discord {
     const local = env.get("LOCALAPPDATA") orelse return error.NoLocalAppData;
     const folder = try newestPhoenix(io, gpa, try std.fs.path.join(gpa, &.{ local, "Discord" }));
     return .{

@@ -12,6 +12,9 @@ the tests in debug and in the release mode, builds, collects an explicit list of
 zips them, and installs and uninstalls the zip once in a temporary folder. About two minutes the
 first time, most of it wxWidgets; under a minute after that.
 
+It makes the release for the system it runs on. For Linux, from here: `tools/live/linux.sh release`
+(see "On Linux").
+
 The version is `.version` in `build.zig.zon` and nowhere else: the core, the launcher, the installer
 and the file names take it from there. To release, change it, commit, run the command.
 
@@ -28,6 +31,24 @@ Inside the zip: `woycord-setup.exe` (the window), `woycord-install.exe` (the sam
 line), `woycord-launcher.exe`, `woycord.dll`, `builds/*.toml`, `README.txt`, `LICENSE.txt`,
 `licenses/` and `manifest.json` (version, commit, supported Discord builds, and the size and sha256
 of every file).
+
+### On Linux
+
+The same script gives `woycord-<version>-linux-x64.tar.gz` (tar, because it keeps which files can be
+run), `woycord-linux-x64.json`, and a `-symbols/` folder with the debug information stripped from
+what ships. The files are `woycord-setup`, `woycord-install`, `woycord-launcher` and `libwoycord.so`.
+
+It has to run on Linux, because the window needs GTK 3's headers and libraries:
+
+- Zig of the version `build.zig.zon` asks for, on the `PATH`
+- Ubuntu: `apt install libgtk-3-dev cmake ninja-build binutils python3`
+
+`linux.sh release` sends HEAD to the machine in `LINUX_HOST`, runs the script there in
+`~/woycord-src`, and copies the result to `local/dist/`.
+
+The launcher and the command line are static (musl) and need nothing. The window needs GTK 3, and
+like the core it's built for glibc 2.31: Zig compiles wxWidgets too, so the machine it's
+built on doesn't matter.
 
 ### What the script checks
 
@@ -55,7 +76,7 @@ would probably fix the rest, but then crash dumps couldn't be read.
 
 `zig build` and `zig build test` don't need wxWidgets. Only `zig build setup` does.
 
-When either version changes, update `install/licenses/README.txt` too.
+When either version changes, update `install/licenses/README.txt` and `README-linux.txt` too.
 
 ## The installer
 
@@ -63,6 +84,8 @@ When either version changes, update `install/licenses/README.txt` too.
 with `install/gui/` the window (wxWidgets, C++), both thin.
 
 Everything goes in `%APPDATA%\woycord`, plus a "Woycord" shortcut to the launcher in the Start menu.
+On Linux that's `~/.local/share/woycord` and `~/.local/share/applications/woycord.desktop`
+(`XDG_DATA_HOME` counts). `install/windows.zig` and `install/linux.zig` hold what differs.
 `installed.json` there is the release's manifest: it says which files are ours. Uninstalling removes
 those and leaves `settings.json`, `dont-warn.txt`, logs and `plugins\`, unless asked (`--purge`, or the box in the window). Files the
 new version no longer has are removed on update. A manifest may not name anything in `plugins\`,
@@ -71,13 +94,25 @@ new version no longer has are removed on update. A manifest may not name anythin
 Nothing is written under Discord's folder. The installer refuses a home folder inside it, including
 through a junction.
 
+### Finding Discord on Linux
+
+Packages put it in different places. `launcher/find_linux.zig`, which the launcher uses too, tries
+`WOYCORD_DISCORD`, then `discord.txt` in our folder, the `PATH`, and the folders and names that Equilotl
+(Equicord's installer) looks through. It knows Discord by `bin/discord-phoenix`, or the newest
+`phoenix-<version>` folder that has one. If that finds nothing, `--discord` or "Find Discord..." in the
+window says where it is, and installing writes that to `discord.txt`.
+
+Whether Phoenix's packages really use these places is a guess until there are some: Equilotl's
+list is from the old client. Flatpak and Snap are left out: Discord runs in a sandbox there, without our files.
+
 ### How a change is applied
 
 1. Every file of the release is checked against the manifest.
 2. Files that differ from what's installed are copied to `.update-<n>\new` and hashed again.
    Unchanged ones are skipped. Build files are compiled into `woycord.dll`, so a release that only
    adds one still replaces the DLL.
-3. If a file to be replaced is in use, it stops here: "Quit Discord".
+3. If a file to be replaced is in use, it stops here: "Quit Discord". Linux has no such limit: a running
+   Discord keeps the old file until it's restarted.
 4. `journal.json` is written, then each old file moves to `.update-<n>\old` and the new one takes its
    place. `installed.json` is the last.
 5. The journal is deleted. That's the moment the change counts.

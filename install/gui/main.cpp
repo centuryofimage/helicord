@@ -1,6 +1,7 @@
 // woycord-setup: the installer window. It only shows things; the work is in
 // install/setup.zig, called through setup.h.
 
+#include <wx/dirdlg.h>
 #include <wx/richmsgdlg.h>
 #include <wx/wx.h>
 
@@ -28,6 +29,7 @@ public:
         install_ = addButton(panel, buttons, "Reinstall");
         uninstall_ = addButton(panel, buttons, "Uninstall");
         check_ = addButton(panel, buttons, "Check for updates");
+        find_ = addButton(panel, buttons, "Find Discord...");
         buttons->AddStretchSpacer();
         launch_ = addButton(panel, buttons, "Launch");
 
@@ -43,6 +45,7 @@ public:
         install_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { run(WOY_INSTALL, "Installing..."); });
         uninstall_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { uninstall(); });
         launch_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { run(WOY_LAUNCH, "Starting Discord..."); });
+        find_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { findDiscord(); });
         check_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
             if (update_found_) run(WOY_UPDATE, "Updating...");
             else run(WOY_CHECK, "Checking...");
@@ -98,11 +101,30 @@ private:
                                                 : "Reinstall");
         check_->SetLabel(update_found_ ? "Download update" : "Check for updates");
         check_->Show(state_.can_update != 0);
+#ifdef __WXGTK__
+        // Packages put it in different places. On Windows it's always in one.
+        find_->Show(discord.empty());
+#else
+        find_->Hide();
+#endif
         install_->Enable(!busy_ && state_.available[0]);
         uninstall_->Enable(!busy_ && state_.is_installed);
         launch_->Enable(!busy_ && state_.is_installed);
         check_->Enable(!busy_ && state_.is_installed);
+        find_->Enable(!busy_);
         install_->GetParent()->Layout();
+    }
+
+    // Installing writes it down for the launcher.
+    void findDiscord() {
+        wxDirDialog ask(this, "The folder Discord is in", "", wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST);
+        if (ask.ShowModal() != wxID_OK) return;
+        wxSetEnv("WOYCORD_DISCORD", ask.GetPath());
+        refresh(true);
+        if (!state_.discord[0]) {
+            wxUnsetEnv("WOYCORD_DISCORD");
+            say("There's no Discord Phoenix in that folder.");
+        } else if (state_.is_installed) run(WOY_INSTALL, "Saving...");
     }
 
     void uninstall() {
@@ -115,7 +137,7 @@ private:
     void run(woy_action action, const char *doing) {
         busy_ = true;
         say(doing);
-        for (wxButton *b : {install_, uninstall_, check_, launch_}) b->Disable();
+        for (wxButton *b : {install_, uninstall_, check_, find_, launch_}) b->Disable();
         std::thread([this, action] {
             char message[512];
             const int result = woy_run(action, message);
@@ -133,7 +155,7 @@ private:
     bool busy_ = false;
     bool update_found_ = false;
     wxStaticText *discord_, *installed_, *available_, *message_;
-    wxButton *install_, *uninstall_, *check_, *launch_;
+    wxButton *install_, *uninstall_, *check_, *find_, *launch_;
 };
 
 class SetupApp : public wxApp {

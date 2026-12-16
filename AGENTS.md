@@ -64,7 +64,8 @@ core/            the injected library; core/ui/ is our UI (elements, microui, te
 plugins/<id>/    plugin.zig and README.md; build.zig builds every folder into the core
 launcher/        woycord-launcher: starts Discord and loads the core into supported builds
 os/              native calls behind one interface (os.zig), a file per system (Windows, Linux)
-install/         woycord-install (command line), woycord-setup (gui/, wxWidgets), licenses/
+install/         woycord-install (command line), woycord-setup (gui/, wxWidgets), licenses/; what
+                 differs per system is in windows.zig and linux.zig
 builds/          <version>.toml: addresses for one Discord build; linux-x64/ has the Linux ones
 lab/             Rust built with Phoenix's exact compiler, for type layouts
 tools/           Zig scanners for the exe (anchor-scan, fn-refs, find-fn, port-build, cross-port,
@@ -105,8 +106,8 @@ language (Lua, Dyon or Gluon) may be embedded later for fast iteration, so don't
 that a script binding couldn't wrap. Rust was ruled out: the work is mostly raw pointers into
 someone else's Rust binary.
 
-Windows is the only finished platform. On Linux the core and its UI run, but there is no
-installer yet; macOS comes later. System calls go in `os/<os>.zig` and `launcher/<os>.zig`, not in the core. Prefer data patches (static tables, registries,
+Windows is the only finished platform. On Linux the core, its UI and the installer work, but less
+is tested; macOS comes later. System calls go in `os/<os>.zig` and `launcher/<os>.zig`, not in the core. Prefer data patches (static tables, registries,
 vtables) over code hooks wherever one exists.
 
 ## Porting from Equicord
