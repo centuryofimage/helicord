@@ -172,10 +172,11 @@ struct WoyApi {
     /* A color of Discord's current theme. */
     WoyColor (*theme_color)(WoyThemeColor which);
 
-    /* An SVG document (NUL-terminated text) in one color, scaled to fit the
-     * box and centered in it. Only its shape counts, not its own colors, as
+    /* An SVG document (NUL-terminated text) in one color, as wide as the box
+     * and centered in it. Only its shape counts, not its own colors, as
      * with Discord's icons: draw it twice for two colors. Rendered by
-     * Discord's resvg and cached after the first draw. */
+     * Discord's resvg and cached after the first draw. The height
+     * isn't fitted: a tall, narrow viewBox comes out taller than `h`. */
     void (*svg)(WoyDraw *d, float x, float y, float w, float h, const char *svg, WoyColor color);
 
     /* --- since version 2 --- */
