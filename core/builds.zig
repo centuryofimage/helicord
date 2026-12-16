@@ -95,6 +95,7 @@ pub const Build = struct {
         shaped_line_paint: Addr = .{},
         shaped_line_drop: Addr = .{},
         window_text_system: Value = .{},
+        accessibility_flag: Value = .{},
         style_template: struct { hex: []const u8 = "" } = .{},
         dispatch_event: Addr = .{},
         window_refresh: Addr = .{},
@@ -316,6 +317,8 @@ test "parse a build file" {
         \\va = 21
         \\[gpui.window_text_system]
         \\value = 0x37d8
+        \\[gpui.accessibility_flag]
+        \\value = 0x27b0
         \\[gpui.style_template]
         \\hex = "00ff"
         \\[gpui.dispatch_event]

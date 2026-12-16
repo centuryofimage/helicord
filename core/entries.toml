@@ -368,6 +368,10 @@ how = "drop_in_place::<ShapedLine>: the last call on the ShapedLine (rbp-0x38) i
 kind = "field"
 how = "Window field holding Arc<WindowTextSystem>; shape_line gets *(window+0x37d8) + 0x10 in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25) (window is its fourth argument)"
 
+[gpui.accessibility_flag]
+kind = "field"
+how = "Window.a11y.active_flag, an Arc<AtomicBool> (the bool at +0x10). draw_roots reads it right after clearing tooltip_bounds: `mov qword [win+0x1be0], 0; mov rax, [win+X]; movzx eax, byte [rax+0x10]; test al, al` is once in the exe with a Window-sized X, the same on Windows and Linux. draw_roots is the caller of the function with the text 'a11y: Stack imbalance at end of frame' (anchor-scan)"
+
 [gpui.layout_bounds]
 kind = "fn"
 how = "Window::layout_bounds(out &mut Bounds<Pixels>, &Window, LayoutId): first call in Drawable::prepaint (0x149db07b0, the jmp target of Div's vtable slot 5), with r8 = the LayoutId kept from request_layout"

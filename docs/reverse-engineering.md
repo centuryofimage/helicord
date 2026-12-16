@@ -56,6 +56,13 @@ Windows exes only; `find-fn` also reads Linux x86_64, where `objdump -d --start-
 - `cross-port` finds them in the same version for another platform (`docs/new-build.md`).
 - `vtables` lists Rust trait-object vtables by the size of the type behind them.
 
+### perf (Linux)
+
+`sudo perf record -F 2999 -g -p <pid> -- sleep 9`, then `perf report --no-children --sort dso,symbol`,
+shows how much of Discord's time is ours. frida-gum's trampolines are under `[JIT]` on the main
+thread; `[JIT]` on other threads is the software renderer. Profile a core built with
+`-Doptimize=safe`, as releases are: `linux.sh` builds a slower one.
+
 ### rizin
 
     rizin -q -e scr.color=0 -e asm.bytes=false -c 'pd N @ addr' <exe>

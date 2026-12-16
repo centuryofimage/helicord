@@ -89,6 +89,11 @@ our elements to the ones a selector picks. It's in `core/watch.zig`;
   an ancestor that has one. Leyline text is a `Div` with id `mana-text`.
 - **Mutation:** push an `AnyElement` onto `children` on entry, last or moved to the front. Layout,
   paint, hit-testing and the accessibility tree all walk the same list, so they all see it.
+- **The full tree:** Discord leaves out `author_id`, and some `Div`s in between, until something asks
+  for the accessibility tree. `core/full_tree.zig` sets GPUI's flag for that, so selectors see the
+  same tree everywhere. Without it, messages and channels have no ids.
+- **Time:** scrolling a channel on Linux (release build, `perf` at 3 kHz), our library and frida-gum's
+  trampolines took about 5% of the UI thread's time, most of it entering and leaving hooks.
 - **Per-build cost:** the closure, two field offsets, the push function and the builders we
   draw with. All generic, shared by every plugin.
 

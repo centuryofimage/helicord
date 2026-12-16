@@ -117,6 +117,9 @@ va = 0x1491a9d00
 [gpui.window_text_system]
 value = 0x37d8
 
+[gpui.accessibility_flag]
+value = 0x27b0
+
 [gpui.layout_bounds]
 va = 0x14a929080
 

@@ -92,6 +92,9 @@ va = 0x134e8a10
 [gpui.window_text_system]
 value = 0x37f8
 
+[gpui.accessibility_flag]
+value = 0x27b0
+
 [gpui.dispatch_event]
 va = 0x1511b890
 

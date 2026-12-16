@@ -25,6 +25,7 @@ const log = @import("log.zig");
 const mem = @import("mem.zig");
 const offsets = @import("offsets.zig");
 const rust = @import("rust.zig");
+const full_tree = @import("full_tree.zig");
 const element = @import("ui/element.zig");
 const inspect = @import("ui/inspect.zig");
 const ui_thread = @import("ui_thread.zig");
@@ -182,6 +183,7 @@ const Hooks = struct {
         if (depth == 0) {
             mem.forget();
             ui_thread.ensure(on_ui);
+            full_tree.want(on_ui, c.arg(1));
         }
         if (depth == stack.len) {
             overflow += 1;

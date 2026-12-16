@@ -16,6 +16,7 @@ const builds = @import("builds.zig");
 const hook = @import("hook.zig");
 const log = @import("log.zig");
 const build_id = @import("build_id");
+const full_tree = @import("full_tree.zig");
 const watch = @import("watch.zig");
 const element = @import("ui/element.zig");
 const text = @import("ui/text.zig");
@@ -117,6 +118,7 @@ fn start(on_ui: thread.Ui) u32 {
     if (ui) {
         slots.init(b);
         text.init(b, &at);
+        full_tree.init(b);
         addOwnFeatures(on_ui);
         pages.client_version = version;
         pages.discord_build = b.build.version;
@@ -220,6 +222,7 @@ test {
     _ = @import("offsets.zig");
     _ = thread;
     _ = watch;
+    _ = full_tree;
     _ = @import("rust.zig");
     _ = @import("ui/font.zig");
     _ = @import("ui/text.zig");

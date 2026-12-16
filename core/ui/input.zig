@@ -148,6 +148,11 @@ pub fn refreshNow(_: Ui) void {
     if (window != 0) refresh_fn(window);
 }
 
+/// For one window, between frames.
+pub fn refresh(_: Ui, w: usize) void {
+    refresh_fn(w);
+}
+
 /// Put a hitbox over `bounds` (window coordinates). Only during prepaint.
 pub fn insertHitbox(w: *anyopaque, bounds: [4]f32) u64 {
     var out: Hitbox = undefined;
