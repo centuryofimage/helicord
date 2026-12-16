@@ -1,0 +1,92 @@
+# Tests and a full release on both systems, for every push and pull request.
+# A version tag also drafts a GitHub release; publishing it stays a click for a person.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 2022: tools/release/wx.py and the core's MSVC libraries want Visual Studio 2022.
+          - { os: windows-2022, name: windows-x64 }
+          - { os: ubuntu-24.04, name: linux-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The version comes from build.zig.zon.
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Formatting
+        run: zig fmt --check build.zig api core install launcher os plugins tools
+
+      - name: GTK headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libgtk-3-dev cmake ninja-build
+
+      # Only this folder: nothing of Discord's may ever get into a cache (AGENTS.md, hard rule 1).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: local/deps/wxwidgets
+          key: wx-${{ matrix.os }}-${{ hashFiles('tools/release/wx.py', 'build.zig.zon') }}
+
+      # Runs the tests in debug and release mode first.
+      - name: Test and make the release
+        run: uv run tools/release/release.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            local/dist/*-${{ matrix.name }}.zip
+            local/dist/*-${{ matrix.name }}.tar.gz
+            local/dist/*-${{ matrix.name }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}-symbols
+          if-no-files-found: error
+          path: local/dist/*-${{ matrix.name }}-symbols/
+
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag is the version in build.zig.zon
+        run: grep -F ".version = \"${GITHUB_REF_NAME#v}\"" build.zig.zon
+      - name: Get what the builds made
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" -n windows-x64 -n linux-x64 -D out
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes --title "$GITHUB_REF_NAME" $(find out -type f)

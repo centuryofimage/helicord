@@ -1,0 +1,100 @@
+# Looks for a new Discord, writes its build file, and opens an issue with the result.
+#
+# Discord's files are read on the runner and deleted with it. Never upload or cache anything from
+# local/ here (AGENTS.md, hard rule 1): the issue gets port.py's report and our own build file only.
+name: new Discord
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A Discord version to port, instead of the latest
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: new-discord
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      version: ${{ steps.look.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.version }}
+        run: |
+          version=${ASKED:-$(uv run tools/distro/distro.py latest --target win-x64 | cut -d' ' -f2)}
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::odd version: $version"; exit 1; }
+          if [ -e "builds/$version.toml" ]; then echo "$version is supported"; exit; fi
+          # Closed ones count too, so closing an issue doesn't bring it back.
+          if gh issue list --state all --limit 1000 --json title --jq '.[].title' | grep -qxF "Discord $version"; then
+            echo "$version has an issue"; exit
+          fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+  port:
+    needs: look
+    if: needs.look.outputs.version != ''
+    # Windows, because the tests port.py runs are of the core it wrote the file for.
+    runs-on: windows-2022
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    env:
+      VERSION: ${{ needs.look.outputs.version }}
+      PYTHONUTF8: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          # Off, so there is no cache to slip into.
+          use-cache: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Write the build file
+        # It fails when something is left for a person, which is what the issue is for.
+        run: uv run tools/distro/port.py "$VERSION" || true
+      - name: Open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            if [ -f "local/dumps/port-$VERSION.txt" ]; then
+              echo 'What `port.py` says:'; echo; echo '```'; cat "local/dumps/port-$VERSION.txt"; echo '```'
+            else
+              echo "\`port.py\` failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            fi
+            if [ -f "builds/$VERSION.toml" ]; then
+              echo; echo "<details><summary><code>builds/$VERSION.toml</code></summary>"; echo
+              echo '```toml'; cat "builds/$VERSION.toml"; echo '```'; echo; echo '</details>'
+            fi
+            echo; echo 'It still needs a live run before it ships: see `docs/new-build.md`.'
+          } >body.md
+          gh issue create --title "Discord $VERSION" --body-file body.md
+      - name: Delete Discord's files
+        if: always()
+        run: rm -rf local

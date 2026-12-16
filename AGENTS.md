@@ -73,6 +73,8 @@ tools/           Zig scanners for the exe (anchor-scan, fn-refs, find-fn, port-b
 tools/live/      scripts for a running Discord, listed in its README; probes/ has the frida ones
 tools/distro/    distro.py downloads Discord builds; port.py writes the build file for a new one
 tools/release/   makes a release
+.github/         workflows: build.yml tests and makes releases, new-discord.yml ports to a new Discord
+                 version and opens an issue. Neither may upload or cache anything of Discord's
 local/           everything git doesn't hold, never committed or uploaded:
                  discord/<version>/<target>/files/, ref/ (Vencord, Equicord, Zed), deps/ (wxWidgets),
                  dist/ (releases), tools/ (our scanners, optimized), dumps/ (scratch)

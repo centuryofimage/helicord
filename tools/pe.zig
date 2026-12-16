@@ -129,7 +129,7 @@ pub const Image = struct {
     /// The bytes a data directory points at, or null when it's absent or
     /// falls outside the file.
     pub fn directory(img: Image, which: Directory) ?[]const u8 {
-        const index = @intFromEnum(which);
+        const index = @backingInt(which);
         if (index >= img.dir_count) return null;
         const at = img.dirs_at + index * 8;
         const rva = read(u32, img.bytes, at) orelse return null;

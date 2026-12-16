@@ -50,6 +50,12 @@ The launcher and the command line are static (musl) and need nothing. The window
 like the core it's built for glibc 2.31: Zig compiles wxWidgets too, so the machine it's
 built on doesn't matter.
 
+### On GitHub
+
+`.github/workflows/build.yml` runs the script on both systems for every push and pull request, and
+keeps the archives and symbols with the run. Pushing a tag `v<version>`, which has to match
+`build.zig.zon`, also drafts a GitHub release with them. Nobody sees a draft until it's published by hand.
+
 ### What the script checks
 
 - The folder holds exactly the files in `contents()`, and build files are taken from git, so a stray
