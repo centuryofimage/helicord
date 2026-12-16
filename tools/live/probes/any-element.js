@@ -8,7 +8,7 @@
 // which of them point into Discord.exe, and the vtable's first entries.
 
 const LINK_BASE = ptr("0x140000000");
-const exe = Process.getModuleByName("Discord.exe");
+const exe = Process.mainModule;
 const at = (va) => exe.base.add(ptr(va).sub(LINK_BASE));
 const inExe = (p) => p.compare(exe.base) >= 0 && p.compare(exe.base.add(exe.size)) < 0;
 const show = (p) => (inExe(p) ? "exe:0x" + p.sub(exe.base).add(LINK_BASE).toString(16) : p.toString());

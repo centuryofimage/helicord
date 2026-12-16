@@ -16,7 +16,7 @@
 // Reading while the UI thread writes can tear a value; the counts over many
 // reads sort that out.
 
-const exe = Process.getModuleByName("Discord.exe");
+const exe = Process.mainModule;
 const at = (va) => exe.base.add(ptr(va).sub(ptr("0x140000000")));
 const SIZE = 0x6000;
 

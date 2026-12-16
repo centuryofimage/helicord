@@ -14,9 +14,9 @@ Get the [latest release](https://github.com/centuryofimage/helicord/releases/lat
 - **Linux:** quit Discord and run `./helicord-setup`, which needs GTK 3, or `./helicord-install install`
   in a terminal. Discord from Flatpak or Snap isn't supported yet.
 
-Helicord loads into Discord while it runs. On Windows it takes the place of Discord's starter,
-`Discord.exe`, so your usual shortcuts work; uninstalling puts the original back. If an update of
-Discord turns Helicord off, run the installer again.
+Helicord loads into Discord while it runs. On Windows it takes the place of `Discord.exe` in the folder
+of the current version, so your usual shortcuts work; uninstalling puts the original back. After an
+update of Discord, run the installer again.
 
 Phoenix is fast moving software and Helicord does not have an updater yet.
 

@@ -13,7 +13,7 @@
 // Discord has exited.
 
 const LINK_BASE = ptr("0x140000000");
-const exe = Process.getModuleByName("Discord.exe");
+const exe = Process.mainModule;
 const at = (va) => exe.base.add(ptr(va).sub(LINK_BASE));
 
 // Third argument is the accesskit::TreeUpdate (builds/2.0.101321.toml, a11y_send_update).

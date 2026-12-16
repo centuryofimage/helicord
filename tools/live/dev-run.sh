@@ -5,7 +5,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 mkdir -p local/dumps
 zig build || exit 1
-pwsh -NoProfile -Command 'Get-Process Discord -ErrorAction Ignore | Where-Object Path -like "*\Discord\phoenix-*" | Stop-Process -Force' </dev/null
+pwsh -NoProfile -Command 'Get-Process Discord, Discord.original -ErrorAction Ignore | Where-Object Path -like "*\Discord\phoenix-*" | Stop-Process -Force' </dev/null
 sleep 3
 # A named home, so it leaves the Start menu alone.
 HELICORD_HOME="$APPDATA\\helicord" zig-out/bin/helicord-install.exe install >/dev/null || exit 1

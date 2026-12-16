@@ -10,14 +10,14 @@ cd "$(dirname "$0")/../.." || exit 1
 rounds=${1:-6}
 check() { focused || { echo "jiggle: Discord isn't focused, stopping" >&2; exit 1; }; }
 
-agent-desktop --headed focus-window --app Discord >/dev/null 2>&1
+agent-desktop --headed focus-window --app "$(discord_app)" >/dev/null 2>&1
 i=0
 while [ "$i" -lt "$rounds" ]; do
   check
   agent-desktop --headed mouse-wheel --x 1600 --y 900 --dy -3 >/dev/null 2>&1
   agent-desktop --headed mouse-wheel --x 1600 --y 900 --dy 3 >/dev/null 2>&1
   check
-  agent-desktop --headed press ctrl+1 --app Discord >/dev/null 2>&1
-  agent-desktop --headed press ctrl+2 --app Discord >/dev/null 2>&1
+  agent-desktop --headed press ctrl+1 --app "$(discord_app)" >/dev/null 2>&1
+  agent-desktop --headed press ctrl+2 --app "$(discord_app)" >/dev/null 2>&1
   i=$((i + 1))
 done

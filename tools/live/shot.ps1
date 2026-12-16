@@ -19,7 +19,7 @@ public static class Shot {
 }
 '@
 [void][Shot]::SetProcessDpiAwarenessContext([IntPtr](-4))
-$p = Get-Process Discord | Where-Object { $_.Path -like '*\phoenix-*\Discord.exe' -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+$p = Get-Process Discord, Discord.original -ErrorAction Ignore | Where-Object { $_.Path -like '*\phoenix-*' -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 if (-not $p) { throw 'no Phoenix window' }
 $hwnd = $p.MainWindowHandle
 $scale = [Shot]::GetDpiForWindow($hwnd) / 96

@@ -10,7 +10,7 @@
 // scroll in Discord while this runs so frames get laid out. This is how
 // gpui.div_layout_closure was found.
 
-const exe = Process.getModuleByName("Discord.exe");
+const exe = Process.mainModule;
 const LINK = ptr("0x140000000");
 const at = (va) => exe.base.add(ptr(va).sub(LINK));
 const toVa = (p) => "0x" + p.sub(exe.base).add(LINK).toString(16).replace(/^0x/, "");

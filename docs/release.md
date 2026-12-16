@@ -94,8 +94,8 @@ When either version changes, update `install/licenses/README.txt` and `README-li
 `install/setup.zig` does the work. `install/main.zig` is the command line and `install/capi.zig`
 with `install/gui/` the window (wxWidgets, C++), both thin.
 
-Everything goes in `%APPDATA%\helicord`, and a copy of the launcher takes the place of Discord's starter
-(`docs/design.md`, "Discord's starter"). Only when that can't be done is there a "Helicord" shortcut in
+Everything goes in `%APPDATA%\helicord`, and a copy of the launcher takes the place of the client
+(`docs/design.md`, "Taking the client's place"). Only when that can't be done is there a "Helicord" shortcut in
 the Start menu.
 On Linux that's `~/.local/share/helicord` and `~/.local/share/applications/helicord.desktop`
 (`XDG_DATA_HOME` counts). `install/windows.zig` and `install/linux.zig` hold what differs.
@@ -143,9 +143,9 @@ uninstall started that way, that folder is left for the user to delete.
 
 `--discord` and `--payload` work the same way, and each has a variable (`HELICORD_HOME`,
 `HELICORD_START_MENU`, `HELICORD_DISCORD`, `HELICORD_PAYLOAD`), which is how to redirect the window. With
-another home and no Start menu folder given, no shortcut is made or removed, and Discord's starter is
-left alone unless `--discord` says which one. To try that, copy `Discord.exe` and
-`launcher_settings.toml` to a folder of their own, with any exe as `phoenix-<version>\Discord.exe`.
+another home and no Start menu folder given, no shortcut is made or removed, and the client is
+left alone unless `--discord` says which one. To try that, make a folder with a
+`phoenix-<version>\Discord.exe` in it that a build file matches.
 
 ## Updates
 

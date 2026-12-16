@@ -14,7 +14,7 @@
 // Moving the mouse is enough; nothing needs clicking.
 
 const LINK_BASE = ptr("0x140000000");
-const exe = Process.getModuleByName("Discord.exe");
+const exe = Process.mainModule;
 const inExe = (p) => p.compare(exe.base) >= 0 && p.compare(exe.base.add(exe.size)) < 0;
 const toVa = (p) => "0x" + ptr(p).sub(exe.base).add(LINK_BASE).toString(16);
 const at = (va) => exe.base.add(ptr(va).sub(LINK_BASE));

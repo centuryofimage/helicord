@@ -13,13 +13,13 @@ loader, element watcher, our own UI and the plugin API have since been built and
 
 ## How it loads
 
-Discord is started through our launcher, which on Windows takes the place of Discord's own starter.
+Discord is started through our launcher, which on Windows takes the place of the client.
 
 1. `helicord-setup.exe` (a window) or `helicord-install install`, both on `install/setup.zig`, copies
    `helicord-launcher.exe`, the core (`helicord.dll`) and the build files to `%APPDATA%\helicord`.
    Details: `docs/release.md`.
-2. `helicord-launcher.exe` (`launcher/main.zig`) takes the client Discord's starter picks, or by itself
-   the newest `phoenix-<version>\Discord.exe`, and reads its identity from the PE headers: `pe_hash` (the COFF timestamp, which Discord's
+2. `helicord-launcher.exe` (`launcher/main.zig`) takes the client beside it, or run from
+   our own folder the newest one in `%LOCALAPPDATA%\Discord`, and reads its identity from the PE headers: `pe_hash` (the COFF timestamp, which Discord's
    reproducible builds fill with a content hash), `pe_checksum` and `size_of_image`. It compares
    them with the `[build]` table of every build file (`launcher/build_id.zig`).
 3. No match: it starts Discord normally, so an unsupported build runs unmodified. Then a
@@ -35,27 +35,21 @@ Why a launcher: Phoenix's load config sets `DependentLoadFlags = 0x800`
 exe is never picked up. That's a hardening choice we respect. A `version.dll` shim was built on
 2026-12-13 and dropped on 2026-12-14 for this reason; the installer removes any copy it left behind.
 
-### Discord's starter
+### Taking the client's place
 
 `%LOCALAPPDATA%\Discord\Discord.exe` is a small program that picks a client (the old one or Phoenix,
 and which version) and starts it. Every shortcut, `discord://` links and autostart go through it, and
-Phoenix points shortcuts back at it, so editing those wouldn't last. The installer renames it to
-`Discord.original.exe` and puts a copy of our launcher there (`Starter` in `install/windows.zig`), with
-the path of our folder in a resource. That copy:
+Phoenix points shortcuts back at it, so editing those wouldn't last. What it starts is
+`phoenix-<version>\Discord.exe`. The installer renames that to `Discord.original.exe` and puts a copy of
+our launcher there (`Client` in `install/windows.zig`), with the path of our folder in a resource. The
+copy starts the original beside it, as above. Without our folder it starts it unmodified.
 
-1. starts the original with the same arguments and the core in it, where the export
-   `helicord_starter` (`core/starter.zig`) only hooks `CreateProcessW`;
-2. gets each process the original creates, still suspended, and loads the core if it's a Phoenix we
-   support. The old client and the updater are left alone;
-3. exits with the original's exit code.
+Only a version we support is taken. A new one comes in a folder of its own, without us, so Helicord is
+off until it's installed again, and the installer says so: we don't fight the updater.
 
-Without our folder it just runs the original, and without the original it starts the newest Phoenix.
-
-Phoenix restarts itself through this file only if it contains
-`discord-launcher-capability-version=<n>;`, and Discord's updater reads a resource in it,
-`launcher.conf`. The copy gets both, and the icon, from the user's own original. What an update does
-with it hasn't been seen yet. If one puts Discord's file back, Helicord is off until it's installed
-again, and the installer says so: we don't fight the updater.
+0.0.1 took the starter instead. Discord's updater keeps that file's hash and put its own back 46
+seconds after a start, without any update. On 2.0.101652 the same cleanup, 37 seconds after a start,
+left the client's folder alone (2026-12-16). A real update hasn't been seen yet.
 
 Some antivirus products also
 flag unsigned exes that load DLLs into a child process; proxy DLLs get flagged too, so there's no

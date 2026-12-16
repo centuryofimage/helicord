@@ -35,9 +35,9 @@ cmd=$1; shift
 case $cmd in
   where) where ;;
   go)
-    focused || { desktop focus-window --app Discord; sleep 1; }
+    focused || { desktop focus-window --app "$(discord_app)"; sleep 1; }
     focused || die "Discord isn't focused"
-    desktop press ctrl+2 --app Discord
+    desktop press ctrl+2 --app "$(discord_app)"
     sleep 2
     [ -n "$known" ] && check
     where ;;
@@ -51,9 +51,9 @@ case $cmd in
         "&") c=shift+7 ;; "_") c=shift+- ;; "@") c=shift+2 ;; "#") c=shift+3 ;;
         "<") c="shift+," ;; ">") c=shift+. ;;
       esac
-      desktop press "$c" --app Discord
+      desktop press "$c" --app "$(discord_app)"
     done ;;
-  key) check; desktop press "$1" --app Discord ;;
+  key) check; desktop press "$1" --app "$(discord_app)" ;;
   click) check; desktop mouse-click --xy "$1" ;;
   move) check; desktop mouse-move --xy "$1" ;;
   wheel) check; desktop mouse-wheel --x "${1%,*}" --y "${1#*,}" --dy "$2" ;;

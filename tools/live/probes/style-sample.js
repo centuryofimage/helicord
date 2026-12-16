@@ -12,7 +12,7 @@
 // paths land in Discord's working directory.
 
 const LINK_BASE = ptr("0x140000000");
-const exe = Process.getModuleByName("Discord.exe");
+const exe = Process.mainModule;
 const at = (va) => exe.base.add(ptr(va).sub(LINK_BASE));
 const SIZE = 0x278;
 

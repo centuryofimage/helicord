@@ -4,7 +4,8 @@
 //! Everything lives in one folder, by default %APPDATA%\helicord or
 //! ~/.local/share/helicord. installed.json there records the version and the hash of every file we put in it; any
 //! other file (settings.json, logs, plugins\) is the user's and is never touched, except by a
-//! purge. In Discord's folder one file changes: its starter, Discord.exe (windows.zig, Starter).
+//! purge. In Discord's folder one file changes: the client's Discord.exe
+//! (windows.zig, Client).
 //!
 //! A change is staged in .update-<n>\ first and then moved into place one
 //! rename at a time, with a journal. If a step fails, or the process dies,
@@ -74,8 +75,8 @@ pub const Paths = struct {
     payload: []const u8,
     /// Null: leave the menu alone.
     start_menu: ?[]const u8,
-    /// Take the place of Discord's starter.
-    take_starter: bool = !linux,
+    /// Take the place of the client.
+    take_client: bool = !linux,
     update_source: ?[]const u8,
 
     /// The defaults, or the HELICORD_* variables.
@@ -92,8 +93,8 @@ pub const Paths = struct {
             .update_source = env.get("HELICORD_UPDATE_URL") orelse default_update_source,
         };
         p.chosen = p.discord.len > 0;
-        // Same for Discord's starter, unless it's said which Discord.
-        p.take_starter = !linux and (home == null or p.chosen);
+        // Same for the client, unless it's said which Discord.
+        p.take_client = !linux and (home == null or p.chosen);
         if (linux) {
             p.found = finder.find(io, gpa, env, p.home) catch null;
             if (p.found) |f| p.discord = f.folder;
@@ -127,7 +128,7 @@ pub const Status = struct {
     installed: ?[]const u8,
     /// Installed files that are missing or differ from the record.
     damaged: usize,
-    /// Installed, but Discord's own starter is back: an update did that.
+    /// Installed, but not in the newest client: it came with an update.
     displaced: bool = false,
 };
 
@@ -192,8 +193,8 @@ pub const Setup = struct {
                 if (!std.mem.eql(u8, &got.sha256, f.sha256)) st.damaged += 1;
             }
         } else if (exists(s.io, home, os.core_name)) st.installed = "";
-        if (!linux and s.paths.take_starter and st.installed != null)
-            st.displaced = ((try s.starter()).state() catch .missing) == .discords;
+        if (!linux and s.paths.take_client and st.installed != null and phoenix.len > 0)
+            st.displaced = ((try s.clientIn(phoenix[0].name)).state() catch .missing) == .discords;
         return st;
     }
 
@@ -218,7 +219,8 @@ pub const Setup = struct {
             if (entry.kind != .directory or !std.mem.startsWith(u8, entry.name, "phoenix-")) continue;
             const name = try s.gpa.dupe(u8, entry.name);
             var head: [4096]u8 = undefined;
-            const bytes = dir.readFile(s.io, try join(s.gpa, &.{ name, "Discord.exe" }), &head) catch null;
+            const bytes = dir.readFile(s.io, try join(s.gpa, &.{ name, if (linux) "" else os.original_name }), &head) catch
+                dir.readFile(s.io, try join(s.gpa, &.{ name, "Discord.exe" }), &head) catch null;
             try list.append(s.gpa, .{
                 .name = name,
                 .version = name["phoenix-".len..],
@@ -598,12 +600,12 @@ pub const Setup = struct {
 
         s.message = try std.fmt.allocPrint(s.gpa, "Helicord {s} is installed.", .{m.version});
         s.saveDiscord(home);
-        if (!linux and s.paths.take_starter) if (s.takeStarter()) |_| {
+        if (!linux and s.paths.take_client) if (s.takeClient(payload)) |_| {
             // Discord's own shortcuts do it now.
             if (s.paths.start_menu) |menu| Dir.cwd().deleteFile(s.io, try join(s.gpa, &.{ menu, os.shortcut_name })) catch {};
             return;
         } else |err| switch (err) {
-            error.NoStarter => {}, // no Discord yet
+            error.NoClient => {}, // no Discord yet, or one we don't know
             else => s.message = try std.fmt.allocPrint(s.gpa, "{s} Discord.exe could not be replaced ({t}), so start Discord with the Helicord shortcut.", .{ s.message, err }),
         };
         s.writeShortcut() catch {
@@ -618,12 +620,32 @@ pub const Setup = struct {
         if (s.paths.chosen) home.writeFile(s.io, .{ .sub_path = finder.saved_name, .data = f.folder }) catch {};
     }
 
-    fn starter(s: *Setup) !os.Starter {
-        return .at(s.gpa, s.paths.discord);
+    /// In Discord's folder; "" for the starter.
+    fn clientIn(s: *Setup, folder: []const u8) !os.Client {
+        return .at(s.gpa, try join(s.gpa, &.{ s.paths.discord, folder }));
     }
 
-    fn takeStarter(s: *Setup) !void {
-        try (try s.starter()).take(try s.homePath(os.launcher_name), try absolute(s.gpa, s.io, s.paths.home));
+    fn takeClient(s: *Setup, payload: Payload) !void {
+        // What 0.0.1 did.
+        (try s.clientIn("")).giveBack() catch {};
+        const all = try s.listPhoenix();
+        if (all.len == 0) return error.NoClient;
+        const id = all[0].identity orelse return error.NoClient;
+        for (payload.builds) |*b| {
+            if (b.id.eql(id)) break;
+        } else return error.NoClient;
+        try (try s.clientIn(all[0].name)).take(try s.homePath(os.launcher_name), try absolute(s.gpa, s.io, s.paths.home));
+    }
+
+    fn giveClientsBack(s: *Setup) !void {
+        // Every one, since older versions can still be there.
+        var lost = false;
+        for (try s.listPhoenix()) |ph| (try s.clientIn(ph.name)).giveBack() catch |err| switch (err) {
+            error.NoOriginal => lost = true,
+            else => return err,
+        };
+        (try s.clientIn("")).giveBack() catch {};
+        if (lost) return error.NoOriginal;
     }
 
     fn writeShortcut(s: *Setup) !void {
@@ -649,7 +671,7 @@ pub const Setup = struct {
             defer s.closeHome(home);
             // First, so a Discord.exe that can't be put back keeps what it needs.
             var kept = false;
-            if (!linux and s.paths.take_starter) (try s.starter()).giveBack() catch |err| switch (err) {
+            if (!linux and s.paths.take_client) s.giveClientsBack() catch |err| switch (err) {
                 error.NoOriginal => kept = true,
                 else => return s.fail("Discord's own Discord.exe could not be put back ({t}). Nothing was changed. Quit Discord and try again.", .{err}),
             };

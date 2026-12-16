@@ -18,10 +18,10 @@ import uiautomation as uia
 
 def discord_pids() -> set[int]:
     out = subprocess.run(
-        ["tasklist", "/FI", "IMAGENAME eq Discord.exe", "/FO", "CSV", "/NH"],
+        ["tasklist", "/FI", "IMAGENAME eq Discord*", "/FO", "CSV", "/NH"],
         capture_output=True, text=True,
     ).stdout
-    return {int(row.split('","')[1]) for row in out.splitlines() if row.startswith('"Discord.exe"')}
+    return {int(row.split('","')[1]) for row in out.splitlines() if row.startswith(('"Discord.exe"', '"Discord.original.exe"'))}
 
 
 def find_window() -> uia.Control:

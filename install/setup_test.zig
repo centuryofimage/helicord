@@ -125,53 +125,61 @@ test "install, update, uninstall" {
     try expect(!w.has("home"));
 }
 
-test "takes the place of Discord's starter, and gives it back" {
+test "takes the place of the client, and gives it back" {
     if (linux) return error.SkipZigTest;
     var w: World = undefined;
     try w.init();
     defer w.deinit();
     const gpa = w.arena.allocator();
-    // It has to be a real exe to get resources; ours is at hand.
-    const self = try std.process.executablePathAlloc(io, gpa);
-    const launcher = try Dir.cwd().readFileAlloc(io, self, gpa, .unlimited);
-    const discords = try std.mem.concat(gpa, u8, &.{ launcher, "discord-launcher-capability-version=7;" });
-    try w.release("real", "1.0.0", &.{ .{ os.launcher_name, launcher }, .{ os.core_name, "core" } });
-    try w.tmp.dir.createDirPath(io, "Discord");
-    const root: std.Io.Dir.WriteFileOptions = .{ .sub_path = "Discord/Discord.exe", .data = discords };
-    try w.tmp.dir.writeFile(io, root);
+    // It has to be a real exe to get a resource; ours is at hand.
+    const launcher = try Dir.cwd().readFileAlloc(io, try std.process.executablePathAlloc(io, gpa), gpa, .unlimited);
+    const client = try std.mem.concat(gpa, u8, &.{ launcher, "the client" });
+    const id = @import("build_id").fromHeaders(client[0..4096]).?;
+    const build = try std.fmt.allocPrint(gpa, "[build]\nversion = \"2.0.1\"\npe_hash = 0x{x}\npe_checksum = 0x{x}\nsize_of_image = 0x{x}\n", .{ id.pe.pe_hash, id.pe.pe_checksum, id.pe.size_of_image });
+    try w.release("real", "1.0.0", &.{ .{ os.launcher_name, launcher }, .{ os.core_name, "core" }, .{ "builds/2.0.1.toml", build } });
 
     const is = struct {
-        fn original(world: *World, name: []const u8, want: []const u8) !void {
+        fn same(world: *World, name: []const u8, want: []const u8) !void {
             const got = try world.tmp.dir.readFileAlloc(io, name, world.arena.allocator(), .unlimited);
             try expect(std.mem.eql(u8, got, want));
         }
+        fn put(world: *World, name: []const u8, data: []const u8) !void {
+            try world.tmp.dir.createDirPath(io, std.fs.path.dirnamePosix(name).?);
+            try world.tmp.dir.writeFile(io, .{ .sub_path = name, .data = data });
+        }
     };
+    const exe = "Discord/phoenix-2.0.1/Discord.exe";
+    const original = "Discord/phoenix-2.0.1/Discord.original.exe";
+    try is.put(&w, exe, client);
+    // As 0.0.1 left it once Discord had put its starter back.
+    try is.put(&w, "Discord/Discord.exe", "starter");
+    try is.put(&w, "Discord/Discord.original.exe", "starter");
+
     var s = try w.at("real");
     // The second time it replaces our own.
     for (0..2) |_| {
         try s.install();
-        try is.original(&w, "Discord/Discord.original.exe", discords);
-        const ours = try w.tmp.dir.readFileAlloc(io, "Discord/Discord.exe", gpa, .unlimited);
-        try expect(std.mem.indexOf(u8, ours, "discord-launcher-capability-version=7;") != null);
+        try is.same(&w, original, client);
+        const ours = try w.tmp.dir.readFileAlloc(io, exe, gpa, .unlimited);
         try expect(std.mem.indexOf(u8, ours, s.paths.home) != null);
-        try expect(!w.has("menu/" ++ os.shortcut_name) and !w.has("Discord/Discord.original.exe.new"));
-        try expect(!(try s.status()).displaced);
+        try expect(!w.has("menu/" ++ os.shortcut_name) and !w.has(original ++ ".new"));
+        try is.same(&w, "Discord/Discord.exe", "starter");
+        try expect(!w.has("Discord/Discord.original.exe"));
+        const st = try s.status();
+        try expect(!st.displaced and st.phoenix[0].supported);
     }
-    try s.uninstall(false);
-    try is.original(&w, "Discord/Discord.exe", discords);
-    try expect(!w.has("Discord/Discord.original.exe"));
 
-    // A Discord update puts its own back: said, not fought, and gone after an uninstall.
-    try s.install();
-    const newer = try std.mem.concat(gpa, u8, &.{ discords, "newer" });
-    try w.tmp.dir.writeFile(io, .{ .sub_path = "Discord/Discord.exe", .data = newer });
+    // A new version comes without us, and isn't touched while we don't know it.
+    try is.put(&w, "Discord/phoenix-2.0.2/Discord.exe", "new client");
     try expect((try s.status()).displaced);
     try s.install();
-    try is.original(&w, "Discord/Discord.original.exe", newer);
-    try w.tmp.dir.writeFile(io, root);
+    try is.same(&w, "Discord/phoenix-2.0.2/Discord.exe", "new client");
+    try expect(w.has("menu/" ++ os.shortcut_name));
+
     try s.uninstall(false);
-    try is.original(&w, "Discord/Discord.exe", discords);
-    try expect(!w.has("Discord/Discord.original.exe"));
+    try is.same(&w, exe, client);
+    try is.same(&w, "Discord/phoenix-2.0.2/Discord.exe", "new client");
+    try expect(!w.has(original));
 }
 
 test "a failure at any step puts the old version back" {

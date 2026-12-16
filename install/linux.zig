@@ -17,8 +17,8 @@ pub const built_core = "../lib/" ++ core_name;
 pub const menu_text = "menu entry";
 pub const no_folders = "HOME is not set";
 
-/// Discord's packages start the client itself, so there's nothing to take the place of.
-pub const Starter = void;
+/// Not done here: packages belong to root.
+pub const Client = void;
 
 pub const Places = struct { home: []const u8, start_menu: []const u8 };
 

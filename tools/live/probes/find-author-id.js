@@ -17,7 +17,7 @@
 // SLOTS holds only the answer for 2.0.101321. If nothing matches on a new build,
 // try other slots a few at a time.
 
-const exe = Process.getModuleByName("Discord.exe");
+const exe = Process.mainModule;
 const B = ptr("0x140000000");
 const at = (va) => exe.base.add(ptr(va).sub(B));
 const toVa = (p) => p.sub(exe.base).add(B).toString();

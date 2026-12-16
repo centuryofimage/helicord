@@ -8,7 +8,7 @@
 //
 // Attach with --spawn to see READY. `max` skips the shape of larger payloads.
 
-const exe = Process.getModuleByName("Discord.exe");
+const exe = Process.mainModule;
 const at = (va) => exe.base.add(ptr(va).sub(ptr("0x140000000")));
 const APPLY = at("0x14b514350"); // events.dispatch_apply
 const CLOSURE = at("0x149b06ce0"); // gpui.div_layout_closure

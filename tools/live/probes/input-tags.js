@@ -4,7 +4,7 @@
 //
 //     uv run --project tools/live tools/live/run.py tools/live/probes/input-tags.js --seconds 40     then move, click and scroll
 
-const exe = Process.getModuleByName("Discord.exe");
+const exe = Process.mainModule;
 const at = (va) => exe.base.add(ptr(va).sub(ptr("0x140000000")));
 let fnVa = "0x149bbf520";
 const tags = new Map();

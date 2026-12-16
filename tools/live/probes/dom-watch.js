@@ -26,7 +26,7 @@
 //   AnyElement, the same calls the footer uses for its version lines.
 
 const LINK_BASE = ptr("0x140000000");
-const exe = Process.getModuleByName("Discord.exe");
+const exe = Process.mainModule;
 const at = (va) => exe.base.add(ptr(va).sub(LINK_BASE));
 const toVa = (p) => "0x" + p.sub(exe.base).add(LINK_BASE).toString(16);
 

@@ -12,7 +12,7 @@
 // `payload=N` prints the first N bytes of each payload. Payloads hold other
 // people's messages; keep them out of logs you share.
 
-const exe = Process.getModuleByName("Discord.exe");
+const exe = Process.mainModule;
 const at = (va) => exe.base.add(ptr(va).sub(ptr("0x140000000")));
 const APPLY = at("0x14b514350");
 

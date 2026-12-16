@@ -25,6 +25,9 @@ import frida
 
 # Two frida sessions hooking the same functions crashed Phoenix once (one
 # detached while the other still held hooks), so only one runs at a time.
+# The second once Helicord is installed (docs/design.md, "Taking the client's place").
+NAMES = ("discord.exe", "discord.original.exe")
+
 # Windows drops the lock when the process ends, however it ends.
 lock = open(Path(__file__).with_name(".session.lock"), "w")
 
@@ -37,7 +40,7 @@ def take_lock() -> None:
 
 
 def find_phoenix(device: frida.core.Device) -> int:
-    procs = [p for p in device.enumerate_processes() if p.name.lower() == "discord.exe"]
+    procs = [p for p in device.enumerate_processes() if p.name.lower() in NAMES]
     if not procs:
         sys.exit("Discord.exe is not running")
     if len(procs) > 1:
