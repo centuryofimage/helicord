@@ -39,6 +39,7 @@ pub const TooltipFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element, tip: 
 pub const EventFn = fn (api: ApiPtr, e: [*c]const Event) callconv(.c) void;
 pub const EditEventFn = fn (name: [*c]const u8, name_len: usize, json: [*c]u8, json_len: usize) callconv(.c) void;
 pub const TimerFn = fn (user: ?*anyopaque, api: ApiPtr) callconv(.c) void;
+pub const HiddenFn = fn (user: ?*anyopaque, api: ApiPtr, key: u64) callconv(.c) c_int;
 pub const StartFn = fn (api: ApiPtr) callconv(.c) c_int;
 
 /// `Plugin.authors`: the list with its terminating empty entry.
@@ -146,6 +147,11 @@ pub const Api = struct {
     /// `where` is a slot name ("user_area") or a raw selector; see the header.
     pub fn addElement(a: Api, where: [*:0]const u8, desc: *const ElementDesc) ?*Element {
         return a.raw.add_element.?(where, desc);
+    }
+
+    /// Hide a part of Discord's UI, always or where `hidden` says so.
+    pub fn hide(a: Api, where: [*:0]const u8, hidden: ?*const HiddenFn, user: ?*anyopaque) bool {
+        return a.raw.hide.?(where, hidden, user) == 0;
     }
 
     pub fn hovered(a: Api, e: ?*Element) bool {

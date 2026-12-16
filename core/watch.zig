@@ -84,6 +84,8 @@ pub const Rule = struct {
         /// Asked for an element at every match, with the key; null adds
         /// nothing there.
         keyed: struct { ctx: usize, make: *const fn (on_ui: thread.Ui, ctx: usize, key: u64) ?AnyElement },
+        /// Nothing: the Div itself goes, where this says so.
+        hide: struct { ctx: usize, hidden: *const fn (on_ui: thread.Ui, ctx: usize, key: u64) bool },
     },
     /// Off: the rule adds nothing (the Helicord page's toggles).
     enabled: bool = true,
@@ -214,7 +216,7 @@ const Hooks = struct {
         if (children == 0) return;
         for (rules()) |*r| {
             if (!r.enabled or !matches(r.selector, stack[0..depth])) continue;
-            append(on_ui, children, r, key);
+            append(on_ui, env, children, r, key);
         }
     }
 
@@ -262,13 +264,14 @@ fn matches(s: Selector, frames: []const Frame) bool {
     return true;
 }
 
-fn append(on_ui: Ui, children: usize, r: *Rule, key: u64) void {
+fn append(on_ui: Ui, env: usize, children: usize, r: *Rule, key: u64) void {
     switch (r.add) {
         .element => |e| {
             var any = e;
             push_child(@ptrFromInt(children), &any);
             if (r.prepend) toFront(children, e.data);
         },
+        .hide => |k| if (!k.hidden(on_ui, k.ctx, key) or !hide(env, children)) return,
         .keyed => |k| {
             var any = k.make(on_ui, k.ctx, key) orelse return;
             const data = any.data;
@@ -287,14 +290,62 @@ const inline_cap = 2;
 const smallvec_cap = 0x40;
 var prepend_failed = false;
 
+/// The elements, and where their number is kept. Null if it doesn't look like one.
+fn childList(children: usize) ?struct { []AnyElement, *usize } {
+    const cap = mem.read(usize, children + smallvec_cap) orelse return null;
+    if (cap <= inline_cap) return .{ @as([*]AnyElement, @ptrFromInt(children))[0..cap], @ptrFromInt(children + smallvec_cap) };
+    const len = mem.read(usize, children + 8) orelse return null;
+    const items = mem.read(usize, children) orelse return null;
+    if (len > cap or len > 4096 or (len > 0 and !mem.readable(items, len * @sizeOf(AnyElement)))) return null;
+    return .{ @as([*]AnyElement, @ptrFromInt(items))[0..len], @ptrFromInt(children + 8) };
+}
+
+/// The Div's Style is at the start of the closure's environment, already
+/// computed. GPUI computes it again to paint, so `display: none` there only
+/// takes away the Div's room: its children have to go too, or they'd still be
+/// painted, in no space.
+fn hide(env: usize, children: usize) bool {
+    const items, const len = childList(children) orelse return false;
+    if (!element.hideStyle(env)) return false;
+    // The elements are the arena's, which drops them after the frame. Each also
+    // counts as a user of the arena's "still alive" flag (an Rc).
+    for (items) |e| {
+        const users: *usize = @ptrCast(@alignCast(@constCast(e.valid)));
+        if (users.* > 1 and e.valid != element.immortal()) users.* -= 1;
+    }
+    len.* = 0;
+    return true;
+}
+
+test "hiding a Div takes its children out" {
+    var env: [0x278]u8 align(8) = @splat(0);
+    var alive: [3]usize = .{ 5, 1, 1 };
+    const one: AnyElement = .{ .valid = &alive, .data = &alive, .vtable = &alive };
+    // Two inside the SmallVec, then four on the heap.
+    var few: extern struct { items: [2]AnyElement, cap: usize } = .{ .items = .{ one, one }, .cap = 2 };
+    env[element.style_display] = 1;
+    try std.testing.expect(hide(@intFromPtr(&env), @intFromPtr(&few)));
+    try std.testing.expectEqual(element.display_none, env[element.style_display]);
+    try std.testing.expectEqual(0, few.cap);
+    try std.testing.expectEqual(3, alive[0]);
+    var items: [4]AnyElement = @splat(one);
+    var many: extern struct { at: usize, len: usize, rest: [6]usize = @splat(0), cap: usize } = .{ .at = @intFromPtr(&items), .len = 2, .cap = 4 };
+    env[element.style_display] = 1;
+    try std.testing.expect(hide(@intFromPtr(&env), @intFromPtr(&many)));
+    try std.testing.expectEqual(0, many.len);
+    try std.testing.expectEqual(1, alive[0]);
+    // Not a display value: not the Style we think it is.
+    env[element.style_display] = 0x80;
+    many.len = 2;
+    try std.testing.expect(!hide(@intFromPtr(&env), @intFromPtr(&many)));
+    try std.testing.expectEqual(2, many.len);
+}
+
 /// Move the last child, which must be `data`, to the front.
 fn toFront(children: usize, data: *anyopaque) void {
-    const cap = mem.read(usize, children + smallvec_cap) orelse return;
-    const items: [*]AnyElement, const len = if (cap <= inline_cap)
-        .{ @ptrFromInt(children), cap }
-    else
-        .{ @ptrFromInt(mem.read(usize, children) orelse return), mem.read(usize, children + 8) orelse return };
-    if (len == 0 or len > 4096 or items[len - 1].data != data) {
+    const items, _ = childList(children) orelse return;
+    const len = items.len;
+    if (len == 0 or items[len - 1].data != data) {
         if (!prepend_failed) log.info("watch: children don't look as expected, appended instead of prepending", .{});
         prepend_failed = true;
         return;

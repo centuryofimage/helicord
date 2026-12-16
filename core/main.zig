@@ -26,6 +26,7 @@ const panel = @import("ui/panel.zig");
 const pages = @import("ui/pages.zig");
 const inspect = @import("ui/inspect.zig");
 const views = @import("ui/views.zig");
+const embeds = @import("embeds.zig");
 const plugins = @import("plugins.zig");
 const user_settings = @import("user_settings.zig");
 const settings_page = @import("ui/settings_page.zig");
@@ -154,6 +155,7 @@ fn start(on_ui: thread.Ui) u32 {
         hook.attach(at(b.loop.dispatch.va), ui_thread.Turn) catch log.info("ui thread: could not hook loop.dispatch", .{});
     if (has(b, "user_settings", "plugins can't read Discord's settings"))
         user_settings.start(b, &at) catch log.info("user settings: could not hook user_settings.state_read", .{});
+    if (has(b, "embeds", "plugins can't change embedded players")) embeds.start(on_ui, b, &at);
     plugins.startAll(on_ui);
     if (ui) notice.start(on_ui);
     if (b.events.dispatch_apply.known()) events.start(b, &at, &plugins.wantsEvent, &plugins.editsEvent, &plugins.editEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
@@ -247,6 +249,7 @@ test {
     _ = thread;
     _ = watch;
     _ = full_tree;
+    _ = embeds;
     _ = views;
     _ = @import("rust.zig");
     _ = @import("ui/font.zig");

@@ -25,4 +25,10 @@ pub const Nickyux: Author = .{ .name = "Nickyux", .discord_id = 4271463056519987
 pub const Kyuuhachi: Author = .{ .name = "Kyuuhachi", .discord_id = 236588665420251137 };
 pub const sadan: Author = .{ .name = "sadan", .discord_id = 521819891141967883 };
 pub const f3tch: Author = .{ .name = "f3tch", .discord_id = 1016388460929626174 };
+pub const Leon135: Author = .{ .name = "Leon135", .discord_id = 309275452231385088 };
+pub const prism: Author = .{ .name = "prism", .discord_id = 390884143749136386 };
+pub const SomeAspy: Author = .{ .name = "SomeAspy", .discord_id = 516750892372852754 };
+pub const Etorix: Author = .{ .name = "Etorix", .discord_id = 94597845868355584 };
+pub const coolelectronics: Author = .{ .name = "coolelectronics", .discord_id = 696392247205298207 };
+pub const ImLvna: Author = .{ .name = "lillith <3", .discord_id = 799319081723232267 };
 pub const arHSM: Author = .{ .name = "arHSM", .discord_id = 841509053422632990 };

@@ -140,6 +140,12 @@ va = 0xa7d1e5b
 [settings.claimed_page]
 value = 13
 
+[embeds.page_script]
+va = 0x1ae440a
+
+[embeds.page_script_len]
+value = 946
+
 [slots.user_area]
 selector = "#account-row > #el"
 at = "first"
@@ -187,6 +193,38 @@ at = "first"
 [slots.composer_buttons]
 selector = "#composer-scroller > 0 > 2"
 at = "first"
+
+[slots.composer_gift]
+selector = "#composer-scroller > 0 > 2 > 0"
+at = "itself"
+
+[slots.boost_row]
+selector = "#guild-boosts"
+at = "itself"
+
+[slots.mute_menu]
+selector = "#user-panel-mute-options"
+at = "itself"
+
+[slots.deafen_menu]
+selector = "#user-panel-deafen-options"
+at = "itself"
+
+[slots.dm_nitro]
+selector = "#dm-nitro-row"
+at = "itself"
+
+[slots.dm_shop]
+selector = "#dm-shop-row"
+at = "itself"
+
+[slots.dm_quests]
+selector = "#dm-quests"
+at = "itself"
+
+[slots.quest_bar]
+selector = "#quest-bar-container"
+at = "itself"
 
 [slots.window]
 selector = "#root"

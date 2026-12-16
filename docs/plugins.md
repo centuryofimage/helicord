@@ -49,6 +49,20 @@ lives in the build file, where an update gets fixed in one place.
 To add a slot: add its field to `slots` in `Build` (`core/builds.zig`), a `[slots.<name>]` entry
 to every build file, a `how` in `core/entries.toml`, and its name to the list in `api/helicord.h`.
 
+## Hiding parts of Discord
+
+`hide` takes away a Div and its children, always or where a callback says so, and what's beside it
+closes the gap. Slots with `at = "itself"` are for this and can't hold elements. Declutter and
+HideQuests are nothing but a list of slots and options.
+
+## Embedded players
+
+Videos from YouTube, TikTok and others play in a browser (CEF) that runs in other processes, without
+Helicord. `embed_script` returns JavaScript that runs in those pages before their own (`core/embeds.zig`).
+`window.top.postMessage({discordEmbedDiag: 'text'}, '*')` in it writes to Discord's log, which is the
+way to debug one. Discord gives up on CEF until it restarts if it fails to start once. On Linux it
+needs user namespaces, which Ubuntu's AppArmor only allows to programs it has a profile for.
+
 ## User settings by name
 
 `get_user_setting` and `set_user_setting` take the dotted name Equicord uses
@@ -113,4 +127,4 @@ saves them in `%APPDATA%\helicord\settings.json` next to whether the plugin is o
   what others see of you. `tools/live/shot.ps1` takes screenshots without the server list.
 - `tools/live/inspect.sh member '^home' 'ch-wrap*'` prints the Div tree under an id with bounds:
   the first with that id, the parent of it (`^`), or the first 8 (`*`). Ids and positions only.
-- `zig build preview -- out.html [plugin name | about]` draws the Helicord page without Discord.
+- `zig build preview -- out.html [plugin name | updates | about]` draws the Helicord page without Discord.

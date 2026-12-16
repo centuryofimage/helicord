@@ -5,6 +5,8 @@
 #     tools/live/linux.sh reload [seconds]   swap the core in the running one, and print its log
 #     tools/live/linux.sh log [lines]        the end of Discord's output and ours
 #     tools/live/linux.sh release            make the Linux release of HEAD there, into local/dist
+#     tools/live/linux.sh inspect ID...      like inspect.sh; also @x,y: what's at that point of the window
+#     tools/live/linux.sh input ARGS...      xdotool, while Discord is in front
 #     tools/live/linux.sh shot OUT.png       Discord's window without the server list; test account only
 cd "$(dirname "$0")/../.." || exit 1
 host=$(sed -n 's/^LINUX_HOST=//p' .env | tr -d '\r')
@@ -55,8 +57,19 @@ shot)
         [ "$(xdotool getactivewindow getwindowpid)" = "$(pgrep -x discord-phoenix | head -1)" ] || { echo "Discord is not in front" >&2; exit 1; }
         scrot -o -a $((X + 76)),$Y,$((WIDTH - 76)),$HEIGHT /tmp/helicord-shot.png && cat /tmp/helicord-shot.png; rm -f /tmp/helicord-shot.png' >"$2"
     ;;
+inspect)
+    shift
+    printf '%s\n' "$@" | ssh "$host" 'cd ~/helicord; n=$(wc -l <discord.log); cat >inspect.new && mv inspect.new inspect.txt
+        sleep 1.5; tail -n +$((n + 1)) discord.log | grep -a "inspect:" | sed "s/^helicord [0-9:.]* inspect: //"'
+    ;;
+input)
+    shift
+    ssh "$host" "export DISPLAY=:0
+        [ \"\$(xdotool getactivewindow getwindowpid)\" = \"\$(pgrep -x discord-phoenix | head -1)\" ] || { echo 'Discord is not in front' >&2; exit 1; }
+        xdotool $*"
+    ;;
 *)
-    sed -n '2,9s/^# \{0,1\}//p' "$0"
+    sed -n '2,11s/^# \{0,1\}//p' "$0"
     exit 1
     ;;
 esac

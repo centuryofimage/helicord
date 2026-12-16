@@ -57,6 +57,10 @@ const style_flex_basis = 0x228; // a Length
 const style_flex_grow = 0x260; // f32, then flex_shrink
 const style_inset = 0x1b8; // four Lengths
 const style_position = 0x26d; // u8: 0 Relative, 1 Absolute
+/// u8: 0 Block, 1 Flex, 2 Grid, 3 None. The lab's types have it 2 higher: they
+/// were built with debug assertions, which add two fields before it.
+pub const style_display = 0x26f;
+pub const display_none = 3;
 const length_pixels: u32 = 0;
 const length_fraction: u32 = 2; // of the parent; the template's flex_basis is one
 const length_auto: u32 = 0xffffffff;
@@ -85,6 +89,19 @@ pub fn init(b: *const builds.Build, at: *const fn (u64) usize) error{BadTemplate
     layout_bounds_fn = @ptrFromInt(at(b.gpui.layout_bounds.va));
     paint_quad_fn = @ptrFromInt(at(b.gpui.paint_quad.va));
     paint_svg_fn = @ptrFromInt(at(b.gpui.paint_svg.va));
+}
+
+/// Make a Style take no room. False if it doesn't look like one.
+pub fn hideStyle(style: usize) bool {
+    const display: *u8 = @ptrFromInt(style + style_display);
+    if (display.* > display_none) return false;
+    display.* = display_none;
+    return true;
+}
+
+/// What our own elements have for `valid`.
+pub fn immortal() *const anyopaque {
+    return &valid;
 }
 
 /// What every element of ours starts with. Elements live as long as the

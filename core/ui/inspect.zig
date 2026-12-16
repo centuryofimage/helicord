@@ -4,7 +4,7 @@
 //!
 //! Without the mouse: write ids to `inspect.txt` beside helicord.dll, one per
 //! line, and the log gets the tree under the first Div with each id (or
-//! the first 8, for `id*`, or its parent, for `^id`), with bounds (tools/live/inspect.sh). The file is removed once it's read.
+//! the first 8, for `id*`, or its parent, for `^id`, or what is at `@x,y`), with bounds (tools/live/inspect.sh). The file is removed once it's read.
 //!
 //! How: the click asks for an uncached frame (Window::refresh). During it,
 //! the watcher's Div hook reports each Div's id and place in the tree, and
@@ -104,11 +104,18 @@ fn answer(_: Ui, _: usize, _: ?*anyopaque) void {
 }
 
 /// The tree under the first Div called `id`, the first 8 for `id*`, or
-/// its parent for `^id`. `/` is the top of every large tree.
+/// its parent for `^id`. `/` is the top of every large tree, `@x,y` what's
+/// under that point of the window.
 fn dump(wanted: []const u8) void {
     if (std.mem.eql(u8, wanted, "@where")) {
         log.info("inspect: server {d} channel {d}", .{ watch.current_guild, watch.current_channel });
         return;
+    }
+    if (std.mem.startsWith(u8, wanted, "@")) {
+        const comma = std.mem.indexOfScalar(u8, wanted, ',') orelse return;
+        const x = std.fmt.parseFloat(f32, wanted[1..comma]) catch return;
+        const y = std.fmt.parseFloat(f32, wanted[comma + 1 ..]) catch return;
+        return report(.{ x, y });
     }
     if (std.mem.eql(u8, wanted, "/")) {
         // The Divs with nothing above them: the window itself, list items.

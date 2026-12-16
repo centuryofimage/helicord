@@ -223,6 +223,23 @@ struct HeliApi {
     /* The other user in a DM, by its channel id, which is what rows in the DM
      * list carry. 0 for groups, and until the row has been on screen. */
     uint64_t (*dm_user)(uint64_t channel);
+
+    /* Hide a part of Discord's UI while the plugin is on; what's beside it
+     * closes the gap. From start(). `where` is a raw selector or one of these:
+     *
+     *     "composer_gift"    the gift button by the message box
+     *     "boost_row"        "Server Boosts" above the channel list
+     *     "mute_menu"        the arrow next to mute
+     *     "deafen_menu"      the arrow next to deafen
+     *     "dm_nitro"         rows above the DM list
+     *     "dm_shop"
+     *     "dm_quests"
+     *     "quest_bar"        the quest above the user panel
+     *
+     * `hidden` is optional: called before layout each time, with the key as for
+     * `measure`; return 0 to leave it. 0 on success, -1 if this build doesn't
+     * have that part. */
+    int (*hide)(const char *where, int (*hidden)(void *user, const HeliApi *api, uint64_t key), void *user);
 };
 
 /* An author, as Equicord lists them (Devs in src/utils/constants.ts). */
@@ -271,6 +288,12 @@ typedef struct HeliPlugin {
      * Return its length after that, at most `len`; keep it valid UTF-8. Not
      * called for edits. The same threads and limits as edit_event. */
     size_t (*edit_message)(char *text, size_t len);
+    /* JavaScript for the pages of embedded players (YouTube, TikTok and others),
+     * run in every frame before the page's own; NULL for none. Asked for when
+     * the plugin or an option changes, and used for pages opened after that.
+     * All plugins' scripts share about 900 bytes: check location.hostname, and
+     * wrap it in a function. Must stay valid until asked again. */
+    const char *(*embed_script)(const HeliApi *api);
 } HeliPlugin;
 
 #ifdef _WIN32

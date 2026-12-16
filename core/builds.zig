@@ -42,7 +42,7 @@ const unset = std.math.maxInt(u64);
 /// but they're still this build's, not the API's.
 pub const Slot = struct {
     selector: []const u8 = "",
-    /// "first" or "last"
+    /// A slots.Place.
     at: []const u8 = "",
 };
 
@@ -138,6 +138,10 @@ pub const Build = struct {
         record_name: Value = .{},
         record_json: Value = .{},
     } = .{},
+    embeds: struct {
+        page_script: Addr = .{},
+        page_script_len: Value = .{},
+    } = .{},
     slots: struct {
         /// The user panel's button row: mute, deafen, settings.
         user_area: Slot = .{},
@@ -163,6 +167,21 @@ pub const Build = struct {
         message_text: Slot = .{},
         /// The buttons right of the message box: gift, GIF, stickers.
         composer_buttons: Slot = .{},
+        // Parts that can only be hidden.
+        /// The gift button by the message box.
+        composer_gift: Slot = .{},
+        /// "Server Boosts" above the channel list.
+        boost_row: Slot = .{},
+        /// The arrow next to mute.
+        mute_menu: Slot = .{},
+        /// The arrow next to deafen.
+        deafen_menu: Slot = .{},
+        /// Rows above the DM list.
+        dm_nitro: Slot = .{},
+        dm_shop: Slot = .{},
+        dm_quests: Slot = .{},
+        /// The quest above the user panel.
+        quest_bar: Slot = .{},
         /// Under the channel's name in the panel shown while in voice.
         voice_panel: Slot = .{},
         /// The whole window, over everything in it.
@@ -392,6 +411,34 @@ test "parse a build file" {
         \\[slots.message_text]
         \\selector = "#a-*"
         \\at = "first"
+        \\[embeds.page_script]
+        \\va = 0x140001000
+        \\[embeds.page_script_len]
+        \\value = 9
+        \\[slots.composer_gift]
+        \\selector = "#composer_gift"
+        \\at = "itself"
+        \\[slots.boost_row]
+        \\selector = "#boost_row"
+        \\at = "itself"
+        \\[slots.mute_menu]
+        \\selector = "#mute_menu"
+        \\at = "itself"
+        \\[slots.deafen_menu]
+        \\selector = "#deafen_menu"
+        \\at = "itself"
+        \\[slots.dm_nitro]
+        \\selector = "#dm_nitro"
+        \\at = "itself"
+        \\[slots.dm_shop]
+        \\selector = "#dm_shop"
+        \\at = "itself"
+        \\[slots.dm_quests]
+        \\selector = "#dm_quests"
+        \\at = "itself"
+        \\[slots.quest_bar]
+        \\selector = "#quest_bar"
+        \\at = "itself"
         \\[slots.composer_buttons]
         \\selector = "#a > 0"
         \\at = "first"

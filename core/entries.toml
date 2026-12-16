@@ -457,6 +457,17 @@ how = "(out *Result (0x80 bytes, first i32 -1 on success), &Arc<Client>, kind u8
 #   Getter arm reads settings+0x160.
 [user_settings.kinds]
 
+# --- embeds: the browser pages of embedded players ---
+
+[embeds.page_script]
+find = "literal:  if (!/(^|-0xf"
+kind = "data"
+how = "the script every embedded player's page runs first, as text in read-only data: it wraps HTMLMediaElement's play() and posts discordEmbedDiag. One lea loads it, with embeds.page_script_len next to it, in the code that opens the player"
+
+[embeds.page_script_len]
+kind = "field"
+how = "its length, from '(function () {' to the first '})();'"
+
 # --- slots: where the core and plugins add UI (watcher selectors) ---
 # Found with the inspector (Ctrl+Shift+click in a dev run). Re-check on a new
 # build by opening the view and inspecting it again.
@@ -496,6 +507,31 @@ how = "the Div around a message's text, inside #chat-messages-*; author_id messa
 
 [slots.composer_buttons]
 how = "the row right of #composer-field holding #gif-favorited-tip, #sticker, #emoji-tooltip, #apps and #send, 32x32 with 8 between: `tools/live/inspect.sh composer-area`"
+
+# The rest are parts that plugins can only hide (at = "itself").
+[slots.composer_gift]
+how = "the first button in slots.composer_buttons and the only one without an id, so `0` can't match another when Discord leaves it out: `tools/live/inspect.sh '^composer-field'`"
+
+[slots.boost_row]
+how = "inside #action-row-menu in the channel list, under Events; `@x,y` on it in the inspector"
+
+[slots.mute_menu]
+how = "beside #user-panel-mute in #account-input-pair"
+
+[slots.deafen_menu]
+how = "beside #user-panel-deafen in #account-output-pair"
+
+[slots.dm_nitro]
+how = "a row above the DM list, in a #dm-top-item"
+
+[slots.dm_shop]
+how = "the same for the shop"
+
+[slots.dm_quests]
+how = "the same for quests"
+
+[slots.quest_bar]
+how = "the string 'quest-bar-container' is next to quest-bar, quest-bar-collapsed and quest-bar-box-hover. Not seen on screen yet: the test account has no quest running"
 
 [slots.window]
 how = "the window's outermost Div, as large as the window, with nothing above it: `tools/live/inspect.sh /`"

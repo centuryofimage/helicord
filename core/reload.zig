@@ -73,6 +73,7 @@ pub fn check(on_ui: thread.Ui) bool {
     log.info("reload: handing over to {s}", .{name});
     hook.detachAll();
     settings_page.undo();
+    @import("embeds.zig").set(on_ui, "");
     ui_thread.stop(on_ui);
     const past = events.past(on_ui, gpa) catch &.{};
     defer gpa.free(past);

@@ -103,6 +103,8 @@ our elements to the ones a selector picks. It's in `core/watch.zig`;
   an ancestor that has one. Leyline text is a `Div` with id `mana-text`.
 - **Mutation:** push an `AnyElement` onto `children` on entry, last or moved to the front. Layout,
   paint, hit-testing and the accessibility tree all walk the same list, so they all see it.
+- **Hiding:** the `Div`'s computed `Style` is in the environment too. Set its `display` to none and take
+  out the children; GPUI computes the style again for painting, so one without the other isn't enough.
 - **The full tree:** Discord leaves out `author_id`, and some `Div`s in between, until something asks
   for the accessibility tree. `core/full_tree.zig` sets GPUI's flag for that, so selectors see the
   same tree everywhere. Without it, messages and channels have no ids.

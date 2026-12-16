@@ -15,8 +15,9 @@ pub const Slot = struct {
 
 /// Where ours go: after Discord's children, before them, or off the right
 /// edge, where they take no room. The last is for lines whose parts GPUI lays
-/// out itself, which stack anything added to them.
-pub const Place = enum { last, first, beside };
+/// out itself, which stack anything added to them. `itself` is for parts that
+/// plugins can only hide.
+pub const Place = enum { last, first, beside, itself };
 
 const names = @typeInfo(@FieldType(builds.Build, "slots")).@"struct".field_names;
 
@@ -30,7 +31,7 @@ pub fn init(b: *const builds.Build) void {
             if (watch.Selector.parseRuntime(s.selector, &steps[i])) |sel| {
                 table[i] = .{ .selector = sel, .place = place };
             } else log.info("slots: {s}: bad selector \"{s}\", slot off", .{ name, s.selector });
-        } else log.info("slots: {s}: at = \"{s}\" is not first, last or beside, slot off", .{ name, s.at });
+        } else log.info("slots: {s}: at = \"{s}\" is not first, last, beside or itself, slot off", .{ name, s.at });
     }
 }
 

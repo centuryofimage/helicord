@@ -24,6 +24,7 @@ const tooltip = @import("ui/tooltip.zig");
 const views = @import("ui/views.zig");
 const config = @import("config.zig");
 const events = @import("events.zig");
+const embeds = @import("embeds.zig");
 const ui_thread = @import("ui_thread.zig");
 const thread = @import("thread.zig");
 const Ui = thread.Ui;
@@ -70,6 +71,7 @@ pub const Plugin = struct {
         if (self.failed or self.on == on) return;
         self.apply(on);
         config.set(on_ui, self.name, "enabled", .{ .bool = on });
+        defer updateEmbeds(on_ui);
         const p = self.raw orelse return;
         if (p.toggled) |f| {
             calling = index(self);
@@ -98,6 +100,7 @@ pub const Plugin = struct {
 
     pub fn setOption(self: Plugin, on_ui: Ui, o: h.HeliOption, value: std.json.Value) void {
         config.set(on_ui, self.name, std.mem.span(o.key), value);
+        updateEmbeds(on_ui);
     }
 };
 
@@ -182,6 +185,7 @@ fn joinAuthors(i: usize, authors: [*c]const h.HeliAuthor) []const u8 {
 pub fn startAll(on_ui: Ui) void {
     for (@import("bundled_plugins").list) |b| startPlugin(on_ui, b.plugin, "built in");
     loadFolder(on_ui);
+    updateEmbeds(on_ui);
     input.listen(.{ .mouse = &mouse });
     tooltip.start(on_ui, &currentTip);
 }
@@ -260,6 +264,26 @@ pub fn editMessage(text: []u8) usize {
     return len;
 }
 
+/// Put together what plugins want to run in embedded players.
+fn updateEmbeds(on_ui: Ui) void {
+    var buf: [4096]u8 = undefined;
+    var w: std.Io.Writer = .fixed(buf[0..@min(buf.len, embeds.room())]);
+    for (list[0..count], 0..) |*p, i| {
+        const f = (p.raw orelse continue).embed_script orelse continue;
+        if (!p.on or p.failed) continue;
+        const before = calling;
+        calling = i;
+        defer calling = before;
+        const script = std.mem.span(f(&api) orelse continue);
+        if (w.buffered().len + script.len + 1 > w.buffer.len) {
+            log.info("plugins: {s}: no room for its script in embedded players", .{p.name});
+            continue;
+        }
+        w.print("{s}\n", .{script}) catch unreachable;
+    }
+    embeds.set(on_ui, w.buffered());
+}
+
 // ---- The API table -------------------------------------------------------
 
 /// What plugins get. Every function in the header is in one of the two structs
@@ -282,6 +306,7 @@ const api: h.HeliApi = blk: {
 /// the check that gets it.
 const on_ui_thread = struct {
     pub const add_element = addElement;
+    pub const hide = apiHide;
     pub const hovered = apiHovered;
     pub const rect = apiRect;
     pub const text = apiText;
@@ -314,6 +339,7 @@ const refusal = struct {
     pub const get_user_setting = -1;
     pub const set_user_setting = -1;
     pub const set_timer = -1;
+    pub const hide = -1;
     pub const option_string = "";
 };
 
@@ -643,31 +669,65 @@ fn makeInstance(_: Ui, ctx: usize, key: u64) ?element.AnyElement {
     return element.any(Instance, el);
 }
 
+const HiddenFn = *const fn (user: ?*anyopaque, a: [*c]const h.HeliApi, key: u64) callconv(.c) c_int;
+/// What a plugin passed to hide.
+const Hidden = struct {
+    f: ?HiddenFn,
+    user: ?*anyopaque,
+    plugin: usize,
+    selector: [128]u8 = undefined,
+    steps: [16]watch.Step = undefined,
+};
+var hidden: [32]Hidden = undefined;
+var hidden_count: usize = 0;
+
+fn apiHide(on_ui: Ui, where: [*c]const u8, f: ?HiddenFn, user: ?*anyopaque) c_int {
+    const plugin = calling orelse return -1;
+    if (hidden_count == hidden.len) return -1;
+    const e = &hidden[hidden_count];
+    e.* = .{ .f = f, .user = user, .plugin = plugin };
+    const sel, _ = place(std.mem.span(where), &e.selector, &e.steps) orelse return -1;
+    _ = watch.add(on_ui, .{ .selector = sel, .add = .{ .hide = .{ .ctx = hidden_count, .hidden = &isHidden } } }) orelse return -1;
+    hidden_count += 1;
+    return 0;
+}
+
+fn isHidden(_: Ui, ctx: usize, key: u64) bool {
+    const e = &hidden[ctx];
+    const f = e.f orelse return true;
+    calling = e.plugin;
+    defer calling = null;
+    return f(e.user, &api, key) != 0;
+}
+
+/// The slot called `text`, or the raw selector it is (for trying things out).
+/// Logs what's wrong with it.
+fn place(text: []const u8, buf: []u8, steps: []watch.Step) ?struct { watch.Selector, ?slots.Place } {
+    const name = list[calling.?].name;
+    if (text.len > 0 and text[0] == '#') {
+        if (text.len > buf.len) return null;
+        @memcpy(buf[0..text.len], text);
+        if (watch.Selector.parseRuntime(buf[0..text.len], steps)) |sel| return .{ sel, null };
+        log.info("plugins: {s}: bad selector \"{s}\"", .{ name, text });
+        return null;
+    }
+    if (slots.get(text)) |s| return .{ s.selector, s.place };
+    log.info("plugins: {s}: no slot \"{s}\" on this build", .{ name, text });
+    return null;
+}
+
 fn addElement(on_ui: Ui, where: [*c]const u8, desc: [*c]const h.HeliElementDesc) ?*h.HeliElement {
     const plugin = calling orelse return null;
     if (template_count == templates.len or desc == null) return null;
     const t = &templates[template_count];
     t.* = .{ .desc = desc.*, .plugin = plugin };
-    const text = std.mem.span(where);
-    var sel: watch.Selector = undefined;
-    var first = desc.*.prepend != 0;
-    if (text.len > 0 and text[0] == '#') {
-        // A raw selector, for trying things out.
-        if (text.len > t.selector.len) return null;
-        @memcpy(t.selector[0..text.len], text);
-        sel = watch.Selector.parseRuntime(t.selector[0..text.len], &t.steps) orelse {
-            log.info("plugins: {s}: bad selector \"{s}\"", .{ list[plugin].name, text });
-            return null;
-        };
-    } else {
-        const slot = slots.get(text) orelse {
-            log.info("plugins: {s}: no slot \"{s}\" on this build", .{ list[plugin].name, text });
-            return null;
-        };
-        sel = slot.selector;
-        first = slot.place == .first;
-        t.beside = slot.place == .beside;
+    const sel, const at = place(std.mem.span(where), &t.selector, &t.steps) orelse return null;
+    if (at == .itself) {
+        log.info("plugins: {s}: \"{s}\" can only be hidden", .{ list[plugin].name, std.mem.span(where) });
+        return null;
     }
+    t.beside = at == .beside;
+    const first = if (at) |p| p == .first else desc.*.prepend != 0;
     _ = watch.add(on_ui, .{ .selector = sel, .add = .{ .keyed = .{ .ctx = template_count, .make = &makeInstance } }, .prepend = first }) orelse return null;
     template_count += 1;
     return @ptrCast(t);

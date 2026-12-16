@@ -20,6 +20,8 @@
 //!     thunk:find.party_page  is nothing but a jump to it
 //!     record:SOME_TEXT-0x8   isn't a function but data: 8 bytes before the
 //!                            (pointer, length) of exactly this string
+//!     literal:some text-0xf  isn't a function but text: 0xf bytes before the
+//!                            only place in data that has this
 //!     usedby:find.sidebar-0x200  that function refers to it, or to
 //!                            something up to 0x200 bytes before it: the start
 //!                            of the table it's in
@@ -52,6 +54,7 @@ const Kind = enum {
     call,
     thunk,
     record,
+    literal,
     usedby,
     bytes,
     callers,
@@ -61,7 +64,7 @@ const Kind = enum {
     fn named(k: Kind) bool {
         return switch (k) {
             .calls, .calledby, .call, .thunk, .usedby => true,
-            .file, .text, .record, .bytes, .callers, .size => false,
+            .file, .text, .record, .literal, .bytes, .callers, .size => false,
         };
     }
 
@@ -167,7 +170,7 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
     // Pieces of functions whose callees are wanted.
     var callers: std.AutoHashMapUnmanaged(u64, std.ArrayList(usize)) = .empty;
     for (facts.items, 0..) |f, i| switch (f.kind) {
-        .file, .text, .record => try findString(gpa, bin, f, i, &strings),
+        .file, .text, .record, .literal => try findString(gpa, bin, f, i, &strings),
         .bytes, .callers, .size => {},
         .calls, .thunk => for (byName(entries, f.what).?.found) |va| try targets.append(gpa, .{ .va = va, .fact = i }),
         .calledby, .call, .usedby => for (byName(entries, f.what).?.found) |va| {
@@ -179,6 +182,10 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
     // Code uses a short string's address directly; a panic location or a
     // &'static str is a record in data that holds it.
     for (strings.items) |s| if (facts.items[s.fact].kind == .text) try targets.append(gpa, .{ .va = s.va, .fact = s.fact });
+    for (strings.items) |s| {
+        const f = facts.items[s.fact];
+        if (f.kind == .literal) try sets[s.fact].put(gpa, s.va - f.number, {});
+    }
     try findRecords(gpa, bin, facts.items, strings.items, &targets);
     for (targets.items) |t| {
         const f = facts.items[t.fact];
@@ -413,7 +420,7 @@ fn parseFacts(gpa: std.mem.Allocator, entry: []const u8, text: []const u8) ![]co
             f.of = std.fmt.parseInt(u32, f.what[slash + 1 .. space], 10) catch return error.BadFind;
             f.what = f.what[space + 1 ..];
         }
-        if (kind == .record or kind == .usedby) if (std.mem.lastIndexOfScalar(u8, f.what, '-')) |dash| {
+        if (kind == .record or kind == .literal or kind == .usedby) if (std.mem.lastIndexOfScalar(u8, f.what, '-')) |dash| {
             f.number = std.fmt.parseInt(u64, f.what[dash + 1 ..], 0) catch return error.BadFind;
             f.what = f.what[0..dash];
         };
