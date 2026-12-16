@@ -7,8 +7,7 @@
 //! doesn't compile.
 //!
 //! - A hook says which thread it runs on (hook.zig); only `.ui` ones get a Ui.
-//! - Timers and events arrive through the message window (ui_thread.zig),
-//!   which passes one on.
+//! - Timers and events arrive through ui_thread.zig, which passes one on.
 //! - A plugin is C to us, so the API table checks on every call instead
 //!   (plugins.zig).
 //!

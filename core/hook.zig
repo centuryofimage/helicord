@@ -9,6 +9,7 @@
 //! loaded: two interceptors patching one function will fight.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const thread = @import("thread.zig");
 
 pub const Error = error{ AttachFailed, ReplaceFailed };
@@ -39,8 +40,9 @@ pub const Cpu = extern struct {
 pub const Context = struct {
     raw: *gum.InvocationContext,
 
-    /// Integer or pointer argument `n` of the hooked function (Win64: rcx,
-    /// rdx, r8, r9, then the stack).
+    /// Integer or pointer argument `n` of the hooked function, where the
+    /// system's C convention puts it (Windows: rcx, rdx, r8, r9, then the
+    /// stack; Linux: rdi, rsi, rdx, rcx, r8, r9, then the stack).
     pub fn arg(c: Context, n: u32) usize {
         return @intFromPtr(gum.gum_invocation_context_get_nth_argument(c.raw, n));
     }
@@ -179,5 +181,8 @@ const gum = struct {
     extern fn gum_invocation_context_replace_return_value(ctx: *InvocationContext, value: ?*anyopaque) void;
     extern fn gum_interceptor_replace(self: *Interceptor, target: *anyopaque, replacement: *anyopaque, original: *?*anyopaque, options: *const ReplaceOptions) c_int;
     extern fn gum_interceptor_revert(self: *Interceptor, target: *anyopaque) void;
-    extern fn g_object_unref(object: *anyopaque) void;
+    const g_object_unref = @extern(*const fn (object: *anyopaque) callconv(.c) void, .{
+        // Renamed in the Linux devkit, so it can't be mistaken for GLib's own.
+        .name = if (builtin.os.tag == .windows) "g_object_unref" else "_frida_g_object_unref",
+    });
 };

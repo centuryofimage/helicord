@@ -63,11 +63,11 @@ core/            the injected library; core/ui/ is our UI (elements, microui, te
                  Woycord page, the inspector); entries.toml says how to find each address
 plugins/<id>/    plugin.zig and README.md; build.zig builds every folder into the core
 launcher/        woycord-launcher: starts Discord and loads the core into supported builds
-os/              native calls behind one interface, a file per system (Windows, Linux)
+os/              native calls behind one interface (os.zig), a file per system (Windows, Linux)
 install/         woycord-install (command line), woycord-setup (gui/, wxWidgets), licenses/
-builds/          <version>.toml: addresses for one Discord build
+builds/          <version>.toml: addresses for one Discord build; linux-x64/ has the Linux ones
 lab/             Rust built with Phoenix's exact compiler, for type layouts. lab/drafts/ has addresses
-                 for platforms we don't support yet; nothing uses them
+                 for other platforms that nobody has tried yet; nothing uses them
 tools/           Zig scanners for the exe (anchor-scan, fn-refs, find-fn, port-build, vtables, pe-info)
 tools/live/      scripts for a running Discord, listed in its README; probes/ has the frida ones
 tools/distro/    distro.py downloads Discord builds; port.py writes the build file for a new one
@@ -105,8 +105,8 @@ language (Lua, Dyon or Gluon) may be embedded later for fast iteration, so don't
 that a script binding couldn't wrap. Rust was ruled out: the work is mostly raw pointers into
 someone else's Rust binary.
 
-The core is Windows only for now; on Linux only the launcher works, and macOS comes later: keep platform code in `os/<os>.zig`,
-`launcher/<os>.zig` and the core's OS calls behind small interfaces. Prefer data patches (static tables, registries,
+Windows is the only finished platform. On Linux the core runs but has no UI yet, and macOS comes
+later. System calls go in `os/<os>.zig` and `launcher/<os>.zig`, not in the core. Prefer data patches (static tables, registries,
 vtables) over code hooks wherever one exists.
 
 ## Porting from Equicord

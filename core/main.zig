@@ -1,7 +1,7 @@
 //! woycord core, loaded into Phoenix.
 //!
-//! woycord-launcher loads it into Discord suspended and calls `woycord_init`
-//! before Discord's own code runs. Init finds the build file for the running
+//! woycord-launcher loads it, and it starts before Discord's own code runs:
+//! Windows calls `woycord_init`, Linux a constructor. It finds the build file for the running
 //! exe (builds.zig) and installs hooks through hook.zig (frida-gum).
 //!
 //! The element tree mirror (a11y.zig) is still fed from outside: during
@@ -9,6 +9,8 @@
 //! `woy_a11y_on_update`.
 
 const std = @import("std");
+const builtin = @import("builtin");
+const os = @import("os");
 const a11y = @import("a11y.zig");
 const builds = @import("builds.zig");
 const hook = @import("hook.zig");
@@ -54,11 +56,26 @@ const SpinLock = struct {
     }
 };
 
-/// Run by woycord-launcher on a thread of its own, after LoadLibrary and before
-/// Discord's main thread starts, so it's outside the loader lock and nothing of
-/// Discord's is running yet. Returns 0 on success; anything else is logged by
-/// the launcher, which then starts Discord anyway.
-export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
+comptime {
+    if (builtin.os.tag != .windows and !builtin.is_test) os.preload(initOnMainThread);
+}
+
+/// Linux: on Discord's main thread before its own code, with LD_PRELOAD. GPUI
+/// runs its UI there.
+fn initOnMainThread() void {
+    log.open();
+    log.info("woycord core starting", .{});
+    const on_ui = thread.starting();
+    if (start(on_ui) != 0) return;
+    ui_thread.ensure(on_ui);
+    inspect.listen(on_ui);
+}
+
+/// Windows: run by woycord-launcher on a thread of its own, after LoadLibrary
+/// and before Discord's main thread starts, so it's outside the loader lock and
+/// nothing of Discord's is running yet. Returns 0 on success; anything else is
+/// logged by the launcher, which then starts Discord anyway.
+export fn woycord_init(_: ?*anyopaque) callconv(.c) u32 {
     log.open();
     log.info("woycord core starting", .{});
     defer thread.started();
@@ -67,7 +84,7 @@ export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
 
 /// Called by the core this one replaces, on the UI thread between frames
 /// (reload.zig). Its hooks are already out.
-export fn woycord_reload(from: *const reload.Handover) callconv(.winapi) u32 {
+export fn woycord_reload(from: *const reload.Handover) callconv(.c) u32 {
     log.open();
     log.info("woycord core reloading", .{});
     if (from.version != reload.version_now) return 5;
@@ -77,6 +94,7 @@ export fn woycord_reload(from: *const reload.Handover) callconv(.winapi) u32 {
     if (rc != 0) return rc;
     // Plugins set timers when they get events, and timers need our window.
     ui_thread.ensure(on_ui);
+    inspect.listen(on_ui);
     if (from.events) |list| events.replay(on_ui, list[0..from.event_count]);
     log.info("reload: done, {d} events replayed", .{from.event_count});
     // Every view again, so nothing of the old core's is left on screen.
@@ -89,25 +107,32 @@ fn start(on_ui: thread.Ui) u32 {
     const b = findBuild() orelse return 2;
     log.info("build {s}", .{b.build.version});
     @import("config.zig").load();
+    const ui = has(b, "gpui", "no UI of ours") and has(b, "slots", "no UI of ours");
 
-    element.init(b, &at) catch {
+    if (ui) element.init(b, &at) catch {
         log.info("gpui.style_template: not 0x278 bytes of hex, nothing added", .{});
         return 4;
     };
     hook.init();
-    slots.init(b);
-    @import("ui/text.zig").init(b, &at);
-    addOwnFeatures(on_ui);
-    pages.client_version = version;
-    pages.discord_build = b.build.version;
-    settings_page.init(b, &at) catch |err| log.info("settings: page not added ({t})", .{err});
-    if (input.start(b, &at)) {
-        input.listen(panel.listener);
-    } else |err| log.info("input: no mouse input ({t}), the Woycord page won't respond", .{err});
-    user_settings.start(b, &at) catch log.info("user settings: could not hook user_settings.state_read", .{});
+    if (ui) {
+        slots.init(b);
+        text.init(b, &at);
+        addOwnFeatures(on_ui);
+        pages.client_version = version;
+        pages.discord_build = b.build.version;
+        if (has(b, "settings", "no Woycord page")) settings_page.init(b, &at) catch |err| log.info("settings: page not added ({t})", .{err});
+        if (input.start(b, &at)) {
+            input.listen(panel.listener);
+        } else |err| log.info("input: no mouse input ({t}), the Woycord page won't respond", .{err});
+    }
+    if (os.Loop.needs_turns and has(b, "loop", "plugins get no events or timers"))
+        hook.attach(at(b.loop.dispatch.va), ui_thread.Turn) catch log.info("ui thread: could not hook loop.dispatch", .{});
+    if (has(b, "user_settings", "plugins can't read Discord's settings"))
+        user_settings.start(b, &at) catch log.info("user settings: could not hook user_settings.state_read", .{});
     plugins.startAll(on_ui);
-    events.start(b, &at, &plugins.wantsEvent, &plugins.editsEvent, &plugins.editEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
+    if (b.events.dispatch_apply.known()) events.start(b, &at, &plugins.wantsEvent, &plugins.editsEvent, &plugins.editEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
     outgoing.start(b, &at, .{ .hides_typing = &plugins.hidesTyping, .edit_message = &plugins.editMessage });
+    if (!ui) return 0;
     // Last: rules are only added before the watcher runs.
     watch.start(b, &at) catch {
         log.info("watch: could not hook gpui.div_layout_closure, nothing added", .{});
@@ -116,6 +141,14 @@ fn start(on_ui: thread.Ui) u32 {
     log.info("watch: started with {d} rules", .{watch.rules().len});
     inspect.start(b, &at) catch log.info("inspect: could not hook gpui.layout_bounds", .{});
     return 0;
+}
+
+/// Whether this build has every entry of a table. Only a partial build file
+/// (builds.zig) lacks any.
+fn has(b: *const builds.Build, comptime table: []const u8, without: []const u8) bool {
+    const entry = b.missing(table) orelse return true;
+    log.info("{s} unknown on this build, so {s}", .{ entry, without });
+    return false;
 }
 
 /// Like the version lines above it.
@@ -132,8 +165,6 @@ fn addOwnFeatures(on_ui: thread.Ui) void {
     }
 }
 
-extern "kernel32" fn GetModuleHandleW(name: ?[*:0]const u16) callconv(.winapi) ?*anyopaque;
-
 var exe_base: usize = 0;
 
 /// A build-file address in the running exe.
@@ -143,15 +174,13 @@ fn at(va: u64) usize {
 
 /// The compiled-in build file whose identity matches the running exe.
 fn findBuild() ?*const builds.Build {
-    const base: [*]const u8 = @ptrCast(GetModuleHandleW(null) orelse return null);
-    exe_base = @intFromPtr(base);
-    const id = build_id.fromHeaders(base[0..4096]) orelse {
-        log.info("could not read the exe's PE headers", .{});
+    exe_base = os.exeBase();
+    const headers: [*]const u8 = @ptrFromInt(exe_base);
+    const id = build_id.fromHeaders(headers[0..4096]) orelse {
+        log.info("could not read the exe's headers", .{});
         return null;
     };
-    for (&builds.known) |*b| {
-        if (id.eql(.{ .pe = .{ .pe_hash = b.build.pe_hash, .pe_checksum = b.build.pe_checksum, .size_of_image = b.build.size_of_image } })) return b;
-    }
+    for (&builds.known) |*k| if (k.id.eql(id)) return &k.build;
     log.info("no compiled-in build file matches this exe ({f}), not hooking anything", .{id});
     return null;
 }

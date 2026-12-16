@@ -1,11 +1,11 @@
 //! Build files: which addresses and offsets the core uses on one Discord build.
 //!
 //! `Build` is the schema: every entry the core needs, as a Zig struct. A build
-//! file (builds/<version>.toml) holds their numbers; core/entries.toml says what
+//! file (builds/<version>.toml, builds/linux-x64/ for Linux) holds their numbers; core/entries.toml says what
 //! each one is and how to find it again.
 //!
 //! The same parser runs in two places:
-//! - at compile time over the build files shipped in the dll (`known`), so a
+//! - at compile time over the build files shipped in the library (`known`), so a
 //!   missing or misspelled entry is a compile error, not a crash in Discord;
 //! - at runtime over build files the user's machine regenerated for a newer
 //!   Discord (`parse`), where a missing entry is an error the caller logs.
@@ -15,11 +15,18 @@
 //! Zig, not in a build file.
 
 const std = @import("std");
+const builtin = @import("builtin");
+const build_id = @import("build_id");
 const build_files = @import("build_files");
 
 /// A function entry or an instruction (kind "fn", "site", "data").
 pub const Addr = struct {
     va: u64 = unset,
+
+    /// Only a partial build file leaves one out.
+    pub fn known(a: Addr) bool {
+        return a.va != unset;
+    }
 };
 
 /// A struct field offset or other constant (kind "field").
@@ -64,10 +71,12 @@ pub const Names = struct {
 pub const Build = struct {
     build: struct {
         version: []const u8 = "",
-        pe_hash: u64 = unset,
-        pe_checksum: u64 = unset,
-        size_of_image: u64 = unset,
+        /// "yes" on a system we're still porting to: entries may be missing, and
+        /// what needs them stays off.
+        partial: []const u8 = "no",
     } = .{},
+    /// Linux: `EventLoop::dispatch` of calloop, for ui_thread.zig.
+    loop: if (builtin.os.tag == .linux) struct { dispatch: Addr = .{} } else struct {} = .{},
     gpui: struct {
         div_layout_closure: Addr = .{},
         div_children_push: Addr = .{},
@@ -158,7 +167,12 @@ pub const Build = struct {
     } = .{},
 
     /// The image base the addresses in a build file are written against.
-    pub const link_base: u64 = 0x140000000;
+    pub const link_base: u64 = if (builtin.os.tag == .windows) 0x140000000 else 0;
+
+    /// The first entry of a table ("gpui") that this build doesn't have.
+    pub fn missing(b: *const Build, comptime table: []const u8) ?[]const u8 {
+        return firstUnset(@FieldType(Build, table), &@field(b, table), table ++ ".");
+    }
 };
 
 pub const Error = error{ BadLine, MissingEntry };
@@ -182,10 +196,10 @@ pub fn parse(text: []const u8, missing: *[]const u8) Error!Build {
         const value = std.mem.trim(u8, line[eq + 1 ..], " \t");
         set(Build, &b, table, key, value);
     }
-    if (firstUnset(Build, &b, "")) |name| {
+    if (!std.mem.eql(u8, b.build.partial, "yes")) if (firstUnset(Build, &b, "")) |name| {
         missing.* = name;
         return error.MissingEntry;
-    }
+    };
     return b;
 }
 
@@ -242,17 +256,21 @@ fn firstUnset(comptime T: type, v: *const T, comptime prefix: []const u8) ?[]con
     return null;
 }
 
-/// The build files compiled into the dll, parsed at compile time.
-pub const known: [build_files.names.len]Build = blk: {
+pub const Known = struct { id: build_id.Identity, build: Build };
+
+/// The build files for this system compiled into the library, parsed at
+/// compile time.
+pub const known: [build_files.names.len]Known = blk: {
     @setEvalBranchQuota(10_000_000);
-    var out: [build_files.names.len]Build = undefined;
+    var out: [build_files.names.len]Known = undefined;
     for (build_files.names, 0..) |name, i| {
         const text = @embedFile("build:" ++ name);
         var missing: []const u8 = "";
-        out[i] = parse(text, &missing) catch |err| switch (err) {
+        const head = build_id.parseBuild(text) orelse @compileError("builds/" ++ name ++ ": [build] doesn't say which exe it's for");
+        out[i] = .{ .id = head.id, .build = parse(text, &missing) catch |err| switch (err) {
             error.MissingEntry => @compileError("builds/" ++ name ++ ": missing " ++ missing),
             error.BadLine => @compileError("builds/" ++ name ++ ": a line isn't `[table]` or `key = value`"),
-        };
+        } };
     }
     break :blk out;
 };
@@ -415,9 +433,14 @@ test "parse a build file" {
     try std.testing.expectEqual(@as(?u64, 0x10), b.user_settings.kinds.get("a.b"));
     try std.testing.expectEqualStrings("#account-row > #el", b.slots.user_area.selector);
 
-    const short = text[0..std.mem.indexOf(u8, text, "[user_settings.state_read").?];
+    const short = text[0..comptime std.mem.indexOf(u8, text, "[user_settings.state_read").?];
     try std.testing.expectError(error.MissingEntry, parse(short, &missing));
     try std.testing.expectEqualStrings("user_settings.state_read.va", missing);
+
+    const partial = try parse(short ++ "[build]\npartial = \"yes\"\n", &missing);
+    try std.testing.expectEqualStrings("user_settings.state_read.va", partial.missing("user_settings").?);
+    try std.testing.expectEqual(null, partial.missing("client"));
+    try std.testing.expect(partial.client.typed.known() and !partial.user_settings.get_bool.known());
 }
 
 test "the shipped build files parse" {

@@ -13,6 +13,7 @@
 //! layout_as_root. Each takes (&mut self, &mut Window, &mut App).
 
 const std = @import("std");
+const builtin = @import("builtin");
 const builds = @import("../builds.zig");
 const rust = @import("../rust.zig");
 const log = @import("../log.zig");
@@ -312,9 +313,13 @@ fn dropNothing(_: *anyopaque) callconv(.c) void {}
 /// `inner_element(&mut self) -> &mut dyn Any`: self, and the Any vtable kept
 /// in self's first word. Only downcasts use it, and none will match ours.
 fn innerElement() callconv(.naked) noreturn {
-    asm volatile (
+    if (builtin.os.tag == .windows) asm volatile (
         \\movq %%rcx, %%rax
         \\movq (%%rcx), %%rdx
+        \\retq
+    ) else asm volatile (
+        \\movq %%rdi, %%rax
+        \\movq (%%rdi), %%rdx
         \\retq
     );
 }

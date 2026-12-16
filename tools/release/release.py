@@ -58,7 +58,7 @@ def dump(path: Path, data: dict) -> None:
 def builds() -> dict[str, Path]:
     """Tracked build files by Discord version, so a stray one can't slip in."""
     found = {}
-    for name in git("ls-files", "builds/*.toml").splitlines():
+    for name in git("ls-files", ":(glob)builds/*.toml").splitlines():
         path = ROOT / name
         version = re.search(r'^version = "([^"]+)"', path.read_text(encoding="utf-8"), re.M)
         if not version or path.stem != version[1]:

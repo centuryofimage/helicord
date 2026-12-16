@@ -19,6 +19,7 @@
 //! watcher matches on.
 
 const std = @import("std");
+const os = @import("os");
 const builds = @import("../builds.zig");
 const hook = @import("../hook.zig");
 const log = @import("../log.zig");
@@ -27,9 +28,6 @@ const element = @import("element.zig");
 const files = @import("../files.zig");
 const ui_thread = @import("../ui_thread.zig");
 const thread = @import("../thread.zig");
-
-extern "kernel32" fn QueryPerformanceCounter(count: *i64) callconv(.winapi) std.os.windows.BOOL;
-extern "kernel32" fn QueryPerformanceFrequency(freq: *i64) callconv(.winapi) std.os.windows.BOOL;
 
 const none = std.math.maxInt(u32);
 
@@ -60,24 +58,16 @@ var frozen = false;
 /// The record of each Div being laid out, innermost last.
 var open: [256]u32 = undefined;
 var open_depth: usize = 0;
-var last_call: i64 = 0;
-var ticks_per_ms: i64 = 10_000;
+/// When, in microseconds.
+var last_call: u64 = 0;
 
 var enabled = false;
 
 pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void {
     if (!log.dev()) return;
-    var f: i64 = 0;
-    if (QueryPerformanceFrequency(&f) != .FALSE) ticks_per_ms = @max(1, @divTrunc(f, 1000));
     try hook.attach(at(b.gpui.layout_bounds.va), BoundsHook);
     enabled = true;
     log.info("inspect: Ctrl+Shift+click, then move the mouse, to list the Divs under the cursor", .{});
-}
-
-fn now() i64 {
-    var t: i64 = 0;
-    _ = QueryPerformanceCounter(&t);
-    return t;
 }
 
 const request_file = "inspect.txt";
@@ -85,6 +75,11 @@ var polling = false;
 const Ui = thread.Ui;
 var request: [1024]u8 = undefined;
 var request_len: usize = 0;
+
+/// Look for that file, and reload.zig's, twice a second. Dev runs only.
+pub fn listen(on_ui: Ui) void {
+    if (log.dev() and !polling) polling = ui_thread.after(on_ui, 500, 0, null, &pollFile);
+}
 
 fn pollFile(on_ui: Ui, _: usize, _: ?*anyopaque) void {
     if (@import("../reload.zig").check(on_ui)) return;
@@ -160,8 +155,8 @@ fn tree(first: usize, max_depth: u16) void {
 /// A gap of more than 3 ms since the last call means a new frame.
 fn tick() bool {
     if (frozen) return false;
-    const t = now();
-    if (t - last_call > 3 * ticks_per_ms and placed_count > 0) {
+    const t = os.nowMicros();
+    if (t - last_call > 3000 and placed_count > 0) {
         frozen = true;
         return false;
     }
@@ -171,8 +166,7 @@ fn tick() bool {
 
 /// From the watcher, as a Div starts laying out.
 pub fn divEnter(on_ui: Ui, id: ?[]const u8, index: u32, number: ?u64) void {
-    // The first chance to set a timer: it needs a Ui.
-    if (enabled and !polling) polling = ui_thread.after(on_ui, 500, 0, null, &pollFile);
+    listen(on_ui);
     if (!armed or !tick()) return;
     if (open_depth == open.len) {
         open_depth += 1;
@@ -233,7 +227,7 @@ pub fn arm() bool {
     rec_count = 0;
     placed_count = 0;
     open_depth = 0;
-    last_call = now();
+    last_call = os.nowMicros();
     log.info("inspect: recording the next frame", .{});
     return true;
 }
@@ -242,7 +236,7 @@ pub fn arm() bool {
 /// what's under `at`.
 pub fn poll(at: [2]f32) void {
     if (!armed or placed_count == 0) return;
-    if (!frozen and now() - last_call < 30 * ticks_per_ms) return;
+    if (!frozen and os.nowMicros() - last_call < 30_000) return;
     armed = false;
     report(at);
 }

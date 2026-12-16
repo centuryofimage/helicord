@@ -9,6 +9,7 @@
 //! - Body: the claimed page's renderer is replaced; it hands back our panel.
 
 const std = @import("std");
+const os = @import("os");
 const builds = @import("../builds.zig");
 const hook = @import("../hook.zig");
 const log = @import("../log.zig");
@@ -17,9 +18,6 @@ const rust = @import("../rust.zig");
 const thread = @import("../thread.zig");
 const element = @import("element.zig");
 const panel = @import("panel.zig");
-
-extern "kernel32" fn VirtualProtect(addr: *anyopaque, size: usize, new: u32, old: *u32) callconv(.winapi) std.os.windows.BOOL;
-const PAGE_READWRITE = 0x04;
 
 const Ui = thread.Ui;
 
@@ -58,11 +56,7 @@ pub fn init(b: *const builds.Build, at: *const fn (u64) usize) !void {
 }
 
 fn writeSlice(slice: *[2]usize, value: [2]usize) bool {
-    var prot: u32 = 0;
-    if (VirtualProtect(slice, 16, PAGE_READWRITE, &prot) == .FALSE) return false;
-    slice.* = value;
-    _ = VirtualProtect(slice, 16, prot, &prot);
-    return true;
+    return os.writeConstant(@intFromPtr(slice), std.mem.asBytes(&value));
 }
 
 /// Put Discord's own page list back. The hooks go with hook.detachAll.

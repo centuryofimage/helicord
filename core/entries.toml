@@ -232,6 +232,17 @@ find = "text:dispatch observer panicked on a local state event"
 kind = "fn"
 how = "called from dispatch_apply; 'dispatch observer panicked on a local state event'. Calls fixed observer functions directly, no list to append to"
 
+# Discord's event loop on Linux (ui_thread.zig). Windows has a message loop instead.
+
+[find.linux_run]
+find = "file:x11/client.rs & file:wayland/client.rs & file:linux/platform.rs & !size:0x500"
+how = "runs the event loop, through calloop's EventLoop::run. Finds a few others too"
+
+[loop.dispatch]
+find = "file:src/loop_logic.rs & calledby:find.linux_run & !size:0x200"
+kind = "fn"
+how = "calloop's EventLoop::dispatch(out, &self, timeout, data): one round, waiting included. The short function that run calls after it and that can panic in the same file runs the idle callbacks. It's up the stack of the main thread while that waits in epoll_pwait"
+
 # GPUI layout (element-tree injection). Upstream layouts: lab/gpui-ref, lab/offsets.py.
 
 [gpui.window_request_layout]

@@ -43,7 +43,7 @@ quieter option.
 Each system has its own file next to `launcher/main.zig` that finds Discord and starts it; matching
 the build, logging and the message stay in `main.zig`.
 
-- **Linux** (`launcher/linux.zig`, tried on Ubuntu 26.04 with a stand-in for the core): `LD_PRELOAD`.
+- **Linux** (`launcher/linux.zig`, tried on Ubuntu 26.04, X11): `LD_PRELOAD`.
   The loader runs the core's constructor on the main thread before Discord's own code. Discord's
   children inherit the variable, down to the browser when a link is clicked, so the core has to put it
   back first thing, to what `WOYCORD_LD_PRELOAD` says it was. The build is matched by the exe's GNU
@@ -51,9 +51,19 @@ the build, logging and the message stay in `main.zig`.
 - **macOS**: nothing yet. `DYLD_INSERT_LIBRARIES`, if the hardened runtime allows it.
 
 Native things more than one of our programs could use go in `os/`: `os/os.zig` has the functions,
-`os/<system>.zig` does them, so a port adds one file there. It has the message box so far. The
-core's and the installer's Windows calls are still in their own files (`core/files.zig`,
-`install/windows.zig`) and move there when a second platform needs them.
+`os/<system>.zig` does them, so a port adds one file there. It has the message box and everything
+the core asks of the system: files, the log, memory checks, clocks, libraries, and being called on
+the UI thread between events. The installer's Windows calls are still in `install/windows.zig`.
+
+That last one, `os.Loop`, is the least alike. On Windows it's a message-only window, which Discord's
+message loop serves like any other. On Linux Discord's loop is calloop, which makes its system calls
+itself, so replacing glibc's `epoll_wait` catches only worker threads. There, a hook on
+`loop.dispatch` runs our code at the start of each round, and two descriptors of ours in Discord's
+epoll make it go round when we need it to. `/proc/self/task/<id>/syscall` says which epoll that is.
+
+A build file with `partial = "yes"` may lack entries: `core/main.zig` leaves out what needs them and
+logs the first one missing. That's for a platform still being ported; on Windows a missing entry
+doesn't compile.
 
 Each Discord update creates a new `phoenix-<version>` folder. The launcher always takes the newest,
 and starts it without woycord until a build file for it exists (`docs/new-build.md`). Build files
@@ -159,9 +169,9 @@ its source. What we learned writing them:
 - Use the shortest path that's still unique. `poll_create.rs` moved to another crate between
   2.0.101321 and 2.0.101652, so `file:/poll_create.rs` holds and the full path doesn't.
 - Don't use line numbers.
-- Inlining differs per platform. Every line works on both Windows builds, but `client.send`,
-  `events.decode` and the text functions still need their own for Linux. `lab/drafts/` has what was
-  found there.
+- Inlining differs per platform. Every line works on both Windows builds, but `events.decode` and the
+  text functions still need their own for Linux. `lab/drafts/` has what was found there.
+- Linux builds make most calls through a pointer in data (`call *x(%rip)`). `find-fn` follows those.
 - macOS and ARM aren't supported yet: that needs a Mach-O reader and arm64 reference scanning.
 
 Functions without strings or paths of their own (most of `[gpui.*]`) can be found by where a known

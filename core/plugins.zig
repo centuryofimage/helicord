@@ -10,6 +10,7 @@
 //! Events, options and on/off are kept per plugin here; config.zig saves them.
 
 const std = @import("std");
+const os = @import("os");
 const h = @import("woycord_h");
 const watch = @import("watch.zig");
 const element = @import("ui/element.zig");
@@ -485,7 +486,7 @@ fn currentUser(on_ui: Ui) u64 {
 }
 
 fn nowMs() callconv(.c) u64 {
-    return ui_thread.now();
+    return os.now();
 }
 
 fn currentGuild(_: Ui) u64 {
@@ -749,76 +750,27 @@ fn mouse(_: Ui, kind: input.Kind, at: [2]f32) bool {
     return changed;
 }
 
-// ---- DLLs in the plugins folder -------------------------------------------
-
-const WCHAR = u16;
-const BOOL = std.os.windows.BOOL;
-const L = std.unicode.utf8ToUtf16LeStringLiteral;
-
-extern "kernel32" fn GetModuleHandleExW(flags: u32, address: ?*const anyopaque, module: *?*anyopaque) callconv(.winapi) BOOL;
-extern "kernel32" fn GetModuleFileNameW(module: ?*anyopaque, buf: [*]WCHAR, size: u32) callconv(.winapi) u32;
-extern "kernel32" fn FindFirstFileW(pattern: [*:0]const WCHAR, data: *FindData) callconv(.winapi) ?*anyopaque;
-extern "kernel32" fn FindNextFileW(handle: *anyopaque, data: *FindData) callconv(.winapi) BOOL;
-extern "kernel32" fn FindClose(handle: *anyopaque) callconv(.winapi) BOOL;
-extern "kernel32" fn LoadLibraryW(name: [*:0]const WCHAR) callconv(.winapi) ?*anyopaque;
-extern "kernel32" fn GetProcAddress(module: *anyopaque, name: [*:0]const u8) callconv(.winapi) ?*const anyopaque;
-
-const FindData = extern struct {
-    attributes: u32,
-    times: [6]u32,
-    size_high: u32,
-    size_low: u32,
-    reserved: [2]u32,
-    name: [260]WCHAR,
-    alt_name: [14]WCHAR,
-    // Older SDKs stop here; newer ones add three fields we don't read.
-    extra: [3]u32,
-};
-const invalid_handle: usize = std.math.maxInt(usize);
+// ---- Libraries in the plugins folder ---------------------------------------
 
 fn loadFolder(on_ui: Ui) void {
-    var me: ?*anyopaque = null;
-    if (GetModuleHandleExW(0x4 | 0x2, @ptrCast(&loadFolder), &me) == .FALSE) return;
-    var path: [600]WCHAR = undefined;
-    const n = GetModuleFileNameW(me, &path, 480);
-    if (n == 0 or n >= 480) return;
-    const dir_end = (std.mem.lastIndexOfScalar(WCHAR, path[0..n], '\\') orelse return) + 1;
-    const sub = L("plugins\\");
-    @memcpy(path[dir_end..][0..sub.len], sub);
-    const base = dir_end + sub.len;
-    const pattern = L("*.dll");
-    @memcpy(path[base..][0..pattern.len], pattern);
-    path[base + pattern.len] = 0;
-
-    var data: FindData = undefined;
-    const find = FindFirstFileW(@ptrCast(&path), &data) orelse return;
-    if (@intFromPtr(find) == invalid_handle) return;
-    defer _ = FindClose(find);
-    while (true) {
-        const name = std.mem.sliceTo(&data.name, 0);
-        if (base + name.len + 1 < path.len) {
-            @memcpy(path[base..][0..name.len], name);
-            path[base + name.len] = 0;
-            loadDll(on_ui, @ptrCast(&path), name);
-        }
-        if (FindNextFileW(find, &data) == .FALSE) break;
-    }
+    var path: os.PathBuffer = undefined;
+    os.eachFile(os.beside(&path, "plugins") orelse return, os.library_suffix, on_ui, loadLibrary);
 }
 
-fn loadDll(on_ui: Ui, path: [*:0]const WCHAR, name: []const WCHAR) void {
-    var utf8: [260]u8 = undefined;
-    const len = std.unicode.utf16LeToUtf8(&utf8, name) catch 0;
-    const shown = utf8[0..len];
-    const module = LoadLibraryW(path) orelse {
-        log.info("plugins: could not load {s}", .{shown});
+fn loadLibrary(on_ui: Ui, name: []const u8) void {
+    var path: os.PathBuffer = undefined;
+    var in_folder: [800]u8 = undefined;
+    const file = std.fmt.bufPrint(&in_folder, "plugins/{s}", .{name}) catch return;
+    const library = os.Library.open(os.beside(&path, file) orelse return) orelse {
+        log.info("plugins: could not load {s}", .{name});
         return;
     };
-    const entry: *const fn () callconv(.c) [*c]const h.WoyPlugin = @ptrCast(GetProcAddress(module, "woycord_plugin") orelse {
-        log.info("plugins: {s} has no woycord_plugin export", .{shown});
+    const entry: *const fn () callconv(.c) [*c]const h.WoyPlugin = @ptrCast(library.symbol("woycord_plugin") orelse {
+        log.info("plugins: {s} has no woycord_plugin export", .{name});
         return;
     });
     const p = entry() orelse return;
-    startPlugin(on_ui, p, shown);
+    startPlugin(on_ui, p, name);
 }
 
 test "bundled plugins carry their metadata" {

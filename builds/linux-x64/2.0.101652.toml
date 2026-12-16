@@ -1,0 +1,37 @@
+# Addresses for discord-phoenix 2.0.101652 on Linux, as in the file (before relocation).
+# core/entries.toml says what each one is and how to find it again.
+#
+# Still being ported: only what has been tried in Discord is here. Found but not tried yet:
+# lab/drafts/2.0.101652-linux-x64.toml.
+
+[build]
+version = "2.0.101652"
+gnu_build_id = "e1e97e733f12496139c453c9003739af10b7ee64"
+partial = "yes"
+
+[loop.dispatch]
+va = 0x130d1c30
+
+[client.typed]
+va = 0x167a3770
+
+[client.send]
+va = 0x16710e60
+
+[client.message_text]
+value = 0xe0
+
+[events.dispatch_apply]
+va = 0x16457ee0
+
+[events.record_sequence]
+value = 0x08
+
+[events.record_name]
+value = 0x10
+
+[events.record_json]
+value = 0x38
+
+[events.record_size]
+value = 0xb0

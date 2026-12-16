@@ -1,0 +1,7 @@
+{
+    global:
+        woycord_*;
+        woy_*;
+    local:
+        *;
+};

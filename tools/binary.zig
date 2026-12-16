@@ -12,6 +12,8 @@ pub const Section = struct { va: u64, bytes: []u8, code: bool };
 /// Windows links those back; in an ELF file each stands alone.
 pub const Piece = struct { begin: u64, end: u64, function: u64 };
 
+pub const Branch = struct { dest: u64, call: bool };
+
 pub const Binary = struct {
     sections: []Section,
     /// Sorted by `begin`.
@@ -38,6 +40,24 @@ pub const Binary = struct {
     pub fn isCode(b: Binary, va: u64) bool {
         for (b.sections) |s| if (s.code and va >= s.va and va - s.va < s.bytes.len) return true;
         return false;
+    }
+
+    /// Where an instruction goes whose 4-byte displacement is at `at` in a code
+    /// section, if it's a call or a jump. Linux builds call most functions
+    /// through a pointer in data, which the loader would have filled in.
+    pub fn branchAt(b: Binary, s: Section, at: usize) ?Branch {
+        const disp = std.mem.readInt(i32, s.bytes[at..][0..4], .little);
+        const dest = (s.va + at + 4) +% @as(u64, @bitCast(@as(i64, disp)));
+        switch (s.bytes[at - 1]) {
+            0xe8 => return .{ .dest = dest, .call = true },
+            0xe9 => return .{ .dest = dest, .call = false },
+            0x15, 0x25 => |modrm| {
+                if (at < 2 or s.bytes[at - 2] != 0xff) return null;
+                const slot = b.bytesAt(dest, 8) orelse return null;
+                return .{ .dest = std.mem.readInt(u64, slot[0..8], .little), .call = modrm == 0x15 };
+            },
+            else => return null,
+        }
     }
 
     /// The bytes at an address, from any section.

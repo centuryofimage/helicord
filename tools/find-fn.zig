@@ -13,7 +13,7 @@
 //!     text:silentPrefix      uses exactly this string
 //!     calls:client.send      calls that entry's function
 //!     calledby:client.send   is called by it
-//!     call:3/9 client.send   is what the 3rd of its 9 direct calls calls, in
+//!     call:3/9 client.send   is what the 3rd of its 9 calls calls, in
 //!                            code order. If it has more or fewer than 9, it
 //!                            changed and nothing is found, so this only
 //!                            lasts for small functions
@@ -195,13 +195,14 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
     for (bin.sections) |s| if (s.code) {
         var p: usize = 2;
         while (p + 4 <= s.bytes.len) : (p += 1) {
-            // A rip-relative operand, or a direct call or jump. All end in
-            // the displacement. A false one would have to hit a target.
+            // A rip-relative operand, or a call or jump. All end in the
+            // displacement. A false one would have to hit a target.
             const op = s.bytes[p - 1];
-            const branch = op == 0xe8 or op == 0xe9;
+            const goes = bin.branchAt(s, p);
+            const branch = goes != null;
             if (op & 0xc7 != 0x05 and !branch) continue;
             const disp = std.mem.readInt(i32, s.bytes[p..][0..4], .little);
-            const dest = (s.va + p + 4) +% @as(u64, @bitCast(@as(i64, disp)));
+            const dest = if (goes) |g| g.dest else (s.va + p + 4) +% @as(u64, @bitCast(@as(i64, disp)));
             var t = firstTarget(targets.items, dest);
             while (t < targets.items.len and targets.items[t].va == dest) : (t += 1) {
                 const f = targets.items[t].fact;
@@ -210,7 +211,7 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
                     .record => continue,
                     // Too small for the compiler to list it as a function.
                     .thunk => {
-                        if (op == 0xe9 and piece == null) try sets[f].put(gpa, s.va + p - 1, {});
+                        if (branch and !goes.?.call and piece == null) try sets[f].put(gpa, s.va + p - @as(usize, if (op == 0xe9) 1 else 2), {});
                         continue;
                     },
                     .calls => if (!branch) continue,
@@ -226,7 +227,7 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
                 const starts = if (callee) |c| c.begin == dest else bin.isCode(dest);
                 const nth = try passed.getOrPutValue(gpa, piece.function, 0);
                 // Cold pieces don't count: where they sit is the linker's choice.
-                const counts = op == 0xe8 and starts and callee != null and piece.begin == piece.function;
+                const counts = branch and goes.?.call and starts and callee != null and piece.begin == piece.function;
                 if (counts) nth.value_ptr.* += 1;
                 for (list.items) |f| if (switch (facts.items[f].kind) {
                     .call => counts and nth.value_ptr.* == facts.items[f].nth,
@@ -279,10 +280,8 @@ fn keepCalled(gpa: std.mem.Allocator, bin: Binary, found: *std.ArrayList(u64), f
     for (bin.sections) |s| if (s.code) {
         var p: usize = 1;
         while (p + 4 <= s.bytes.len) : (p += 1) {
-            if (s.bytes[p - 1] & 0xfe != 0xe8) continue;
-            const disp = std.mem.readInt(i32, s.bytes[p..][0..4], .little);
-            const dest = (s.va + p + 4) +% @as(u64, @bitCast(@as(i64, disp)));
-            if (counts.getPtr(dest)) |n| n.* += 1;
+            const goes = bin.branchAt(s, p) orelse continue;
+            if (counts.getPtr(goes.dest)) |n| n.* += 1;
         }
     };
     var kept: usize = 0;

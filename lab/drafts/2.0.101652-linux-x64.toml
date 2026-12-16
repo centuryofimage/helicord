@@ -1,8 +1,8 @@
 # Draft: Phoenix 2.0.101652 for linux-x64. Not used by the build.
 #
 # Addresses found by tools/find-fn.zig from the `find` lines in
-# core/entries.toml. Nothing here has been run yet: check that arguments
-# and offsets still hold before hooking anything. Addresses are as in the file
+# core/entries.toml, without the ones in builds/linux-x64/. Nothing here has
+# been run yet: check that arguments and offsets still hold before hooking anything. Addresses are as in the file
 # (before relocation). Regenerate with:
 #     find-fn <exe> core/entries.toml
 
@@ -35,11 +35,8 @@ va = 0x11ef8c0f
 [find.draw_glyph]
 va = 0x13b18ce0
 
-[client.typed]
-va = 0x167a3770
-
-[events.dispatch_apply]
-va = 0x16457ee0
+[settings.sidebar_visible]
+va = 0xa79227a
 
 [events.observers]
 va = 0x1645a420
@@ -50,10 +47,7 @@ va = 0x12b459f9
 [footer.build]
 va = 0xfffad56
 
-# Not found, or not only one: settings.sidebar_visible, find.page_allowed, find.page_shown,
-# find.event_filter, client.send, events.decode, settings.claimed_renderer, gpui.font,
-# gpui.shared_string_new, gpui.shape_line, gpui.shaped_line_paint, gpui.shaped_line_drop.
-# client.send has no panic location of its own on Linux, and the event names
-# find.event_filter looks for seem to be compared inline. The caller facts do
-# hold, but the one function find.poll_send and find.push_reply share there is
-# 0xb60db60, which may be just a helper (the send could be inlined). Unchecked.
+# Not found, or not only one: find.page_allowed, find.page_shown, find.event_filter,
+# events.decode, settings.claimed_renderer, gpui.font, gpui.shared_string_new, gpui.shape_line,
+# gpui.shaped_line_paint, gpui.shaped_line_drop. The event names find.event_filter looks for seem
+# to be compared inline.

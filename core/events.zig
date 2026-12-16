@@ -107,7 +107,7 @@ pub fn start(
     deliver = to;
     ui_thread.init(&drain);
     try hook.attach(at(e.dispatch_apply.va), Hooks);
-    hook.attach(at(e.decode.va), Decode) catch log.info("events: could not hook events.decode, plugins can't change events", .{});
+    if (e.decode.known()) hook.attach(at(e.decode.va), Decode) catch log.info("events: could not hook events.decode, plugins can't change events", .{});
 }
 
 const Hooks = struct {

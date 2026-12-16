@@ -180,7 +180,7 @@ pub const Api = struct {
     }
 
     pub fn themeColor(a: Api, which: ThemeColor) Color {
-        return a.raw.theme_color.?(@backingInt(which));
+        return a.raw.theme_color.?(@intCast(@backingInt(which)));
     }
 
     pub fn elementSize(a: Api, e: ?*Element) [2]f32 {

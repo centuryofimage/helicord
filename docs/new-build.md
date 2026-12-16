@@ -48,9 +48,10 @@ looked broken, typing dots missing on a channel, was an old bug of ours (`ownKey
 That one comes from `find-fn`, which works on Linux x86_64 today; `lab/drafts/` has what it found.
 What else a port needs:
 
-- Linux: the launcher works (`zig build launcher -Dtarget=x86_64-linux-musl`). The core's Windows calls
-  (`VirtualProtect`, `VirtualQuery`, module lookup) behind small interfaces, and frida-gum's Linux
-  devkit. Rust's calling convention follows System V there, so functions that take or return
-  structs need checking one by one.
+- Linux: `zig build core launcher -Dtarget=x86_64-linux-musl` makes both. `tools/live/linux.sh` runs
+  them on another machine over ssh, and reloads the core there like `reload.sh`. Entries move from
+  `lab/drafts/` to `builds/linux-x64/` once they've been tried. Rust's calling convention follows
+  System V there, so compare the start of a function with the Windows one before hooking it:
+  arguments come in rdi, rsi, rdx, rcx, r8, r9. Struct offsets were the same in those tried so far.
 - macOS: a Mach-O reader and arm64 reference scanning in `tools/binary.zig`. Loading into a signed,
   hardened app is an open question.

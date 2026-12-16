@@ -42,7 +42,7 @@ IDA later.
 ### Our scanners
 
 Build them with `zig build -Doptimize=ReleaseFast`. `anchor-scan`, `fn-refs` and `vtables` read
-Windows exes only; `find-fn` also reads Linux x86_64.
+Windows exes only; `find-fn` also reads Linux x86_64, where `objdump -d --start-address=` shows the code.
 
 - `anchor-scan` finds code and data that point at an address or a string, following Rust's `&str` and
   location records one hop. It maps hits to functions through `.pdata`. The `delta` column is 0 for

@@ -41,11 +41,22 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
-    // The core, loaded into Phoenix. Built for the MSVC ABI because it links the
-    // frida-gum devkit (build.zig.zon, see AGENTS.md), which is an MSVC static
-    // library built with /MT.
-    const core_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .msvc });
-    const frida_gum = b.dependency("frida_gum", .{}).path("frida-gum.lib");
+    // The core, loaded into Phoenix. Windows: built for the MSVC ABI because it
+    // links the frida-gum devkit (build.zig.zon, see AGENTS.md), which is an MSVC
+    // static library built with /MT. Linux: for an older glibc than any
+    // distribution Discord supports, whatever -Dtarget says the launcher links.
+    const linux = target.result.os.tag == .linux;
+    const core_target = b.resolveTargetQuery(if (linux)
+        .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu, .glibc_version = .{ .major = 2, .minor = 31, .patch = 0 } }
+    else
+        .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .msvc });
+    const frida_gum = if (linux)
+        (b.lazyDependency("frida_gum_linux", .{}) orelse return).path("libfrida-gum.a")
+    else
+        (b.lazyDependency("frida_gum", .{}) orelse return).path("frida-gum.lib");
+    const build_files = b.path(if (linux) "builds/linux-x64" else "builds");
+    // No target of its own either: the launcher's isn't always the core's.
+    const os = b.createModule(.{ .root_source_file = b.path("os/os.zig") });
     const core_module = b.createModule(.{
         .root_source_file = b.path("core/main.zig"),
         .target = core_target,
@@ -53,10 +64,11 @@ pub fn build(b: *std.Build) void {
         .link_libc = true,
         .imports = &.{
             .{ .name = "build_id", .module = build_id },
+            .{ .name = "os", .module = os },
             .{ .name = "version", .module = version_module },
         },
     });
-    addBuildFiles(b, core_module);
+    addBuildFiles(b, core_module, build_files);
     // microui (core/ui/microui): compiled as C, its header read through translate-c.
     // Its command list packs variable-length text commands back to back, so
     // commands sit at unaligned addresses; the alignment sanitizer would trap.
@@ -78,15 +90,35 @@ pub fn build(b: *std.Build) void {
     addBundledPlugins(b, core_module, woycord_h, test_step);
     core_module.addObjectFile(frida_gum);
     // What frida-gum.h pulls in with #pragma comment(lib), plus Windows basics.
-    const core_libs = [_][]const u8{ "dnsapi", "iphlpapi", "psapi", "shlwapi", "winmm", "ws2_32", "advapi32", "ole32", "user32", "shell32" };
+    const core_libs: []const []const u8 = if (linux)
+        &.{ "dl", "m", "pthread", "resolv", "rt" }
+    else
+        &.{ "dnsapi", "iphlpapi", "psapi", "shlwapi", "winmm", "ws2_32", "advapi32", "ole32", "user32", "shell32" };
     for (core_libs) |lib|
         core_module.linkSystemLibrary(lib, .{});
     const core = b.addLibrary(.{
         .name = "woycord",
         .linkage = .dynamic,
         .root_module = core_module,
+        // Zig's own x86 backend, the default in debug builds for Linux, doesn't
+        // know every instruction in element.zig.
+        .use_llvm = true,
     });
+    // Loaded before Discord, so anything else it exported would replace
+    // Discord's own function of that name.
+    if (linux) {
+        core.setVersionScript(b.path("core/linux.map"));
+        // Find out here that a symbol is missing, not when Discord starts.
+        core.link_z_defs = true;
+        core_module.linkLibrary(b.addLibrary(.{
+            .name = "gcc_s",
+            .linkage = .dynamic,
+            .version = .{ .major = 1, .minor = 0, .patch = 0 },
+            .root_module = b.createModule(.{ .root_source_file = b.path("core/gcc_s.zig"), .target = core_target, .optimize = .ReleaseSmall }),
+        }));
+    }
     b.installArtifact(core);
+    b.step("core", "Build only the core, also for Linux: -Dtarget=x86_64-linux-musl").dependOn(&b.addInstallArtifact(core, .{}).step);
 
     // Draws the Woycord page to HTML without Discord (core/preview.zig).
     const preview_module = b.createModule(.{
@@ -98,18 +130,14 @@ pub fn build(b: *std.Build) void {
     for (core_module.import_table.keys(), core_module.import_table.values()) |name, m| preview_module.addImport(name, m);
     preview_module.addCSourceFile(.{ .file = b.path("core/ui/microui/microui.c"), .flags = &.{ "-std=c99", "-fno-sanitize=alignment" } });
     preview_module.addObjectFile(frida_gum);
-    for (core_libs ++ [_][]const u8{"gdi32"}) |lib| preview_module.linkSystemLibrary(lib, .{});
+    for (core_libs) |lib| preview_module.linkSystemLibrary(lib, .{});
+    if (!linux) preview_module.linkSystemLibrary("gdi32", .{});
     const preview = b.addRunArtifact(b.addExecutable(.{ .name = "woycord-preview", .root_module = preview_module }));
     preview.addPassthruArgs();
     b.step("preview", "Draw the Woycord page to an HTML file").dependOn(&preview.step);
 
     // Starts Discord with the core loaded (launcher/main.zig). A GUI-subsystem
     // exe, so a shortcut to it doesn't flash a console window.
-    const os = b.createModule(.{
-        .root_source_file = b.path("os/os.zig"),
-        .target = target,
-        .optimize = optimize,
-    });
     const launcher_module = b.createModule(.{
         .root_source_file = b.path("launcher/main.zig"),
         .target = target,
@@ -128,7 +156,7 @@ pub fn build(b: *std.Build) void {
     });
     launcher.subsystem = .windows;
     b.installArtifact(launcher);
-    b.step("launcher", "Build only the launcher, also for Linux: -Dtarget=x86_64-linux-musl").dependOn(&b.addInstallArtifact(launcher, .{}).step);
+    b.step("launcher", "The same for the launcher").dependOn(&b.addInstallArtifact(launcher, .{}).step);
 
     const install_imports = [_]std.Build.Module.Import{
         .{ .name = "build_id", .module = build_id },
@@ -147,7 +175,7 @@ pub fn build(b: *std.Build) void {
     addSetupWindow(b, core_target, optimize, &install_imports);
     // The installer finds build files in zig-out/builds.
     b.installDirectory(.{
-        .source_dir = b.path("builds"),
+        .source_dir = build_files,
         .install_dir = .prefix,
         .install_subdir = "builds",
         .include_extensions = &.{".toml"},
@@ -158,7 +186,12 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(core_tests).step);
     const launcher_tests = b.addTest(.{ .root_module = launcher_module });
     test_step.dependOn(&b.addRunArtifact(launcher_tests).step);
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = os })).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("os/os.zig"),
+        .target = core_target,
+        .optimize = optimize,
+        .link_libc = true,
+    }), .use_llvm = true })).step);
     const setup_tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("install/setup.zig"),
         .target = target,
@@ -255,21 +288,21 @@ fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, woycord_h: *std.Bui
     core.addImport("bundled_plugins", list);
 }
 
-/// Every builds/*.toml becomes an import named "build:<file>" (for @embedFile),
+/// Every .toml of `folder` (builds/, or builds/linux-x64) becomes an import named "build:<file>" (for @embedFile),
 /// and the module "build_files" lists the names. core/builds.zig parses them
 /// at compile time, so a broken build file fails the build.
-fn addBuildFiles(b: *std.Build, module: *std.Build.Module) void {
+fn addBuildFiles(b: *std.Build, module: *std.Build.Module, folder: std.Build.LazyPath) void {
     const io = b.graph.io;
-    b.dependOnDirectoryContents(b.path("builds"));
+    b.dependOnDirectoryContents(folder);
     var names: std.ArrayList([]const u8) = .empty;
-    var dir = b.root.root_dir.handle.openDir(io, b.pathJoin(&.{ b.root.sub_path, "builds" }), .{ .iterate = true }) catch @panic("can't open builds/");
+    var dir = b.root.root_dir.handle.openDir(io, b.pathJoin(&.{ b.root.sub_path, folder.src_path.sub_path }), .{ .iterate = true }) catch @panic("can't open the build files' folder");
     defer dir.close(io);
     var it = dir.iterate();
-    while (it.next(io) catch @panic("can't list builds/")) |entry| {
+    while (it.next(io) catch @panic("can't list the build files")) |entry| {
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".toml")) continue;
         const name = b.dupe(entry.name);
         names.append(b.allocator, name) catch @panic("OOM");
-        module.addAnonymousImport(b.fmt("build:{s}", .{name}), .{ .root_source_file = b.path(b.fmt("builds/{s}", .{name})) });
+        module.addAnonymousImport(b.fmt("build:{s}", .{name}), .{ .root_source_file = folder.path(b, name) });
     }
     std.mem.sort([]const u8, names.items, {}, struct {
         fn lt(_: void, x: []const u8, y: []const u8) bool {

@@ -1,0 +1,45 @@
+#!/bin/sh
+# dev-run.sh and reload.sh for Discord on another machine that runs Linux, over ssh
+# (LINUX_HOST in .env). It needs Discord in ~/discord/<version>, and keeps ours in ~/woycord.
+#     tools/live/linux.sh start              build, copy and (re)start Discord: a gateway login
+#     tools/live/linux.sh reload [seconds]   swap the core in the running one, and print its log
+#     tools/live/linux.sh log [lines]        the end of Discord's output and ours
+cd "$(dirname "$0")/../.." || exit 1
+host=$(sed -n 's/^LINUX_HOST=//p' .env | tr -d '\r')
+[ -n "$host" ] || { echo "LINUX_HOST isn't set in .env" >&2; exit 1; }
+out=local/dumps/linux-out
+
+build() {
+    zig build core launcher -Dtarget=x86_64-linux-musl --prefix "$out" || exit 1
+}
+
+case "$1" in
+start)
+    build
+    ssh "$host" 'pkill -x discord-phoenix; while pgrep -x discord-phoenix >/dev/null; do sleep 0.2; done
+        mkdir -p ~/woycord/builds; rm -f ~/woycord/woycord-reload-*.so ~/woycord/reload.txt' || exit 1
+    scp -q "$out/lib/libwoycord.so" "$out/bin/woycord-launcher" "$host:woycord/" || exit 1
+    scp -q builds/linux-x64/*.toml "$host:woycord/builds/" || exit 1
+    # The desktop's own session, which ssh isn't part of.
+    ssh "$host" 'cd ~/woycord; chmod +x woycord-launcher
+        export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u)
+        export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+        export WOYCORD_DEV=1 WOYCORD_DISCORD=$(ls -d ~/discord/*/ | sort -V | tail -1)
+        setsid ./woycord-launcher >discord.log 2>&1 </dev/null &
+        sleep 8; grep -a "^woycord\|panic\|^launcher" discord.log'
+    ;;
+reload)
+    build
+    name="woycord-reload-$(date +%s).so"
+    scp -q "$out/lib/libwoycord.so" "$host:woycord/$name" || exit 1
+    ssh "$host" "cd ~/woycord; n=\$(wc -l <discord.log); printf %s $name >reload.txt
+        sleep ${2:-3}; tail -n +\$((n + 1)) discord.log | grep -a '^woycord\|panic\|^launcher'"
+    ;;
+log)
+    ssh "$host" "cd ~/woycord; grep -a '^woycord\|panic\|^launcher' discord.log | tail -${2:-20}"
+    ;;
+*)
+    sed -n '2,7s/^# \{0,1\}//p' "$0"
+    exit 1
+    ;;
+esac

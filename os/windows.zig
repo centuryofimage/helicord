@@ -62,10 +62,10 @@ pub fn ask(_: std.Io, gpa: std.mem.Allocator, m: os.Message) !os.Answer {
     const other = try std.unicode.wtf8ToWtf16LeAllocZ(gpa, m.other);
     defer gpa.free(other);
 
-    if (taskDialog()) |show| {
+    if (taskDialog()) |dialog| {
         const buttons = [_]Button{.{ .id = other_id, .text = other }};
         var pressed: c_int = 0;
-        if (show(&.{
+        if (dialog(&.{
             .flags = TDF_ALLOW_DIALOG_CANCELLATION,
             .common_buttons = TDCBF_OK_BUTTON,
             .title = title,
@@ -98,6 +98,393 @@ fn toFront(window: HWND, event: u32, _: usize, _: isize, _: isize) callconv(.win
     if (event == TDN_CREATED) _ = SetWindowPos(window, topmost, 0, 0, 0, 0, keep_place_and_size);
     return 0;
 }
+
+// ---- For the core ----------------------------------------------------------
+
+const BOOL = std.os.windows.BOOL;
+const HANDLE = *anyopaque;
+const INVALID: HANDLE = @ptrFromInt(std.math.maxInt(usize));
+
+extern "kernel32" fn GetModuleHandleExW(flags: u32, address: ?*const anyopaque, module: *?*anyopaque) callconv(.winapi) BOOL;
+extern "kernel32" fn GetModuleHandleW(name: Str) callconv(.winapi) ?*anyopaque;
+extern "kernel32" fn GetModuleFileNameW(module: ?*anyopaque, buf: [*]u16, size: u32) callconv(.winapi) u32;
+extern "kernel32" fn CreateFileW(name: [*:0]const u16, access: u32, share: u32, sa: ?*anyopaque, disposition: u32, flags: u32, template: ?HANDLE) callconv(.winapi) HANDLE;
+extern "kernel32" fn ReadFile(file: HANDLE, buf: [*]u8, len: u32, read: *u32, overlapped: ?*anyopaque) callconv(.winapi) BOOL;
+extern "kernel32" fn WriteFile(file: HANDLE, buf: [*]const u8, len: u32, written: *u32, overlapped: ?*anyopaque) callconv(.winapi) BOOL;
+extern "kernel32" fn GetFileSizeEx(file: HANDLE, size: *i64) callconv(.winapi) BOOL;
+extern "kernel32" fn CloseHandle(h: HANDLE) callconv(.winapi) BOOL;
+extern "kernel32" fn DeleteFileW(name: [*:0]const u16) callconv(.winapi) BOOL;
+extern "kernel32" fn MoveFileExW(from: [*:0]const u16, to: [*:0]const u16, flags: u32) callconv(.winapi) BOOL;
+extern "kernel32" fn CreateDirectoryW(path: [*:0]const u16, sa: ?*anyopaque) callconv(.winapi) BOOL;
+extern "kernel32" fn FindFirstFileW(pattern: [*:0]const u16, data: *FindData) callconv(.winapi) HANDLE;
+extern "kernel32" fn FindNextFileW(handle: HANDLE, data: *FindData) callconv(.winapi) BOOL;
+extern "kernel32" fn FindClose(handle: HANDLE) callconv(.winapi) BOOL;
+
+/// A path or other text of ours as Windows wants it.
+const Wide = struct {
+    buf: [1024]u16,
+
+    fn of(w: *Wide, s: []const u8) ?[*:0]const u16 {
+        // Never more units than bytes.
+        if (s.len >= w.buf.len) return null;
+        const n = std.unicode.wtf8ToWtf16Le(&w.buf, s) catch return null;
+        w.buf[n] = 0;
+        return w.buf[0..n :0];
+    }
+};
+
+/// The module this code is in, not the exe.
+fn self() ?*anyopaque {
+    const from_address = 0x4;
+    const unchanged_refcount = 0x2;
+    var me: ?*anyopaque = null;
+    return if (GetModuleHandleExW(from_address | unchanged_refcount, @ptrCast(&self), &me) == .FALSE) null else me;
+}
+
+pub fn libraryPath(buf: *os.PathBuffer) ?[]const u8 {
+    var wide: [1024]u16 = undefined;
+    const n = GetModuleFileNameW(self() orelse return null, &wide, wide.len);
+    if (n == 0 or n >= wide.len or std.unicode.calcWtf8Len(wide[0..n]) > buf.len) return null;
+    return buf[0..std.unicode.wtf16LeToWtf8(buf, wide[0..n])];
+}
+
+const GENERIC_READ = 0x8000_0000;
+const GENERIC_WRITE = 0x4000_0000;
+const FILE_APPEND_DATA = 0x4;
+const SYNCHRONIZE = 0x100000;
+const FILE_SHARE_READ = 1;
+const FILE_SHARE_WRITE = 2;
+const CREATE_ALWAYS = 2;
+const OPEN_EXISTING = 3;
+const OPEN_ALWAYS = 4;
+
+fn openFile(path: []const u8, access: u32, share: u32, disposition: u32) ?HANDLE {
+    var w: Wide = undefined;
+    const f = CreateFileW(w.of(path) orelse return null, access, share, null, disposition, 0, null);
+    return if (f == INVALID) null else f;
+}
+
+pub fn exists(path: [:0]const u8) bool {
+    const f = openFile(path, GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING) orelse return false;
+    _ = CloseHandle(f);
+    return true;
+}
+
+pub fn readFile(gpa: std.mem.Allocator, path: [:0]const u8, max: usize) ?[]u8 {
+    const f = openFile(path, GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING) orelse return null;
+    defer _ = CloseHandle(f);
+    var size: i64 = 0;
+    if (GetFileSizeEx(f, &size) == .FALSE or size < 0 or size > max) return null;
+    const out = gpa.alloc(u8, @intCast(size)) catch return null;
+    var got: u32 = 0;
+    if (ReadFile(f, out.ptr, @intCast(out.len), &got, null) == .FALSE or got != out.len) {
+        gpa.free(out);
+        return null;
+    }
+    return out;
+}
+
+pub fn writeFile(path: [:0]const u8, data: []const u8) bool {
+    const f = openFile(path, GENERIC_WRITE, 0, CREATE_ALWAYS) orelse return false;
+    defer _ = CloseHandle(f);
+    var written: u32 = 0;
+    return WriteFile(f, data.ptr, @intCast(data.len), &written, null) != .FALSE and written == data.len;
+}
+
+pub fn removeFile(path: [:0]const u8) void {
+    var w: Wide = undefined;
+    _ = DeleteFileW(w.of(path) orelse return);
+}
+
+pub fn renameFile(from: [:0]const u8, to: [:0]const u8) bool {
+    const replace_existing = 1;
+    const write_through = 8;
+    var a: Wide = undefined;
+    var b: Wide = undefined;
+    return MoveFileExW(a.of(from) orelse return false, b.of(to) orelse return false, replace_existing | write_through) != .FALSE;
+}
+
+pub fn makeFolder(path: [:0]const u8) void {
+    var w: Wide = undefined;
+    _ = CreateDirectoryW(w.of(path) orelse return, null);
+}
+
+const FindData = extern struct {
+    attributes: u32,
+    times: [6]u32,
+    size_high: u32,
+    size_low: u32,
+    reserved: [2]u32,
+    name: [260]u16,
+    alt_name: [14]u16,
+    // Older SDKs stop here; newer ones add three fields we don't read.
+    extra: [3]u32,
+};
+
+pub fn eachFile(folder: [:0]const u8, suffix: []const u8, context: anytype, f: fn (@TypeOf(context), []const u8) void) void {
+    const FILE_ATTRIBUTE_DIRECTORY = 0x10;
+    var buf: os.PathBuffer = undefined;
+    const pattern = std.fmt.bufPrint(&buf, "{s}\\*", .{folder}) catch return;
+    var w: Wide = undefined;
+    var data: FindData = undefined;
+    const find = FindFirstFileW(w.of(pattern) orelse return, &data);
+    if (find == INVALID) return;
+    defer _ = FindClose(find);
+    while (true) {
+        var name_buf: [260 * 3]u8 = undefined;
+        const name = name_buf[0..std.unicode.wtf16LeToWtf8(&name_buf, std.mem.sliceTo(&data.name, 0))];
+        if (data.attributes & FILE_ATTRIBUTE_DIRECTORY == 0 and std.ascii.endsWithIgnoreCase(name, suffix)) f(context, name);
+        if (FindNextFileW(find, &data) == .FALSE) return;
+    }
+}
+
+pub const newline = "\r\n";
+
+pub const Output = struct {
+    handle: HANDLE,
+
+    extern "kernel32" fn GetStdHandle(which: u32) callconv(.winapi) ?HANDLE;
+
+    /// Starts over if the file is longer than `max`.
+    pub fn append(path: [:0]const u8, max: usize) ?Output {
+        // FILE_APPEND_DATA alone, so every write goes to the end. GENERIC_WRITE
+        // would include FILE_WRITE_DATA, and writes would start at offset 0.
+        const access = FILE_APPEND_DATA | SYNCHRONIZE;
+        const share = FILE_SHARE_READ | FILE_SHARE_WRITE;
+        const f = openFile(path, access, share, OPEN_ALWAYS) orelse return null;
+        var size: i64 = 0;
+        if (GetFileSizeEx(f, &size) == .FALSE or size <= max) return .{ .handle = f };
+        _ = CloseHandle(f);
+        return .{ .handle = openFile(path, access, share, CREATE_ALWAYS) orelse return null };
+    }
+
+    pub fn stderr() ?Output {
+        const STD_ERROR_HANDLE: u32 = @bitCast(@as(i32, -12));
+        const h = GetStdHandle(STD_ERROR_HANDLE) orelse return null;
+        return if (h == INVALID) null else .{ .handle = h };
+    }
+
+    pub fn write(o: Output, data: []const u8) void {
+        var written: u32 = 0;
+        _ = WriteFile(o.handle, data.ptr, @intCast(data.len), &written, null);
+    }
+
+    pub fn close(o: Output) void {
+        _ = CloseHandle(o.handle);
+    }
+};
+
+const SystemTime = extern struct { year: u16, month: u16, weekday: u16, day: u16, hour: u16, minute: u16, second: u16, ms: u16 };
+extern "kernel32" fn GetLocalTime(t: *SystemTime) callconv(.winapi) void;
+extern "kernel32" fn GetTickCount64() callconv(.winapi) u64;
+extern "kernel32" fn QueryPerformanceCounter(count: *i64) callconv(.winapi) BOOL;
+extern "kernel32" fn QueryPerformanceFrequency(freq: *i64) callconv(.winapi) BOOL;
+
+pub fn localTime() os.Time {
+    var t: SystemTime = undefined;
+    GetLocalTime(&t);
+    return .{ .hour = t.hour, .minute = t.minute, .second = t.second, .ms = t.ms };
+}
+
+pub fn now() u64 {
+    return GetTickCount64();
+}
+
+pub fn nowMicros() u64 {
+    var count: i64 = 0;
+    var per_second: i64 = 0;
+    _ = QueryPerformanceCounter(&count);
+    _ = QueryPerformanceFrequency(&per_second);
+    return @intCast(@divTrunc(@as(i128, count) * 1_000_000, @max(per_second, 1)));
+}
+
+extern "kernel32" fn GetEnvironmentVariableW(name: [*:0]const u16, buf: ?[*]u16, size: u32) callconv(.winapi) u32;
+extern "kernel32" fn SetEnvironmentVariableW(name: [*:0]const u16, value: Str) callconv(.winapi) BOOL;
+
+pub fn hasEnv(name: [:0]const u8) bool {
+    var w: Wide = undefined;
+    return GetEnvironmentVariableW(w.of(name) orelse return false, null, 0) != 0;
+}
+
+pub fn setEnv(name: [:0]const u8, value: ?[:0]const u8) void {
+    var n: Wide = undefined;
+    var v: Wide = undefined;
+    _ = SetEnvironmentVariableW(n.of(name) orelse return, if (value) |s| v.of(s) orelse return else null);
+}
+
+pub const library_suffix = ".dll";
+pub const program_suffix = ".exe";
+
+pub const Library = struct {
+    module: *anyopaque,
+
+    extern "kernel32" fn LoadLibraryW(name: [*:0]const u16) callconv(.winapi) ?*anyopaque;
+    extern "kernel32" fn FreeLibrary(module: *anyopaque) callconv(.winapi) BOOL;
+
+    pub fn open(path: [:0]const u8) ?Library {
+        var w: Wide = undefined;
+        return .{ .module = LoadLibraryW(w.of(path) orelse return null) orelse return null };
+    }
+
+    pub fn symbol(l: Library, name: [:0]const u8) ?*const anyopaque {
+        return GetProcAddress(l.module, name);
+    }
+
+    pub fn close(l: Library) void {
+        _ = FreeLibrary(l.module);
+    }
+};
+
+const MemoryBasicInformation = extern struct {
+    base: usize,
+    allocation_base: usize,
+    allocation_protect: u32,
+    partition_id: u16,
+    region_size: usize,
+    state: u32,
+    protect: u32,
+    kind: u32,
+};
+extern "kernel32" fn VirtualQuery(address: ?*const anyopaque, info: *MemoryBasicInformation, len: usize) callconv(.winapi) usize;
+extern "kernel32" fn VirtualProtect(addr: *anyopaque, size: usize, new: u32, old: *u32) callconv(.winapi) BOOL;
+
+const MEM_COMMIT = 0x1000;
+const PAGE_NOACCESS = 0x01;
+const PAGE_READWRITE = 0x04;
+const PAGE_GUARD = 0x100;
+
+/// The one region that holds all of [p, p+len).
+fn query(p: usize, len: usize) ?MemoryBasicInformation {
+    var info: MemoryBasicInformation = undefined;
+    if (VirtualQuery(@ptrFromInt(p), &info, @sizeOf(MemoryBasicInformation)) == 0) return null;
+    return if (info.state == MEM_COMMIT and p + len <= info.base + info.region_size) info else null;
+}
+
+pub fn readableRegion(p: usize, len: usize) ?os.Region {
+    const info = query(p, len) orelse return null;
+    if (info.protect & (PAGE_NOACCESS | PAGE_GUARD) != 0 or info.protect == 0) return null;
+    return .{ .start = info.base, .end = info.base + info.region_size };
+}
+
+pub fn writable(p: usize, len: usize) bool {
+    const info = query(p, len) orelse return false;
+    return info.protect == PAGE_READWRITE;
+}
+
+pub fn writeConstant(p: usize, bytes: []const u8) bool {
+    var protect: u32 = 0;
+    const at: [*]u8 = @ptrFromInt(p);
+    if (VirtualProtect(at, bytes.len, PAGE_READWRITE, &protect) == .FALSE) return false;
+    @memcpy(at, bytes);
+    _ = VirtualProtect(at, bytes.len, protect, &protect);
+    return true;
+}
+
+pub fn exeBase() usize {
+    return @intFromPtr(GetModuleHandleW(null));
+}
+
+extern "shell32" fn ShellExecuteW(hwnd: HWND, op: Str, file: [*:0]const u16, params: Str, dir: Str, show: c_int) callconv(.winapi) usize;
+extern "kernel32" fn GetCurrentProcessId() callconv(.winapi) u32;
+extern "kernel32" fn CreateProcessW(app: Str, cmdline: ?[*:0]u16, pa: ?*anyopaque, ta: ?*anyopaque, inherit: BOOL, flags: u32, env: ?*anyopaque, cwd: Str, si: *std.os.windows.STARTUPINFOW, pi: *[4]usize) callconv(.winapi) BOOL;
+extern "kernel32" fn ExitProcess(code: u32) callconv(.winapi) noreturn;
+
+pub fn show(path: [:0]const u8) bool {
+    const SW_SHOWNORMAL = 1;
+    var w: Wide = undefined;
+    // Above 32 is success.
+    return ShellExecuteW(null, L("open"), w.of(path) orelse return false, null, null, SW_SHOWNORMAL) > 32;
+}
+
+pub fn processId() u32 {
+    return GetCurrentProcessId();
+}
+
+pub fn start(path: [:0]const u8) bool {
+    var w: Wide = undefined;
+    var si = std.mem.zeroes(std.os.windows.STARTUPINFOW);
+    si.cb = @sizeOf(std.os.windows.STARTUPINFOW);
+    var pi: [4]usize = undefined;
+    if (CreateProcessW(w.of(path) orelse return false, null, null, null, .FALSE, 0, null, null, &si, &pi) == .FALSE) return false;
+    _ = CloseHandle(@ptrFromInt(pi[0]));
+    _ = CloseHandle(@ptrFromInt(pi[1]));
+    return true;
+}
+
+pub fn exit() noreturn {
+    ExitProcess(0);
+}
+
+/// A message-only window: GPUI's message loop (GetMessage for every window of
+/// the thread, then DispatchMessage) calls its window procedure.
+pub const Loop = struct {
+    window: usize,
+
+    pub const needs_turns = false;
+
+    const WndProc = *const fn (usize, u32, usize, isize) callconv(.winapi) isize;
+    const WndClass = extern struct {
+        style: u32 = 0,
+        proc: WndProc,
+        cls_extra: c_int = 0,
+        wnd_extra: c_int = 0,
+        instance: ?*anyopaque,
+        icon: usize = 0,
+        cursor: usize = 0,
+        background: usize = 0,
+        menu: Str = null,
+        name: [*:0]const u16,
+    };
+    extern "user32" fn RegisterClassW(class: *const WndClass) callconv(.winapi) u16;
+    extern "user32" fn CreateWindowExW(ex: u32, class: [*:0]const u16, name: Str, style: u32, x: c_int, y: c_int, w: c_int, h: c_int, parent: isize, menu: usize, instance: ?*anyopaque, param: usize) callconv(.winapi) usize;
+    extern "user32" fn DefWindowProcW(usize, u32, usize, isize) callconv(.winapi) isize;
+    extern "user32" fn PostMessageW(usize, u32, usize, isize) callconv(.winapi) BOOL;
+    extern "user32" fn SetTimer(usize, id: usize, ms: u32, proc: usize) callconv(.winapi) usize;
+    extern "user32" fn KillTimer(usize, id: usize) callconv(.winapi) BOOL;
+    extern "user32" fn DestroyWindow(usize) callconv(.winapi) BOOL;
+
+    const HWND_MESSAGE = -3;
+    const WM_TIMER = 0x113;
+    const WM_APP = 0x8000;
+
+    /// `woken` runs after each `wake`, `rang` when a timer is up.
+    pub fn open(comptime woken: fn () void, comptime rang: fn (id: usize) void) ?Loop {
+        const Proc = struct {
+            fn proc(h: usize, msg: u32, w: usize, l: isize) callconv(.winapi) isize {
+                switch (msg) {
+                    WM_APP => woken(),
+                    WM_TIMER => {
+                        _ = KillTimer(h, w);
+                        rang(w);
+                    },
+                    else => return DefWindowProcW(h, msg, w, l),
+                }
+                return 0;
+            }
+        };
+        // Our DLL, not the exe: a reloaded core registers the class again, and
+        // with the same instance it would get the old one's procedure.
+        const class: WndClass = .{ .proc = &Proc.proc, .instance = self(), .name = L("WoycordUiThread") };
+        _ = RegisterClassW(&class);
+        const h = CreateWindowExW(0, class.name, null, 0, 0, 0, 0, 0, HWND_MESSAGE, 0, class.instance, 0);
+        return if (h == 0) null else .{ .window = h };
+    }
+
+    /// Also drops its timers.
+    pub fn close(l: Loop) void {
+        _ = DestroyWindow(l.window);
+    }
+
+    /// From any thread.
+    pub fn wake(l: Loop) void {
+        _ = PostMessageW(l.window, WM_APP, 0, 0);
+    }
+
+    /// Rings once. `id` isn't 0.
+    pub fn timer(l: Loop, id: usize, ms: u32) bool {
+        return SetTimer(l.window, id, ms, 0) != 0;
+    }
+};
 
 test "TASKDIALOGCONFIG as commctrl.h lays it out" {
     try std.testing.expectEqual(160, @sizeOf(TaskDialogConfig));

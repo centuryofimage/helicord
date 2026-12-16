@@ -41,9 +41,10 @@ pub fn get(name: []const u8) ?Slot {
 }
 
 test "every slot in the shipped build files parses" {
-    for (&builds.known) |*b| {
+    for (&builds.known) |*k| {
+        if (k.build.missing("slots") != null) continue;
         inline for (names) |name| {
-            const s = @field(b.slots, name);
+            const s = @field(k.build.slots, name);
             var buf: [16]watch.Step = undefined;
             try std.testing.expect(watch.Selector.parseRuntime(s.selector, &buf) != null);
             try std.testing.expect(std.meta.stringToEnum(Place, s.at) != null);

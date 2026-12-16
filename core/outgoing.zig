@@ -27,12 +27,14 @@ var text_check: offsets.Check = .{ .entry = "client.message_text", .without = "p
 pub fn start(b: *const builds.Build, at: *const fn (u64) usize, p: Plugins) void {
     plugins = p;
     text_off = b.client.message_text.value;
-    const target = at(b.client.typed.va);
-    typed = @ptrFromInt(target);
-    if (hook.replace(target, @ptrCast(&onTyped))) |original| {
-        typed = @ptrFromInt(original);
-    } else |_| log.info("outgoing: could not hook client.typed, typing can't be hidden", .{});
-    hook.attach(at(b.client.send.va), Send) catch
+    if (b.client.typed.known()) {
+        const target = at(b.client.typed.va);
+        typed = @ptrFromInt(target);
+        if (hook.replace(target, @ptrCast(&onTyped))) |original| {
+            typed = @ptrFromInt(original);
+        } else |_| log.info("outgoing: could not hook client.typed, typing can't be hidden", .{});
+    }
+    if (b.client.send.known()) hook.attach(at(b.client.send.va), Send) catch
         log.info("outgoing: could not hook client.send, plugins can't change messages", .{});
 }
 
