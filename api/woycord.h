@@ -14,7 +14,10 @@
  * working across Discord updates.
  *
  * Threads: start() runs while Discord is starting, before its UI exists. Every
- * other callback runs on Discord's UI thread, so a plugin needs no locks.
+ * callback that gets the API table runs on Discord's UI thread, so a plugin
+ * needs no locks. edit_event and edit_message don't get it: they run on
+ * Discord's own threads. Called from any other thread, the API's functions do
+ * nothing and log that, except log, now_ms and theme_color.
  * Don't keep a WoyDraw or a WoyEvent past the callback that got it.
  */
 #ifndef WOYCORD_H

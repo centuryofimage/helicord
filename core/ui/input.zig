@@ -23,6 +23,9 @@ const log = @import("../log.zig");
 const mem = @import("../mem.zig");
 const offsets = @import("../offsets.zig");
 const inspect = @import("inspect.zig");
+const thread = @import("../thread.zig");
+
+const Ui = thread.Ui;
 
 const pos_move = 4;
 const pos_button = 8;
@@ -48,9 +51,9 @@ pub const Kind = enum { move, down, up };
 /// then the window is redrawn (`Window::refresh`, which also skips GPUI's
 /// view caches; without it a settings page stays as it was).
 pub const Listener = struct {
-    mouse: *const fn (kind: Kind, at: [2]f32) bool,
+    mouse: *const fn (on_ui: Ui, kind: Kind, at: [2]f32) bool,
     /// A key press. `taken` says ours used it, and then Discord doesn't see it.
-    key: ?*const fn (k: Key) KeyResult = null,
+    key: ?*const fn (on_ui: Ui, k: Key) KeyResult = null,
 };
 pub const KeyResult = struct { taken: bool = false, changed: bool = false };
 
@@ -69,7 +72,7 @@ const key_name = 8;
 const key_text = 0x20;
 const key_mods = 0x38;
 
-fn keyPressed(event: usize) void {
+fn keyPressed(on_ui: Ui, event: usize) void {
     const words: [*]usize = @ptrFromInt(event);
     const name = words[key_name / 8 ..][0..3];
     const typed = words[key_text / 8 ..][0..3];
@@ -85,7 +88,7 @@ fn keyPressed(event: usize) void {
     };
     var taken = false;
     for (listeners[0..listener_count]) |l| {
-        const r = (l.key orelse continue)(k);
+        const r = (l.key orelse continue)(on_ui, k);
         taken = taken or r.taken;
         current.changed = current.changed or r.changed;
     }
@@ -127,7 +130,7 @@ var window: usize = 0;
 /// Redraw the window. Not while GPUI draws. Timers and gateway events call
 /// this long after the last input event, so check that the window we know is
 /// still one: its text system is the one every window shares.
-pub fn redraw() void {
+pub fn redraw(_: Ui) void {
     const w = if (window != 0) window else @intFromPtr(@import("text.zig").window orelse return);
     if (@import("text.zig").isWindow(w)) refresh_fn(w);
 }
@@ -136,12 +139,12 @@ pub fn knownWindow() usize {
     return if (window != 0) window else @intFromPtr(@import("text.zig").window orelse return 0);
 }
 
-pub fn adopt(w: usize) void {
+pub fn adopt(_: Ui, w: usize) void {
     window = w;
 }
 
 /// For a window known to be open, before our text has met it.
-pub fn refreshNow() void {
+pub fn refreshNow(_: Ui) void {
     if (window != 0) refresh_fn(window);
 }
 
@@ -191,19 +194,21 @@ fn readPos(event: usize, off: usize) [2]f32 {
     return p.*;
 }
 
-/// The event being dispatched, read on entry (UI thread only; dispatch_event
+/// The event being dispatched, read on entry (dispatch_event
 /// doesn't nest for mouse events).
 var current: struct { kind: ?Kind = null, at: [2]f32 = .{ 0, 0 }, inspect: bool = false, changed: bool = false } = .{};
 
 const Hooks = struct {
-    pub fn enter(c: hook.Context) void {
+    pub const thread: hook.Thread = .ui;
+
+    pub fn enter(on_ui: Ui, c: hook.Context) void {
         window = c.arg(0);
         const event = c.arg(1);
         const tag = @as(*const u32, @ptrFromInt(event)).*;
         current = .{};
         tags.saw(tag == tag_move);
         if (tag == tag_key) {
-            keyPressed(event);
+            keyPressed(on_ui, event);
         } else if (tag == tag_move) {
             current = .{ .kind = .move, .at = readPos(event, pos_move) };
         } else if (tag == tag_down or tag == tag_up) {
@@ -216,7 +221,7 @@ const Hooks = struct {
         }
     }
 
-    pub fn leave(_: hook.Context) void {
+    pub fn leave(on_ui: Ui, _: hook.Context) void {
         const e = current;
         current = .{};
         const kind = e.kind orelse {
@@ -226,7 +231,7 @@ const Hooks = struct {
         mouse = e.at;
         inspect.poll(e.at);
         var changed = e.inspect and inspect.arm();
-        for (listeners[0..listener_count]) |l| changed = l.mouse(kind, e.at) or changed;
+        for (listeners[0..listener_count]) |l| changed = l.mouse(on_ui, kind, e.at) or changed;
         // The event is handled and no frame is being drawn.
         if (changed) refresh_fn(window);
     }

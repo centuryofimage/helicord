@@ -5,11 +5,12 @@
 //! so each plugin's options sit next to its `enabled`. The parsed tree is
 //! kept, and entries of plugins that aren't loaded are written back as they were.
 //!
-//! UI thread only, apart from `load`, which runs before Discord does.
+//! `set` writes the whole tree back, so reading and writing are for one thread.
 
 const std = @import("std");
 const files = @import("files.zig");
 const log = @import("log.zig");
+const thread = @import("thread.zig");
 const json = std.json;
 
 const file_name = "settings.json";
@@ -41,7 +42,7 @@ fn parse(text: []const u8) !void {
     root = v;
 }
 
-pub fn get(plugin: []const u8, key: []const u8) ?json.Value {
+pub fn get(_: thread.Ui, plugin: []const u8, key: []const u8) ?json.Value {
     const plugins = root.object.get("plugins") orelse return null;
     if (plugins != .object) return null;
     const p = plugins.object.get(plugin) orelse return null;
@@ -49,23 +50,23 @@ pub fn get(plugin: []const u8, key: []const u8) ?json.Value {
     return p.object.get(key);
 }
 
-pub fn getBool(plugin: []const u8, key: []const u8) ?bool {
-    const v = get(plugin, key) orelse return null;
+pub fn getBool(on_ui: thread.Ui, plugin: []const u8, key: []const u8) ?bool {
+    const v = get(on_ui, plugin, key) orelse return null;
     return if (v == .bool) v.bool else null;
 }
 
-pub fn getInt(plugin: []const u8, key: []const u8) ?i64 {
-    const v = get(plugin, key) orelse return null;
+pub fn getInt(on_ui: thread.Ui, plugin: []const u8, key: []const u8) ?i64 {
+    const v = get(on_ui, plugin, key) orelse return null;
     return if (v == .integer) v.integer else null;
 }
 
-pub fn getString(plugin: []const u8, key: []const u8) ?[]const u8 {
-    const v = get(plugin, key) orelse return null;
+pub fn getString(on_ui: thread.Ui, plugin: []const u8, key: []const u8) ?[]const u8 {
+    const v = get(on_ui, plugin, key) orelse return null;
     return if (v == .string) v.string else null;
 }
 
 /// Set and save. Strings are copied.
-pub fn set(plugin: []const u8, key: []const u8, value: json.Value) void {
+pub fn set(_: thread.Ui, plugin: []const u8, key: []const u8, value: json.Value) void {
     put(plugin, key, value) catch {
         log.info("config: out of memory, {s}.{s} not saved", .{ plugin, key });
         return;
@@ -101,6 +102,7 @@ fn save() void {
 
 test "set and read back, keeping unknown plugins" {
     defer root = .{ .object = .empty };
+    const on_ui = thread.forTest();
     try parse("{\"plugins\":{\"Gone\":{\"enabled\":true,\"x\":[1,2]}}}");
     try put("MemberCount", "enabled", .{ .bool = true });
     try put("MemberCount", "mode", .{ .integer = 2 });
@@ -109,9 +111,9 @@ test "set and read back, keeping unknown plugins" {
     const text = try json.Stringify.valueAlloc(std.testing.allocator, root, .{});
     defer std.testing.allocator.free(text);
     try parse(text);
-    try std.testing.expectEqual(true, getBool("MemberCount", "enabled").?);
-    try std.testing.expectEqual(3, getInt("MemberCount", "mode").?);
-    try std.testing.expectEqualStrings("a\"b", getString("TextReplace", "rule").?);
-    try std.testing.expectEqual(2, get("Gone", "x").?.array.items.len);
-    try std.testing.expectEqual(null, getBool("MemberCount", "mode"));
+    try std.testing.expectEqual(true, getBool(on_ui, "MemberCount", "enabled").?);
+    try std.testing.expectEqual(3, getInt(on_ui, "MemberCount", "mode").?);
+    try std.testing.expectEqualStrings("a\"b", getString(on_ui, "TextReplace", "rule").?);
+    try std.testing.expectEqual(2, get(on_ui, "Gone", "x").?.array.items.len);
+    try std.testing.expectEqual(null, getBool(on_ui, "MemberCount", "mode"));
 }

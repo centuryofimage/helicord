@@ -9,6 +9,7 @@
 //! loaded: two interceptors patching one function will fight.
 
 const std = @import("std");
+const thread = @import("thread.zig");
 
 pub const Error = error{ AttachFailed, ReplaceFailed };
 
@@ -66,15 +67,28 @@ pub fn init() void {
     interceptor = gum.gum_interceptor_obtain();
 }
 
-/// Run `Hooks.enter(Context)` when `target` is called and `Hooks.leave(Context)`
-/// when it returns; either may be left out. `target` is an absolute address.
+/// Where a hooked function is called from. `.any` is the safe answer.
+pub const Thread = enum { ui, any };
+
+/// Run `Hooks.enter` when `target` is called and `Hooks.leave` when it
+/// returns; either may be left out. `target` is an absolute address.
+///
+/// `Hooks.thread` says where Discord calls it. On the UI thread the two get
+/// `(thread.Ui, Context)`, and don't run if it turns out to be another one;
+/// with `.any` they get only the Context, so they can't touch UI state.
 pub fn attach(target: usize, comptime Hooks: type) Error!void {
     const Adapt = struct {
         fn enter(raw: *gum.InvocationContext, _: ?*anyopaque) callconv(.c) void {
-            Hooks.enter(.{ .raw = raw });
+            call(Hooks.enter, .{ .raw = raw });
         }
         fn leave(raw: *gum.InvocationContext, _: ?*anyopaque) callconv(.c) void {
-            Hooks.leave(.{ .raw = raw });
+            call(Hooks.leave, .{ .raw = raw });
+        }
+        fn call(comptime f: anytype, c: Context) void {
+            switch (@as(Thread, Hooks.thread)) {
+                .ui => f(thread.enter(@typeName(Hooks)) orelse return, c),
+                .any => f(c),
+            }
         }
     };
     const on_enter: ?gum.Callback = if (@hasDecl(Hooks, "enter")) &Adapt.enter else null;
@@ -94,7 +108,8 @@ pub fn attach(target: usize, comptime Hooks: type) Error!void {
 }
 
 /// Make calls to `target` run `replacement` instead, a function with the same
-/// signature. Returns the address that runs the original.
+/// signature. Returns the address that runs the original. A replacement that
+/// needs UI state asks `thread.enter` itself.
 pub fn replace(target: usize, replacement: *const anyopaque) Error!usize {
     const ic = interceptor orelse return error.ReplaceFailed;
     if (replaced_count == replaced.len) return error.ReplaceFailed;

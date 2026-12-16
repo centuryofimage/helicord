@@ -12,7 +12,9 @@ const input = @import("input.zig");
 const ui = @import("mu.zig");
 const w = @import("widgets.zig");
 const pages = @import("pages.zig");
+const thread = @import("../thread.zig");
 const mu = ui.mu;
+const Ui = thread.Ui;
 
 pub var panel: Panel = .{};
 
@@ -28,7 +30,7 @@ pub const Panel = struct {
         if (!started) {
             started = true;
             ui.init();
-            _ = settle();
+            if (thread.enter("panel.size")) |on_ui| _ = settle(on_ui);
         }
         return .{ width, @floatFromInt(height) };
     }
@@ -46,10 +48,10 @@ pub const Panel = struct {
 /// Runs frames until the drawing and the height stop changing (microui
 /// takes a frame to see which container is under the cursor). True if the
 /// drawing changed.
-pub fn settle() bool {
+pub fn settle(on_ui: Ui) bool {
     var changed = false;
     for (0..4) |_| {
-        const drawn = ui.frame(build);
+        const drawn = ui.frame(on_ui, build);
         const h = root.content_size.y;
         const grew = h != height;
         height = h;
@@ -66,7 +68,7 @@ var inside = false;
 
 pub const listener: input.Listener = .{ .mouse = &mouse, .key = &key };
 
-fn mouse(kind: input.Kind, at: [2]f32) bool {
+fn mouse(on_ui: Ui, kind: input.Kind, at: [2]f32) bool {
     const now = if (hitbox) |id| input.hovered(id) else false;
     // A press outside the panel ends typing, so later keys are Discord's.
     if (kind == .down and !now) w.focused = null;
@@ -81,19 +83,19 @@ fn mouse(kind: input.Kind, at: [2]f32) bool {
         .down => if (now) mu.mu_input_mousedown(&ui.ctx, x, y, mu.MU_MOUSE_LEFT) else return false,
         .up => mu.mu_input_mouseup(&ui.ctx, x, y, mu.MU_MOUSE_LEFT),
     }
-    return settle();
+    return settle(on_ui);
 }
 
-fn key(k: input.Key) input.KeyResult {
+fn key(on_ui: Ui, k: input.Key) input.KeyResult {
     const use = w.typeKey(k.name, k.text, k.control, k.alt);
-    if (use.edited) pages.edited();
-    return .{ .taken = use.taken, .changed = use.edited and settle() };
+    if (use.edited) pages.edited(on_ui);
+    return .{ .taken = use.taken, .changed = use.edited and settle(on_ui) };
 }
 
 /// The panel's container, for its content height.
 var root: *mu.mu_Container = undefined;
 
-fn build(c: *mu.mu_Context) void {
+fn build(on_ui: Ui, c: *mu.mu_Context) void {
     // Inset by the padding, so the content starts at (0, 0).
     root = mu.mu_get_container(c, "woycord");
     const pad = c.style.*.padding;
@@ -101,5 +103,5 @@ fn build(c: *mu.mu_Context) void {
     const opt = mu.MU_OPT_NOTITLE | mu.MU_OPT_NORESIZE | mu.MU_OPT_NOSCROLL | mu.MU_OPT_NOCLOSE | mu.MU_OPT_NOFRAME;
     if (mu.mu_begin_window_ex(c, "woycord", root.rect, opt) == 0) return;
     defer mu.mu_end_window(c);
-    pages.build(c);
+    pages.build(on_ui, c);
 }

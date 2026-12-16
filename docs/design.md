@@ -111,6 +111,21 @@ changed, so actions never run mid-frame and cached views can replay our last pai
 text through the same shaping, so its layout matches what's drawn. Key presses go to the text field
 that has focus, and Discord doesn't see the ones it uses.
 
+## Threads
+
+Nearly all our state belongs to Discord's UI thread and has no locks. `core/thread.zig` makes that a
+matter of types: a function that touches such state takes a `thread.Ui`, and only `thread.enter` hands
+one out, after checking the thread. A worker hook has none to pass, so calling one of these from there
+doesn't compile.
+
+- Each hook says which thread Discord calls it on (`pub const thread: hook.Thread`). `.ui` hooks get
+  a Ui; if Discord calls one from another thread after all, it's skipped and the log says so.
+- The UI thread is the first one a `.ui` hook runs on. The log names it (`ui thread:`).
+- `core/plugins.zig` makes the plugin API from two lists: functions that need a Ui, checked on every
+  call, and the few that work anywhere. Adding one to `woycord.h` without choosing doesn't compile.
+
+Two things it can't stop: keeping a Ui in a global, and touching another file's `pub var` directly.
+
 ## Resolving addresses per build
 
 There's no PDB, so every address we use is found again for each build. In order of preference:

@@ -16,6 +16,7 @@ const log = @import("log.zig");
 const hook = @import("hook.zig");
 const events = @import("events.zig");
 const ui_thread = @import("ui_thread.zig");
+const thread = @import("thread.zig");
 const user_settings = @import("user_settings.zig");
 const settings_page = @import("ui/settings_page.zig");
 const input = @import("ui/input.zig");
@@ -52,7 +53,7 @@ pub const version_now = 1;
 const ReloadFn = *const fn (*const Handover) callconv(.winapi) u32;
 
 /// From a timer. True if this core was replaced, and must do nothing more.
-pub fn check() bool {
+pub fn check(on_ui: thread.Ui) bool {
     const text = files.read(gpa, request_file, 100) orelse return false;
     defer gpa.free(text);
     files.remove(request_file);
@@ -76,16 +77,16 @@ pub fn check() bool {
     log.info("reload: handing over to {s}", .{name});
     hook.detachAll();
     settings_page.undo();
-    ui_thread.stop();
-    const past = events.past(gpa) catch &.{};
+    ui_thread.stop(on_ui);
+    const past = events.past(on_ui, gpa) catch &.{};
     defer gpa.free(past);
     const rc = next(&.{
-        .client = user_settings.release(),
+        .client = user_settings.release(on_ui),
         .window = input.knownWindow(),
         .events = past.ptr,
         .event_count = past.len,
     });
     if (rc != 0) log.info("reload: the new core failed ({d}); woycord is off until Discord restarts", .{rc});
-    events.forgetPast();
+    events.forgetPast(on_ui);
     return true;
 }

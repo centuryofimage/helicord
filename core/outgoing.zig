@@ -6,6 +6,7 @@ const hook = @import("hook.zig");
 const log = @import("log.zig");
 const mem = @import("mem.zig");
 const offsets = @import("offsets.zig");
+const thread = @import("thread.zig");
 
 /// `typed(&client, _, channel, text, text_len, _)`: you typed in a channel.
 /// It decides whether the typing request is due and sends it, nothing else,
@@ -13,7 +14,7 @@ const offsets = @import("offsets.zig");
 const Typed = fn (client: usize, a1: usize, channel: u64, text: usize, text_len: usize, a5: usize) callconv(.c) usize;
 
 pub const Plugins = struct {
-    hides_typing: *const fn (channel: u64) bool,
+    hides_typing: *const fn (on_ui: thread.Ui, channel: u64) bool,
     /// Returns the new length, at most the old one. On a worker thread.
     edit_message: *const fn (text: []u8) usize,
 };
@@ -36,13 +37,15 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize, p: Plugins) void
 }
 
 fn onTyped(client: usize, a1: usize, channel: u64, text: usize, text_len: usize, a5: usize) callconv(.c) usize {
-    if (plugins.hides_typing(channel)) return 0;
+    if (thread.enter("client.typed")) |on_ui| if (plugins.hides_typing(on_ui, channel)) return 0;
     return typed(client, a1, channel, text, text_len, a5);
 }
 
 /// `send(out, &client, &message, _)`, on a worker thread. Nobody else has the
 /// message yet, so its text can be changed in place.
 const Send = struct {
+    pub const thread: hook.Thread = .any;
+
     pub fn enter(c: hook.Context) void {
         mem.forget();
         const string = c.arg(2) +% text_off;

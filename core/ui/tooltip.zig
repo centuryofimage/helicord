@@ -10,6 +10,7 @@ const ui = @import("mu.zig");
 const slots = @import("../slots.zig");
 const watch = @import("../watch.zig");
 const log = @import("../log.zig");
+const thread = @import("../thread.zig");
 
 /// What to show, and the box in the window it's about.
 pub const Tip = struct { text: []const u8, about: element.Bounds };
@@ -17,10 +18,10 @@ pub const Tip = struct { text: []const u8, about: element.Bounds };
 var ask: *const fn (at: [2]f32) ?Tip = undefined;
 
 /// `current` is asked on every frame, with the cursor's position.
-pub fn start(current: *const fn (at: [2]f32) ?Tip) void {
+pub fn start(on_ui: thread.Ui, current: *const fn (at: [2]f32) ?Tip) void {
     ask = current;
     const slot = slots.get("window") orelse return;
-    _ = watch.add(.{ .selector = slot.selector, .add = .{ .element = element.any(Bubble, &bubble) }, .prepend = slot.first });
+    _ = watch.add(on_ui, .{ .selector = slot.selector, .add = .{ .element = element.any(Bubble, &bubble) }, .prepend = slot.first });
 }
 
 const pad_x = 12;

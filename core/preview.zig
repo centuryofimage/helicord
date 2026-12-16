@@ -8,6 +8,7 @@
 const std = @import("std");
 const builds = @import("builds.zig");
 const slots = @import("slots.zig");
+const thread = @import("thread.zig");
 const plugins = @import("plugins.zig");
 const ui = @import("ui/mu.zig");
 const panel = @import("ui/panel.zig");
@@ -47,8 +48,9 @@ pub fn main(init: std.process.Init) !void {
     slots.init(&builds.known[0]);
     pages.client_version = "preview";
     pages.discord_build = builds.known[0].build.version;
-    plugins.startAll();
-    pages.showForPreview(if (args.len > 2) args[2] else "");
+    const on_ui = thread.starting();
+    plugins.startAll(on_ui);
+    pages.showForPreview(on_ui, if (args.len > 2) args[2] else "");
     const size = panel.panel.size();
 
     var out: std.Io.Writer.Allocating = .init(gpa);

@@ -8,6 +8,7 @@
 
 const std = @import("std");
 const log = @import("log.zig");
+const thread = @import("thread.zig");
 
 const WCHAR = u16;
 const BOOL = std.os.windows.BOOL;
@@ -42,15 +43,15 @@ const WM_APP = 0x8000;
 var hwnd: std.atomic.Value(HWND) = .init(0);
 var tried = false;
 /// Called for each `post`, on the UI thread.
-var on_post: ?*const fn () void = null;
+var on_post: ?*const fn (thread.Ui) void = null;
 
-pub fn init(posted: *const fn () void) void {
+pub fn init(posted: *const fn (thread.Ui) void) void {
     on_post = posted;
 }
 
-/// Make the window. From a hook that runs on the UI thread; cheap after the
+/// Make the window, which belongs to the thread that makes it. Cheap after the
 /// first call.
-pub fn ensure() void {
+pub fn ensure(_: thread.Ui) void {
     if (tried) return;
     tried = true;
     // Our DLL, not the exe: a reloaded core registers the class again, and
@@ -76,8 +77,8 @@ pub fn now() u64 {
     return GetTickCount64();
 }
 
-/// Take the window and its timers down. UI thread only; also from a timer.
-pub fn stop() void {
+/// Take the window and its timers down. Also from a timer.
+pub fn stop(_: thread.Ui) void {
     const h = hwnd.swap(0, .acq_rel);
     if (h != 0) _ = DestroyWindow(h);
     tried = true;
@@ -89,11 +90,12 @@ pub fn post() void {
     if (h != 0) _ = PostMessageW(h, WM_APP, 0, 0);
 }
 
-const Timer = struct { run: ?*const fn (ctx: usize, user: ?*anyopaque) void = null, ctx: usize = 0, user: ?*anyopaque = null };
+const TimerFn = *const fn (on_ui: thread.Ui, ctx: usize, user: ?*anyopaque) void;
+const Timer = struct { run: ?TimerFn = null, ctx: usize = 0, user: ?*anyopaque = null };
 var timers: [64]Timer = @splat(.{});
 
-/// Run `f` once after `ms`. UI thread only. False when there's no room.
-pub fn after(ms: u32, ctx: usize, user: ?*anyopaque, f: *const fn (ctx: usize, user: ?*anyopaque) void) bool {
+/// Run `f` once after `ms`. False when there's no room.
+pub fn after(_: thread.Ui, ms: u32, ctx: usize, user: ?*anyopaque, f: TimerFn) bool {
     const h = hwnd.load(.acquire);
     if (h == 0) return false;
     for (&timers, 1..) |*t, id| {
@@ -107,13 +109,13 @@ pub fn after(ms: u32, ctx: usize, user: ?*anyopaque, f: *const fn (ctx: usize, u
 
 fn proc(h: HWND, msg: u32, w: usize, l: isize) callconv(.winapi) isize {
     switch (msg) {
-        WM_APP => if (on_post) |f| f(),
+        WM_APP => if (on_post) |f| f(thread.enter("ui_thread.post") orelse return 0),
         WM_TIMER => {
             _ = KillTimer(h, w);
             if (w == 0 or w > timers.len) return 0;
             const t = timers[w - 1];
             timers[w - 1] = .{};
-            if (t.run) |f| f(t.ctx, t.user);
+            if (t.run) |f| f(thread.enter("ui_thread.after") orelse return 0, t.ctx, t.user);
         },
         else => return DefWindowProcW(h, msg, w, l),
     }

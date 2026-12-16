@@ -31,6 +31,7 @@ const outgoing = @import("outgoing.zig");
 const events = @import("events.zig");
 const reload = @import("reload.zig");
 const ui_thread = @import("ui_thread.zig");
+const thread = @import("thread.zig");
 
 pub const version = @import("version").string;
 
@@ -60,7 +61,8 @@ const SpinLock = struct {
 export fn woycord_init(_: ?*anyopaque) callconv(.winapi) u32 {
     log.open();
     log.info("woycord core starting", .{});
-    return start();
+    defer thread.started();
+    return start(thread.starting());
 }
 
 /// Called by the core this one replaces, on the UI thread between frames
@@ -69,21 +71,21 @@ export fn woycord_reload(from: *const reload.Handover) callconv(.winapi) u32 {
     log.open();
     log.info("woycord core reloading", .{});
     if (from.version != reload.version_now) return 5;
-    user_settings.adopt(from.client);
-    const rc = start();
+    const on_ui = thread.enter("woycord_reload") orelse return 6;
+    user_settings.adopt(on_ui, from.client);
+    const rc = start(on_ui);
     if (rc != 0) return rc;
     // Plugins set timers when they get events, and timers need our window.
-    // This runs on the UI thread, from the old core's timer.
-    ui_thread.ensure();
-    if (from.events) |list| events.replay(list[0..from.event_count]);
+    ui_thread.ensure(on_ui);
+    if (from.events) |list| events.replay(on_ui, list[0..from.event_count]);
     log.info("reload: done, {d} events replayed", .{from.event_count});
     // Every view again, so nothing of the old core's is left on screen.
-    input.adopt(from.window);
-    if (from.window != 0) input.refreshNow();
+    input.adopt(on_ui, from.window);
+    if (from.window != 0) input.refreshNow(on_ui);
     return 0;
 }
 
-fn start() u32 {
+fn start(on_ui: thread.Ui) u32 {
     const b = findBuild() orelse return 2;
     log.info("build {s}", .{b.build.version});
     @import("config.zig").load();
@@ -95,7 +97,7 @@ fn start() u32 {
     hook.init();
     slots.init(b);
     @import("ui/text.zig").init(b, &at);
-    addOwnFeatures();
+    addOwnFeatures(on_ui);
     pages.client_version = version;
     pages.discord_build = b.build.version;
     settings_page.init(b, &at) catch |err| log.info("settings: page not added ({t})", .{err});
@@ -103,7 +105,7 @@ fn start() u32 {
         input.listen(panel.listener);
     } else |err| log.info("input: no mouse input ({t}), the Woycord page won't respond", .{err});
     user_settings.start(b, &at) catch log.info("user settings: could not hook user_settings.state_read", .{});
-    plugins.startAll();
+    plugins.startAll(on_ui);
     events.start(b, &at, &plugins.wantsEvent, &plugins.editsEvent, &plugins.editEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
     outgoing.start(b, &at, .{ .hides_typing = &plugins.hidesTyping, .edit_message = &plugins.editMessage });
     // Last: rules are only added before the watcher runs.
@@ -121,12 +123,12 @@ const version_face: text.Face = .{ .size = 10.5, .weight = 400, .line_height = 1
 var version_line: element.Text = .{ .text = "Woycord " ++ version, .face = &version_face, .color = theme.hsla(0x94959cff) };
 
 /// What the core adds by itself, listed on the Woycord page like plugins.
-fn addOwnFeatures() void {
+fn addOwnFeatures(on_ui: thread.Ui) void {
     const slot = slots.get("settings_footer") orelse return;
     const footer = slot.selector;
     if (plugins.begin("Version line", "Shows the Woycord version under Discord's in the settings footer.")) |i| {
-        _ = watch.add(.{ .selector = footer, .add = .{ .element = element.any(element.Text, &version_line) } });
-        plugins.end(i);
+        _ = watch.add(on_ui, .{ .selector = footer, .add = .{ .element = element.any(element.Text, &version_line) } });
+        plugins.end(on_ui, i);
     }
 }
 
@@ -187,6 +189,7 @@ test {
     _ = a11y;
     _ = builds;
     _ = @import("offsets.zig");
+    _ = thread;
     _ = watch;
     _ = @import("rust.zig");
     _ = @import("ui/font.zig");

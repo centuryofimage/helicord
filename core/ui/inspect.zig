@@ -26,6 +26,7 @@ const watch = @import("../watch.zig");
 const element = @import("element.zig");
 const files = @import("../files.zig");
 const ui_thread = @import("../ui_thread.zig");
+const thread = @import("../thread.zig");
 
 extern "kernel32" fn QueryPerformanceCounter(count: *i64) callconv(.winapi) std.os.windows.BOOL;
 extern "kernel32" fn QueryPerformanceFrequency(freq: *i64) callconv(.winapi) std.os.windows.BOOL;
@@ -81,12 +82,13 @@ fn now() i64 {
 
 const request_file = "inspect.txt";
 var polling = false;
+const Ui = thread.Ui;
 var request: [1024]u8 = undefined;
 var request_len: usize = 0;
 
-fn pollFile(_: usize, _: ?*anyopaque) void {
-    if (@import("../reload.zig").check()) return;
-    polling = ui_thread.after(500, 0, null, &pollFile);
+fn pollFile(on_ui: Ui, _: usize, _: ?*anyopaque) void {
+    if (@import("../reload.zig").check(on_ui)) return;
+    polling = ui_thread.after(on_ui, 500, 0, null, &pollFile);
     if (armed) return;
     const s = files.read(std.heap.smp_allocator, request_file, request.len) orelse return;
     defer std.heap.smp_allocator.free(s);
@@ -94,11 +96,11 @@ fn pollFile(_: usize, _: ?*anyopaque) void {
     request_len = @min(s.len, request.len);
     @memcpy(request[0..request_len], s[0..request_len]);
     if (!arm()) return;
-    @import("input.zig").redraw();
-    _ = ui_thread.after(300, 0, null, &answer);
+    @import("input.zig").redraw(on_ui);
+    _ = ui_thread.after(on_ui, 300, 0, null, &answer);
 }
 
-fn answer(_: usize, _: ?*anyopaque) void {
+fn answer(_: Ui, _: usize, _: ?*anyopaque) void {
     armed = false;
     buildTable();
     var ids = std.mem.tokenizeAny(u8, request[0..request_len], " \r\n");
@@ -168,9 +170,9 @@ fn tick() bool {
 }
 
 /// From the watcher, as a Div starts laying out.
-pub fn divEnter(id: ?[]const u8, index: u32, number: ?u64) void {
-    // The first chance to set a timer: it needs the UI thread.
-    if (enabled and !polling) polling = ui_thread.after(500, 0, null, &pollFile);
+pub fn divEnter(on_ui: Ui, id: ?[]const u8, index: u32, number: ?u64) void {
+    // The first chance to set a timer: it needs a Ui.
+    if (enabled and !polling) polling = ui_thread.after(on_ui, 500, 0, null, &pollFile);
     if (!armed or !tick()) return;
     if (open_depth == open.len) {
         open_depth += 1;
@@ -200,17 +202,19 @@ pub fn divLeave(layout: u64) void {
     if (i != none) recs[i].layout = layout;
 }
 
-threadlocal var bounds_out: usize = 0;
-threadlocal var bounds_layout: u64 = 0;
+var bounds_out: usize = 0;
+var bounds_layout: u64 = 0;
 
 const BoundsHook = struct {
-    pub fn enter(c: hook.Context) void {
+    pub const thread: hook.Thread = .ui;
+
+    pub fn enter(_: Ui, c: hook.Context) void {
         if (!armed or frozen) return;
         bounds_out = c.arg(0);
         bounds_layout = c.arg(2);
     }
 
-    pub fn leave(_: hook.Context) void {
+    pub fn leave(_: Ui, _: hook.Context) void {
         if (!armed or bounds_out == 0) return;
         defer bounds_out = 0;
         if (!tick()) return;

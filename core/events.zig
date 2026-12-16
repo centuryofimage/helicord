@@ -16,6 +16,7 @@ const log = @import("log.zig");
 const mem = @import("mem.zig");
 const offsets = @import("offsets.zig");
 const ui_thread = @import("ui_thread.zig");
+const thread = @import("thread.zig");
 const reload = @import("reload.zig");
 
 const gpa = std.heap.smp_allocator;
@@ -33,7 +34,7 @@ pub const Event = struct {
 var wanted: *const fn (name: []const u8) bool = undefined;
 /// Lets plugins change the payload in place. Called on worker threads.
 var edit: *const fn (name: []const u8, json: []u8) void = undefined;
-var deliver: *const fn (e: *const Event) void = undefined;
+var deliver: *const fn (on_ui: thread.Ui, e: *const Event) void = undefined;
 /// Whether any plugin may change events of this name.
 var edits: *const fn (name: []const u8) bool = undefined;
 
@@ -43,8 +44,8 @@ var record_json: usize = 0;
 var record_sequence: usize = 0;
 var records: offsets.Check = .{ .entry = "events.record_*", .without = "plugins get no gateway events", .misses = 50 };
 
-/// In dev runs: events since login, for a reloaded core (reload.zig). UI
-/// thread only. Messages aren't kept: they're private, and no plugin needs
+/// In dev runs: events since login, for a reloaded core (reload.zig).
+/// Messages aren't kept: they're private, and no plugin needs
 /// old ones.
 var history: std.ArrayList(*Event) = .empty;
 var history_bytes: usize = 0;
@@ -60,23 +61,23 @@ fn remember(e: *Event) bool {
     return true;
 }
 
-pub fn past(a: std.mem.Allocator) ![]reload.Past {
-    drain();
+pub fn past(on_ui: thread.Ui, a: std.mem.Allocator) ![]reload.Past {
+    drain(on_ui);
     const out = try a.alloc(reload.Past, history.items.len);
     for (out, history.items) |*o, e| o.* = .{ .sequence = e.sequence, .name = e.name.ptr, .name_len = e.name.len, .json = e.json.ptr, .json_len = e.json.len };
     return out;
 }
 
-pub fn forgetPast() void {
+pub fn forgetPast(_: thread.Ui) void {
     for (history.items) |e| free(e);
     history.clearAndFree(gpa);
     history_bytes = 0;
 }
 
-/// Give plugins the events an earlier core saw. UI thread.
-pub fn replay(list: []const reload.Past) void {
+/// Give plugins the events an earlier core saw.
+pub fn replay(on_ui: thread.Ui, list: []const reload.Past) void {
     for (list) |p| push(p.sequence, p.name[0..p.name_len], p.json[0..p.json_len]) catch return;
-    drain();
+    drain(on_ui);
 }
 
 fn free(e: *Event) void {
@@ -93,7 +94,7 @@ pub fn start(
     wants: *const fn (name: []const u8) bool,
     may_edit: *const fn (name: []const u8) bool,
     editor: *const fn (name: []const u8, json: []u8) void,
-    to: *const fn (e: *const Event) void,
+    to: *const fn (on_ui: thread.Ui, e: *const Event) void,
 ) hook.Error!void {
     const e = b.events;
     record_size = @intCast(e.record_size.value);
@@ -110,6 +111,7 @@ pub fn start(
 }
 
 const Hooks = struct {
+    pub const thread: hook.Thread = .any;
     pub fn enter(c: hook.Context) void {
         mem.forget();
         const batch = c.arg(1);
@@ -149,6 +151,7 @@ fn read(r: usize) bool {
 /// `decode(out, state, &route, json, json_len)`, for each event. A route
 /// starts with the event's name (pointer, length).
 const Decode = struct {
+    pub const thread: hook.Thread = .any;
     pub fn enter(c: hook.Context) void {
         mem.forget();
         const route = c.arg(2);
@@ -236,8 +239,8 @@ fn push(sequence: u64, name: []const u8, json: []const u8) !void {
     while (queue.cmpxchgWeak(e.next, e, .release, .monotonic)) |now| e.next = now;
 }
 
-/// On the UI thread, after each `post`.
-fn drain() void {
+/// After each `post`.
+fn drain(on_ui: thread.Ui) void {
     var newest = queue.swap(null, .acquire);
     var first: ?*Event = null;
     while (newest) |e| {
@@ -247,7 +250,7 @@ fn drain() void {
     }
     while (first) |e| {
         first = e.next;
-        deliver(e);
+        deliver(on_ui, e);
         if (!remember(e)) free(e);
     }
 }
@@ -256,7 +259,7 @@ test "events come out in the order they went in" {
     const S = struct {
         var seen: [3]u64 = undefined;
         var n: usize = 0;
-        fn take(e: *const Event) void {
+        fn take(_: thread.Ui, e: *const Event) void {
             seen[n] = e.sequence;
             n += 1;
             std.debug.assert(std.mem.eql(u8, e.name, "TYPING_START") and e.json[0] == '{');
@@ -264,6 +267,6 @@ test "events come out in the order they went in" {
     };
     deliver = &S.take;
     for (1..4) |i| try push(i, "TYPING_START", "{}");
-    drain();
+    drain(thread.forTest());
     try std.testing.expectEqualSlices(u64, &.{ 1, 2, 3 }, &S.seen);
 }

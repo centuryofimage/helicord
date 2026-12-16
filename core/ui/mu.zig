@@ -18,6 +18,7 @@ pub const mu = @import("microui");
 const element = @import("element.zig");
 const font = @import("font.zig");
 const text_ = @import("text.zig");
+const thread = @import("../thread.zig");
 const Face = text_.Face;
 
 /// One context for all our UI. 300 KB, mostly the command list.
@@ -72,9 +73,9 @@ var last_hash: u64 = 0;
 
 /// Runs one frame of `build`; true if what it draws differs from the frame
 /// before.
-pub fn frame(build: *const fn (*mu.mu_Context) void) bool {
+pub fn frame(on_ui: thread.Ui, build: *const fn (thread.Ui, *mu.mu_Context) void) bool {
     mu.mu_begin(&ctx);
-    build(&ctx);
+    build(on_ui, &ctx);
     mu.mu_end(&ctx);
     const h = std.hash.Wyhash.hash(0, ctx.command_list.items[0..@intCast(ctx.command_list.idx)]);
     defer last_hash = h;

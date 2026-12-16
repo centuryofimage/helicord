@@ -14,11 +14,14 @@ const hook = @import("../hook.zig");
 const log = @import("../log.zig");
 const mem = @import("../mem.zig");
 const rust = @import("../rust.zig");
+const thread = @import("../thread.zig");
 const element = @import("element.zig");
 const panel = @import("panel.zig");
 
 extern "kernel32" fn VirtualProtect(addr: *anyopaque, size: usize, new: u32, old: *u32) callconv(.winapi) std.os.windows.BOOL;
 const PAGE_READWRITE = 0x04;
+
+const Ui = thread.Ui;
 
 var claimed: u8 = 0;
 var pages: [64]u8 = undefined;
@@ -68,14 +71,15 @@ pub fn undo() void {
     slice_at = 0;
 }
 
-/// `visible(env, &page) -> bool`, once per page while the sidebar is built
-/// (UI thread only).
+/// `visible(env, &page) -> bool`, once per page while the sidebar is built.
 const Visible = struct {
-    threadlocal var page: u8 = 0xff;
-    pub fn enter(c: hook.Context) void {
+    pub const thread: hook.Thread = .ui;
+    var page: u8 = 0xff;
+
+    pub fn enter(_: Ui, c: hook.Context) void {
         page = @as(*const u8, @ptrFromInt(c.arg(1))).*;
     }
-    pub fn leave(c: hook.Context) void {
+    pub fn leave(_: Ui, c: hook.Context) void {
         if (page == claimed) c.setReturn(1);
     }
 };

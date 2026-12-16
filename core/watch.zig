@@ -28,6 +28,7 @@ const rust = @import("rust.zig");
 const element = @import("ui/element.zig");
 const inspect = @import("ui/inspect.zig");
 const ui_thread = @import("ui_thread.zig");
+const thread = @import("thread.zig");
 
 pub const Step = union(enum) { id: []const u8, index: u32 };
 
@@ -81,7 +82,7 @@ pub const Rule = struct {
         element: AnyElement,
         /// Asked for an element at every match, with the key; null adds
         /// nothing there.
-        keyed: struct { ctx: usize, make: *const fn (ctx: usize, key: u64) ?AnyElement },
+        keyed: struct { ctx: usize, make: *const fn (on_ui: thread.Ui, ctx: usize, key: u64) ?AnyElement },
     },
     /// Off: the rule adds nothing (the Woycord page's toggles).
     enabled: bool = true,
@@ -105,7 +106,7 @@ var rule_store: [64]Rule = undefined;
 var rule_count: usize = 0;
 
 /// Add a rule; null when full. Before Discord shows the UI (at startup).
-pub fn add(r: Rule) ?*Rule {
+pub fn add(_: thread.Ui, r: Rule) ?*Rule {
     if (rule_count == rule_store.len) return null;
     rule_store[rule_count] = r;
     rule_count += 1;
@@ -117,6 +118,7 @@ pub fn rules() []Rule {
 }
 
 const AnyElement = element.AnyElement;
+const Ui = thread.Ui;
 
 const Frame = struct {
     id: ?[]const u8,
@@ -131,12 +133,11 @@ const Frame = struct {
 pub var current_guild: u64 = 0;
 pub var current_channel: u64 = 0;
 
-/// Layout runs on Discord's UI thread; per thread anyway, so another thread
-/// laying out can't corrupt the stack.
-threadlocal var stack: [256]Frame = undefined;
-threadlocal var depth: usize = 0;
+/// The Divs being laid out, outermost first.
+var stack: [256]Frame = undefined;
+var depth: usize = 0;
 /// Calls that went past the stack's size, so leave() stays balanced.
-threadlocal var overflow: usize = 0;
+var overflow: usize = 0;
 
 pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void {
     children_off = b.gpui.div_layout_env_children.value;
@@ -149,10 +150,12 @@ pub fn start(b: *const builds.Build, at: *const fn (u64) usize) hook.Error!void 
 }
 
 const Hooks = struct {
-    pub fn enter(c: hook.Context) void {
+    pub const thread: hook.Thread = .ui;
+
+    pub fn enter(on_ui: Ui, c: hook.Context) void {
         if (depth == 0) {
             mem.forget();
-            ui_thread.ensure();
+            ui_thread.ensure(on_ui);
         }
         if (depth == stack.len) {
             overflow += 1;
@@ -174,16 +177,16 @@ const Hooks = struct {
         stack[depth] = .{ .id = id, .index = index, .key = key };
         if (id) |s| note(s, key);
         depth += 1;
-        inspect.divEnter(id, index, number);
+        inspect.divEnter(on_ui, id, index, number);
 
         if (children == 0) return;
         for (rules()) |*r| {
             if (!r.enabled or !matches(r.selector, stack[0..depth])) continue;
-            append(children, r, key);
+            append(on_ui, children, r, key);
         }
     }
 
-    pub fn leave(c: hook.Context) void {
+    pub fn leave(_: Ui, c: hook.Context) void {
         if (overflow > 0) {
             overflow -= 1;
             return;
@@ -226,7 +229,7 @@ fn matches(s: Selector, frames: []const Frame) bool {
     return true;
 }
 
-fn append(children: usize, r: *Rule, key: u64) void {
+fn append(on_ui: Ui, children: usize, r: *Rule, key: u64) void {
     switch (r.add) {
         .element => |e| {
             var any = e;
@@ -234,7 +237,7 @@ fn append(children: usize, r: *Rule, key: u64) void {
             if (r.prepend) toFront(children, e.data);
         },
         .keyed => |k| {
-            var any = k.make(k.ctx, key) orelse return;
+            var any = k.make(on_ui, k.ctx, key) orelse return;
             const data = any.data;
             push_child(@ptrFromInt(children), &any);
             if (r.prepend) toFront(children, data);

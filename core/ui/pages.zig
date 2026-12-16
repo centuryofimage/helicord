@@ -10,10 +10,12 @@ const w = @import("widgets.zig");
 const plugins = @import("../plugins.zig");
 const actions = @import("../actions.zig");
 const log = @import("../log.zig");
+const thread = @import("../thread.zig");
 const mu = ui.mu;
 const colors = w.colors;
 const Ctx = *mu.mu_Context;
 const Plugin = plugins.Plugin;
+const Ui = thread.Ui;
 
 pub var client_version: []const u8 = "?";
 pub var discord_build: []const u8 = "?";
@@ -29,8 +31,8 @@ var search: w.Field = .{};
 /// Text fields of the open plugin's string options, by option.
 var fields: [16]w.Field = @splat(.{});
 
-pub fn build(c: Ctx) void {
-    if (open) |i| return plugin(c, i);
+pub fn build(on_ui: Ui, c: Ctx) void {
+    if (open) |i| return plugin(on_ui, c, i);
     const r = w.row(c, 32);
     ui.text(c, "Woycord", &text.title, r.x, r.y + 3, colors.text_);
     const labels = [_][]const u8{ "Plugins", "About" };
@@ -38,28 +40,28 @@ pub fn build(c: Ctx) void {
     if (w.segments(c, "tab", r.x + r.w - widths, r.y, &labels, @backingInt(tab))) |t| tab = @fromBackingInt(@intCast(t));
     w.space(c, 12);
     switch (tab) {
-        .plugins => pluginList(c),
+        .plugins => pluginList(on_ui, c),
         .about => about(c),
     }
 }
 
 /// Typing changed the focused field; save it if it's an option.
-pub fn edited() void {
+pub fn edited(on_ui: Ui) void {
     const i = open orelse return;
     const p = plugins.all()[i];
     for (0..@min(p.optionCount(), fields.len)) |k| {
         const o = p.options[k];
         if (o.kind != h.WOY_OPTION_STRING) continue;
-        if (!std.mem.eql(u8, p.string(o), fields[k].value())) p.setOption(o, .{ .string = fields[k].value() });
+        if (!std.mem.eql(u8, p.string(on_ui, o), fields[k].value())) p.setOption(on_ui, o, .{ .string = fields[k].value() });
     }
 }
 
-fn show(i: usize) void {
+fn show(on_ui: Ui, i: usize) void {
     open = i;
     w.focused = null;
     const p = plugins.all()[i];
     for (0..@min(p.optionCount(), fields.len)) |k| {
-        if (p.options[k].kind == h.WOY_OPTION_STRING) fields[k].set(p.string(p.options[k]));
+        if (p.options[k].kind == h.WOY_OPTION_STRING) fields[k].set(p.string(on_ui, p.options[k]));
     }
 }
 
@@ -68,7 +70,7 @@ fn show(i: usize) void {
 const gap = 12;
 const card_h = 104;
 
-fn pluginList(c: Ctx) void {
+fn pluginList(on_ui: Ui, c: Ctx) void {
     const r = w.row(c, 40);
     w.field(c, &search, r, "Search for a plugin...");
     ui.svg(c, .{ .x = r.x + r.w - 32, .y = r.y + 10, .w = 20, .h = 20 }, w.icons.search, colors.faint);
@@ -103,8 +105,8 @@ fn pluginList(c: Ctx) void {
     while (k < n) : (k += 2) {
         const both = w.row(c, card_h + gap - c.style.*.spacing);
         const cw = @divTrunc(both.w - gap, 2);
-        card(c, order[k], .{ .x = both.x, .y = both.y, .w = cw, .h = card_h });
-        if (k + 1 < n) card(c, order[k + 1], .{ .x = both.x + cw + gap, .y = both.y, .w = cw, .h = card_h });
+        card(on_ui, c, order[k], .{ .x = both.x, .y = both.y, .w = cw, .h = card_h });
+        if (k + 1 < n) card(on_ui, c, order[k + 1], .{ .x = both.x + cw + gap, .y = both.y, .w = cw, .h = card_h });
     }
 }
 
@@ -135,7 +137,7 @@ fn has(s: []const u8, q: []const u8) bool {
     return std.ascii.findIgnoreCase(s, q) != null;
 }
 
-fn card(c: Ctx, i: usize, r: w.Rect) void {
+fn card(on_ui: Ui, c: Ctx, i: usize, r: w.Rect) void {
     const p = &plugins.all()[i];
     const press = w.area(c, "card", i, r);
     ui.roundRect(c, r, if (press.hover) colors.card_hover else colors.card, 8);
@@ -148,20 +150,20 @@ fn card(c: Ctx, i: usize, r: w.Rect) void {
     _ = w.wrapped(c, p.description, &text.body, r.x + 14, r.y + 42, r.w - 28, 3, colors.muted);
 
     if (clicked) {
-        switchPlugin(p);
+        switchPlugin(on_ui, p);
     } else if (press.clicked) {
-        show(i);
+        show(on_ui, i);
     }
 }
 
-fn switchPlugin(p: *Plugin) void {
-    p.set(!p.on);
+fn switchPlugin(on_ui: Ui, p: *Plugin) void {
+    p.set(on_ui, !p.on);
     log.info("panel: {s} {s}", .{ p.name, if (p.on) "on" else "off" });
 }
 
 // ---- One plugin ----------------------------------------------------------
 
-fn plugin(c: Ctx, i: usize) void {
+fn plugin(on_ui: Ui, c: Ctx, i: usize) void {
     const p = &plugins.all()[i];
     const top = w.row(c, 32);
     const back: w.Rect = .{ .x = top.x, .y = top.y, .w = 32, .h = 32 };
@@ -173,7 +175,7 @@ fn plugin(c: Ctx, i: usize) void {
         w.focused = null;
     }
     _ = w.wrapped(c, p.name, &text.title, top.x + 44, top.y + 3, top.w - 110, 1, colors.text_);
-    if (w.toggle(c, "on", i, top.x + top.w - 40, top.y + 4, p.on, !p.failed)) switchPlugin(p);
+    if (w.toggle(c, "on", i, top.x + top.w - 40, top.y + 4, p.on, !p.failed)) switchPlugin(on_ui, p);
     w.space(c, 8);
 
     paragraph(c, p.description, colors.muted);
@@ -187,7 +189,7 @@ fn plugin(c: Ctx, i: usize) void {
     heading(c, "Settings");
     const n = @min(p.optionCount(), fields.len);
     if (n == 0) return paragraph(c, "There are no settings for this plugin.", colors.muted);
-    for (0..n) |k| option(c, p, k);
+    for (0..n) |k| option(on_ui, c, p, k);
 }
 
 fn heading(c: Ctx, s: []const u8) void {
@@ -218,23 +220,23 @@ fn tagRow(c: Ctx, p: *const Plugin) void {
     }
 }
 
-fn option(c: Ctx, p: *const Plugin, k: usize) void {
+fn option(on_ui: Ui, c: Ctx, p: *const Plugin, k: usize) void {
     const o = p.options[k];
     const key = std.mem.span(o.key);
     const about_it = if (o.description) |d| std.mem.span(d) else key;
     if (o.kind == h.WOY_OPTION_BOOL) {
         const r = w.row(c, 32);
-        const on = p.int(o) != 0;
+        const on = p.int(on_ui, o) != 0;
         _ = w.wrapped(c, about_it, &text.body, r.x, r.y + 7, r.w - 60, 1, colors.text_);
-        if (w.toggle(c, key, k, r.x + r.w - 40, r.y + 4, on, true)) p.setOption(o, .{ .bool = !on });
+        if (w.toggle(c, key, k, r.x + r.w - 40, r.y + 4, on, true)) p.setOption(on_ui, o, .{ .bool = !on });
         return;
     }
     w.space(c, 4);
     paragraph(c, about_it, colors.text_);
     switch (o.kind) {
-        h.WOY_OPTION_INT => if (w.slider(c, key, p.int(o), o.min, o.max)) |v| p.setOption(o, .{ .integer = v }),
+        h.WOY_OPTION_INT => if (w.slider(c, key, p.int(on_ui, o), o.min, o.max)) |v| p.setOption(on_ui, o, .{ .integer = v }),
         h.WOY_OPTION_SELECT => for (0..plugins.choiceCount(o)) |i| {
-            if (w.radio(c, key, i, std.mem.span(o.choices[i]), p.int(o) == i)) p.setOption(o, .{ .integer = @intCast(i) });
+            if (w.radio(c, key, i, std.mem.span(o.choices[i]), p.int(on_ui, o) == i)) p.setOption(on_ui, o, .{ .integer = @intCast(i) });
         },
         h.WOY_OPTION_STRING => w.field(c, &fields[k], w.row(c, 40), ""),
         else => {},
@@ -266,14 +268,14 @@ fn about(c: Ctx) void {
 }
 
 /// For the preview tool and tests.
-pub fn showForPreview(which: []const u8) void {
+pub fn showForPreview(on_ui: Ui, which: []const u8) void {
     open = null;
     tab = .plugins;
     if (std.mem.eql(u8, which, "about")) {
         tab = .about;
         return;
     }
-    for (plugins.all(), 0..) |p, i| if (std.mem.eql(u8, p.name, which)) show(i);
+    for (plugins.all(), 0..) |p, i| if (std.mem.eql(u8, p.name, which)) show(on_ui, i);
 }
 
 test "search matches names, initials and tags" {
