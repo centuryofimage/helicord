@@ -67,11 +67,12 @@ pub fn launch(init: std.process.Init, discord: root.Discord, dll: ?[]const u8) !
     var pi: ProcessInformation = undefined;
     try spawn(gpa, discord.exe, discord.folder, dll != null, &pi);
     defer _ = CloseHandle(pi.thread);
-    const child: Child = .{ .process = pi.process };
+    var child: Child = .{ .process = pi.process };
     const path = dll orelse return child;
     log("started Discord suspended (pid {d})", .{pi.pid});
     if (loadCore(io, gpa, pi.process, path)) {
         log("helicord loaded and initialized", .{});
+        child.loaded = true;
     } else |err| {
         log("helicord not loaded ({t}), Discord continues without it", .{err});
     }
@@ -133,6 +134,8 @@ pub fn waitForPid(_: Io, pid: u32) void {
 
 pub const Child = struct {
     process: HANDLE,
+    /// The core is in it and said it's fine.
+    loaded: bool = false,
 
     /// Dev mode: stay attached until Discord exits, then say how.
     pub fn waitForExit(c: *Child) void {

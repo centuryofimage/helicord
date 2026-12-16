@@ -31,12 +31,14 @@ pub fn launch(init: std.process.Init, discord: root.Discord, core: ?[]const u8) 
     for (argv[1..], args[@min(args.len, 1)..]) |*to, from| to.* = from;
 
     var env = try init.environ_map.clone(gpa);
+    var loaded = false;
     if (core) |path| {
         if (preload(init.io, gpa, &env, path)) {
             log("starting Discord with {s}", .{path});
+            loaded = true;
         } else |err| log("helicord not loaded ({t}: {s}), starting Discord without it", .{ err, path });
     }
-    return .{ .io = init.io, .process = try std.process.spawn(init.io, .{ .argv = argv, .environ_map = &env }) };
+    return .{ .io = init.io, .process = try std.process.spawn(init.io, .{ .argv = argv, .environ_map = &env }), .loaded = loaded };
 }
 
 fn preload(io: Io, gpa: std.mem.Allocator, env: *Map, path: []const u8) !void {
@@ -63,6 +65,8 @@ pub fn waitForPid(io: Io, pid: u32) void {
 pub const Child = struct {
     io: Io,
     process: std.process.Child,
+    /// The core was there to preload; how that went only Discord's process knows.
+    loaded: bool,
 
     /// Dev mode: stay attached until Discord exits, then say how.
     pub fn waitForExit(c: *Child) void {

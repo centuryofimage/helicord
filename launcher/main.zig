@@ -90,23 +90,26 @@ pub fn main(init: std.process.Init) !void {
     }
     const core = if (matched != null) try std.fs.path.join(gpa, &.{ here, platform.core_name }) else null;
     var child = try platform.launch(init, discord, core);
+    if (child.loaded) warnAgain(io, gpa, here);
     // After Discord is on its way, so nobody has to answer to get it.
     if (matched == null) if (id) |i|
         sayUnsupported(io, gpa, here, discord.version, i) catch |err| log("could not show the message: {t}", .{err});
     if (dev) child.waitForExit();
 }
 
-/// Holds the Discord version (or its identity) someone chose "Don't show again" for. The next
-/// unsupported one is news again.
+/// There once someone chose "Don't show again". Discord updates often, so it counts for every
+/// unsupported version until Helicord has loaded again: after that, losing it is news.
 const dont_warn = "dont-warn.txt";
+
+fn warnAgain(io: Io, gpa: std.mem.Allocator, here: []const u8) void {
+    const path = std.fs.path.join(gpa, &.{ here, dont_warn }) catch return;
+    Dir.cwd().deleteFile(io, path) catch |err| if (err != error.FileNotFound) log("could not delete {s}: {t}", .{ dont_warn, err });
+}
 
 fn sayUnsupported(io: Io, gpa: std.mem.Allocator, here: []const u8, version_: ?[]const u8, id: build_id.Identity) !void {
     const discord = version_ orelse try std.fmt.allocPrint(gpa, "{f}", .{id});
     const path = try std.fs.path.join(gpa, &.{ here, dont_warn });
-    var buf: [128]u8 = undefined;
-    if (Dir.cwd().readFile(io, path, &buf)) |known| {
-        if (std.mem.eql(u8, std.mem.trim(u8, known, " \r\n"), discord)) return;
-    } else |_| {}
+    if (Dir.cwd().access(io, path, .{})) |_| return else |_| {}
     const answer = try os.ask(io, gpa, .{
         .title = "Helicord",
         .heading = if (version_) |v| try std.fmt.allocPrint(gpa, "Helicord doesn't support Discord {s} yet", .{v}) else "Helicord doesn't support this version of Discord yet",

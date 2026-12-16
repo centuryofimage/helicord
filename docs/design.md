@@ -23,7 +23,7 @@ Discord is started through our launcher; the installer makes a Start menu shortc
    reproducible builds fill with a content hash), `pe_checksum` and `size_of_image`. It compares
    them with the `[build]` table of every build file (`launcher/build_id.zig`).
 3. No match: it starts Discord normally, so an unsupported build runs unmodified. Then a
-   message says so, with a "Don't show again" that holds for that Discord version.
+   message says so, with a "Don't show again" that holds until Helicord has loaded again.
 4. Match (`launcher/windows.zig`): it starts Discord suspended, calls `LoadLibraryW(helicord.dll)` on
    a remote thread, then the core's `helicord_init` export on a second one, and resumes the main
    thread. `helicord_init` runs outside the loader lock and before any of Discord's own code. If a
