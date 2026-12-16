@@ -216,6 +216,7 @@ def main() -> None:
         dest = folder / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dest)
+        dest.chmod(0o755 if rel in BINARIES else 0o644)
     manifest = {
         "format": 1,
         "name": "woycord",
