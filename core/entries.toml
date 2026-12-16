@@ -466,7 +466,7 @@ how = "the server rail is a list and its first item, the home button, has elemen
 how = "a message's outermost Div: author_id chat-messages-<channel>-<message>, element_id msg carrying the message id"
 
 [slots.message_name]
-how = "the time after the author's name, in the first message of a group: `tools/live/inspect.sh 'chat-messages-**'`, the sibling before #message-time-text. Appending to the line itself stacks under it"
+how = "the time after the author's name, in the first message of a group: `tools/live/inspect.sh 'chat-messages-**'`, the innermost Div of the sibling before #message-time-text. A tag (APP, a server's) can sit before that one and is also an #el, but has no Div that deep. Appending to the line itself stacks under it"
 
 [slots.message_text]
 how = "the Div around a message's text, inside #chat-messages-*; author_id message-content-<message>: `tools/live/inspect.sh 'chat-messages-**'`"

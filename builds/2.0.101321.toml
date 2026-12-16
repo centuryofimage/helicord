@@ -205,7 +205,7 @@ selector = "#chat-messages-*"
 at = "last"
 
 [slots.message_name]
-selector = "#chat-messages-* > 0 > #el > #el > 0 > #el"
+selector = "#chat-messages-* > 0 > #el > #el > 0 > #el > 0 > 0"
 at = "beside"
 
 [slots.message_text]

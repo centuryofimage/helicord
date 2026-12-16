@@ -242,7 +242,8 @@ test "ids that end in numbers" {
 }
 
 /// Whether the innermost Divs of `frames` (the current one last) are the
-/// selector's steps.
+/// selector's steps. A number is only for a Div without an id, as the inspector
+/// prints them.
 fn matches(s: Selector, frames: []const Frame) bool {
     if (frames.len < s.steps.len) return false;
     const tail = frames[frames.len - s.steps.len ..];
@@ -251,7 +252,7 @@ fn matches(s: Selector, frames: []const Frame) bool {
             const have = f.id orelse return false;
             if (!idMatches(want, have)) return false;
         },
-        .index => |n| if (f.index != n) return false,
+        .index => |n| if (f.id != null or f.index != n) return false,
     };
     return true;
 }
@@ -438,6 +439,7 @@ test "selectors" {
     try std.testing.expect(matches(b, &frames));
     try std.testing.expect(!matches(b, frames[0..2]));
     try std.testing.expect(matches(a, &[_]Frame{ .{ .id = "settings-footer-version", .index = 0 }, .{ .id = null, .index = 0 } }));
+    try std.testing.expect(!matches(a, &[_]Frame{ .{ .id = "settings-footer-version", .index = 0 }, .{ .id = "el", .index = 0 } }));
 }
 
 test "current channel from a message id" {

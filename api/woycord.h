@@ -145,8 +145,8 @@ struct WoyApi {
      *     "composer_buttons" the buttons right of the message box, 32 by 32
      *
      * Slots are mapped per Discord build, so prefer them. `where` can also be
-     * a raw watcher selector for trying things out: a chain of `#id` and child
-     * indices joined by '>', such as "#account-row > #el", as the inspector
+     * a raw watcher selector for trying things out: a chain of `#id`, or the
+     * child index of a Div without one, joined by '>', such as "#account-row > #el", as the inspector
      * (Ctrl+Shift+click in dev runs) prints them. A raw selector can break
      * on any Discord update; ask for a slot once it works.
      * NULL if the slot is unknown or off on this build, the selector doesn't

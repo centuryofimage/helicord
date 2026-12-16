@@ -44,9 +44,11 @@ pub const plugin: woy.Plugin = .{
 
 const gpa = std.heap.smp_allocator;
 
+const Sent = struct { ms: i64, author: u64, silent: bool = false };
+
 /// Server time minus the sender's time in ms, by message. All of them, not
 /// just the late ones, because the threshold can change. UI thread only.
-var deltas: std.AutoHashMapUnmanaged(u64, struct { ms: i64, author: u64 }) = .empty;
+var deltas: std.AutoHashMapUnmanaged(u64, Sent) = .empty;
 /// The order they came in, to forget the oldest.
 var order: [4096]u64 = @splat(0);
 var next: usize = 0;
@@ -58,7 +60,7 @@ fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
 }
 
 fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
-    const M = struct { id: []const u8, nonce: std.json.Value = .null, author: struct { id: []const u8, bot: bool = false } };
+    const M = struct { id: []const u8, nonce: std.json.Value = .null, flags: u64 = 0, author: struct { id: []const u8, bot: bool = false } };
     const m = woy.payload(M, arena, e) orelse return false;
     // Bots' nonces are rarely snowflakes.
     if (m.author.bot) return false;
@@ -73,9 +75,12 @@ fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
     if (order[next] != 0) _ = deltas.remove(order[next]);
     order[next] = id;
     next = (next + 1) % order.len;
-    try deltas.put(gpa, id, .{ .ms = timestamp(id) - timestamp(nonce), .author = woy.id(m.author.id) });
+    try deltas.put(gpa, id, .{ .ms = timestamp(id) - timestamp(nonce), .author = woy.id(m.author.id), .silent = m.flags & suppress_notifications != 0 });
     return true;
 }
+
+/// The message flag of @silent.
+const suppress_notifications = 1 << 12;
 
 /// Milliseconds since Discord's epoch.
 fn timestamp(snowflake: u64) i64 {
@@ -150,8 +155,13 @@ fn explain(w: *std.Io.Writer, v: Verdict, millis: bool) !void {
     if (v.kotlin) try w.writeAll(" " ++ suspected ++ ".");
 }
 
-const icon_x = 6;
 const icon_size = 12;
+
+/// How far after the time. On @silent messages Discord has a bell there.
+fn iconX(message: u64) f32 {
+    const d = deltas.get(message) orelse return 6;
+    return if (d.silent) 24 else 6;
+}
 
 fn bars(comptime paths: []const u8) [*:0]const u8 {
     return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\">" ++ paths ++ "</svg>";
@@ -168,7 +178,7 @@ fn verdict(api: woy.Api, message: u64) ?Verdict {
 
 fn measure(_: ?*anyopaque, raw: woy.ApiPtr, message: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
     if (verdict(.of(raw), message) == null) return 0;
-    w.* = icon_x + icon_size;
+    w.* = iconX(message) + icon_size;
     h.* = icon_size;
     return 1;
 }
@@ -176,14 +186,15 @@ fn measure(_: ?*anyopaque, raw: woy.ApiPtr, message: u64, w: [*c]f32, h: [*c]f32
 fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
     const api = woy.Api.of(raw);
     const v = verdict(api, api.elementKey(self)) orelse return;
+    const x = iconX(api.elementKey(self));
     const y = (api.elementSize(self)[1] - icon_size) / 2;
     const muted = api.themeColor(.offline);
-    api.svg(d, icon_x, y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2 ++ bar_3), muted);
+    api.svg(d, x, y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2 ++ bar_3), muted);
     switch (v.look) {
         .muted => {},
-        .danger => api.svg(d, icon_x, y, icon_size, icon_size, comptime bars(bar_1), api.themeColor(.danger)),
-        .warning => api.svg(d, icon_x, y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2), api.themeColor(.idle)),
-        .kotlin => api.svg(d, icon_x, y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2), api.themeColor(.online)),
+        .danger => api.svg(d, x, y, icon_size, icon_size, comptime bars(bar_1), api.themeColor(.danger)),
+        .warning => api.svg(d, x, y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2), api.themeColor(.idle)),
+        .kotlin => api.svg(d, x, y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2), api.themeColor(.online)),
     }
 }
 
@@ -195,7 +206,7 @@ fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, tip: [*c]woy.To
     var w: std.Io.Writer = .fixed(&buf);
     explain(&w, v, api.optionBool("showMillis")) catch return 0;
     woy.setTooltip(tip, "{s}", .{w.buffered()});
-    t.about_x = icon_x;
+    t.about_x = iconX(api.elementKey(self));
     t.about_w = icon_size;
     return 1;
 }
@@ -236,6 +247,9 @@ test "only snowflake nonces from people count" {
     // 3000 ms apart.
     try std.testing.expect(try T.take(a, "{\"id\":\"1300000012582912000\",\"nonce\":\"1300000000000000000\",\"author\":{\"id\":\"1\"}}"));
     try std.testing.expectEqual(3000, deltas.get(1300000012582912000).?.ms);
+    try std.testing.expectEqual(6, iconX(1300000012582912000));
+    _ = try T.take(a, "{\"id\":\"1300000012582912004\",\"nonce\":\"1300000000000000000\",\"flags\":4096,\"author\":{\"id\":\"1\"}}");
+    try std.testing.expectEqual(24, iconX(1300000012582912004));
     try std.testing.expect(!try T.take(a, "{\"id\":\"1300000012582912001\",\"nonce\":\"1300000000000000000\",\"author\":{\"id\":\"1\",\"bot\":true}}"));
     try std.testing.expect(!try T.take(a, "{\"id\":\"1300000012582912002\",\"nonce\":\"abc\",\"author\":{\"id\":\"1\"}}"));
     try std.testing.expect(!try T.take(a, "{\"id\":\"1300000012582912003\",\"author\":{\"id\":\"1\"}}"));
