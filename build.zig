@@ -10,10 +10,11 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
-    // Shared by the launcher, the installer, the core and port-build: which exe a build
-    // file is for. No target of its own, so it builds for whoever imports it.
+    // Shared by the launcher, the installer and the core: which exe a build file is
+    // for. No target of its own, so it builds for whoever imports it.
     const build_id = b.createModule(.{ .root_source_file = b.path("launcher/build_id.zig") });
 
+    const tools_step = b.step("tools", "Build only the command-line tools");
     inline for (tools) |name| {
         const exe = b.addExecutable(.{
             .name = name,
@@ -21,10 +22,10 @@ pub fn build(b: *std.Build) void {
                 .root_source_file = b.path("tools/" ++ name ++ ".zig"),
                 .target = target,
                 .optimize = optimize,
-                .imports = &.{.{ .name = "build_id", .module = build_id }},
             }),
         });
         b.installArtifact(exe);
+        tools_step.dependOn(&b.addInstallArtifact(exe, .{}).step);
 
         const run = b.addRunArtifact(exe);
         run.addPassthruArgs();

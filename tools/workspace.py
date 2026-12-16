@@ -6,7 +6,8 @@
     uv run tools/workspace.py                 what's here and what's missing
     uv run tools/workspace.py setup PART...   get it; `setup all` for everything
 
-Building and testing Woycord needs only Zig: `zig build` fetches frida-gum by itself.
+Building and testing Woycord needs none of it, only Zig and Visual Studio 2022 Build Tools:
+`zig build` fetches frida-gum by itself.
 """
 
 import argparse

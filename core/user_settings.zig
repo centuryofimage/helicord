@@ -11,6 +11,7 @@ const builds = @import("builds.zig");
 const hook = @import("hook.zig");
 const log = @import("log.zig");
 const mem = @import("mem.zig");
+const offsets = @import("offsets.zig");
 const rust = @import("rust.zig");
 
 const Guard = extern struct { words: [4]usize };
@@ -24,6 +25,7 @@ var set_bool: *const fn (out: *SetResult, client: *const usize, kind: u8, value:
 var settings_field: usize = 0;
 var own_user_field: usize = 0;
 var own_id: u64 = 0;
+var own_user_check: offsets.Check = .{ .entry = "user_settings.own_user", .without = "plugins don't know who you are", .misses = 20 };
 
 /// The `Arc<Client>`: a pointer to its ArcInner, as Discord passes it.
 var client: usize = 0;
@@ -85,12 +87,16 @@ pub fn ownId() u64 {
     var g: Guard = undefined;
     _ = state_read(&g, &client, &rust.location);
     defer guard_drop(&g);
-    const shared = mem.read(usize, g.words[0] + own_user_field) orelse return 0;
-    if (!mem.readable(shared + 0x10, 16)) return 0;
-    // Option<u64>: 1 is Some. The range check is for builds where this moved.
-    const user: *const [2]u64 = @ptrFromInt(shared + 0x10);
-    if (user[0] == 1 and user[1] > 1 << 50 and user[1] < 1 << 61) own_id = user[1];
+    own_id = readOwnId(g.words[0] + own_user_field) orelse 0;
+    own_user_check.saw(own_id != 0);
     return own_id;
+}
+
+fn readOwnId(field: usize) ?u64 {
+    const shared = mem.read(usize, field) orelse return null;
+    // Option<u64>: 1 is Some. The range is that of Discord ids.
+    const user = mem.read([2]u64, shared +% 0x10) orelse return null;
+    return if (user[0] == 1 and user[1] > 1 << 50 and user[1] < 1 << 61) user[1] else null;
 }
 
 /// After a login, which may be another account's.

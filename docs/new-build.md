@@ -3,31 +3,38 @@
 The launcher starts an unknown build without Woycord, so until there's a build file nothing works
 but nothing breaks either.
 
-1. Get the new exe. `tools/distro/distro.py check` shows the latest version on every platform and
-   `fetch` downloads it, without touching the installed Discord.
-2. Write the build file from the newest one we have (a few seconds):
+    uv run tools/distro/port.py
 
-       zig build -Doptimize=ReleaseFast
-       zig-out/bin/port-build <old exe> builds/<old>.toml <new exe> <new> builds/<new>.toml > local/dumps/port.tsv
+That fetches the latest version and the newest one we support (into `local/discord/`, without
+touching the installed Discord), writes `builds/<new>.toml`, and runs the tests. It takes about half
+a minute plus the download. A version can be named, and an existing build file is never overwritten.
 
-3. `zig build` names the first address the core needs and `port-build` wasn't sure of. Look at that
-   entry's line in `local/dumps/port.tsv`, and find it with its `find` line (`find-fn <new exe>
-   builds/<old>.toml <entry>`) or its `how`. Add it, and improve the `find` or `how` if it misled
-   you. Repeat until it builds.
-4. Check the struct offsets at the end of `local/dumps/port.tsv`. One clear winner with many votes that
-   equals the old value is fine. For the rest, the `constants` column of functions that use the same
-   struct shows whether its fields moved.
-5. Try it live: `tools/live/dev-run.sh` on that build, then the Woycord page, a plugin with a button,
-   one in a list, a tooltip, sending a message.
+It prints what it couldn't settle, under "To do". For each kind:
 
-A wrong address usually crashes Discord or does nothing. A wrong offset can fail quietly, so step 4
-matters more than it looks.
+- **An address not found, or found in two places.** It's left out of the file, so `zig build` fails
+  until it's there. Its `how` in `core/entries.toml` says what it is; `local/dumps/port-<new>.tsv` has
+  what `port-build` saw. Add the address, then fix its `find` line, or give it one, so the next port
+  finds it by itself.
+- **An offset that moved or has few votes.** The number in the file is the best guess. The `constants`
+  column of functions that use the same struct shows whether its fields moved.
+- **An element id or a setting number that's gone.** Look at the new one with
+  `tools/live/inspect.sh`, or at the cases of `user_settings.get_bool`.
+
+Then try it live: `tools/live/dev-run.sh` on that build, then the Woycord page, a plugin with a
+button, one in a list, a tooltip, sending a message. The core checks struct offsets as it uses them
+(`core/offsets.zig`): look for `offsets:` lines. Each entry it checks says `ok` once it's been used,
+or `wrong for this build` and what doesn't work because of it.
+
+Nothing checks `settings.claimed_page`, `user_settings.settings_field`, the
+`gpui.input_*` tags other than the mouse move, or where a slot puts things. Those take a look at the
+screen: click and type on the Woycord page, and see that the activity button shows the real setting.
 
 ## How it went: 2.0.101321 to 2.0.101652
 
-Of the 26 addresses the core uses, 23 were found and marked sure. The 3 left were all on the
-settings page: Discord recompiled that crate differently, with more inlined. One offset had moved
-(`user_settings.own_user`).
+Done by hand with `port-build`, before `port.py`. 3 of the 31 addresses weren't found, all on the
+settings page: Discord recompiled that crate differently, with more inlined. They have `find` lines
+now, and `port.py` writes the same file by itself. One offset had moved (`user_settings.own_user`),
+which is the one thing it still asks about.
 
 Run live on 2026-12-15, and every address worked: the Woycord page and its switches, the version
 line, buttons and tooltips, the member list, typing dots, deleted and edited messages, hiding

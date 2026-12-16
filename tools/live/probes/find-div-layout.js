@@ -1,13 +1,14 @@
 // Find Div's request_layout by sampling who calls GPUI's taffy wrapper.
 //
-//   uv run --project tools/live tools/live/run.py tools/live/find-div-layout.js --seconds 15
+//   uv run --project tools/live tools/live/run.py tools/live/probes/find-div-layout.js --seconds 15
 //
 // Every element's layout ends in TaffyLayoutEngine::request_layout (or a
 // request_keyed_measure copy for text and other measured leaves). Div is by
 // far the most common element, so the call chain seen most often above the
 // busiest function should run through Interactivity::request_layout,
 // Div::request_layout and the Drawable<Div> vtable method. Move the mouse or
-// scroll in Discord while this runs so frames get laid out.
+// scroll in Discord while this runs so frames get laid out. This is how
+// gpui.div_layout_closure was found.
 
 const exe = Process.getModuleByName("Discord.exe");
 const LINK = ptr("0x140000000");

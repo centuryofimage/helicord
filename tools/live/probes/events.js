@@ -1,6 +1,6 @@
 // Log gateway events as Phoenix applies them: the Flux-style action stream.
 //
-//   uv run --project tools/live tools/live/run.py tools/live/events.js
+//   uv run --project tools/live tools/live/run.py tools/live/probes/events.js
 //       [--param only=MESSAGE_CREATE,TYPING_START] [--param payload=200]
 //
 // Every dispatched event passes through dispatch_apply (builds/2.0.101321.toml)
@@ -36,17 +36,17 @@ rpc.exports = {
       onEnter(args) {
         const batch = args[1].add(0x10).readU64().toNumber();
         for (let i = 0; i < batch; i++) {
-        let e;
-        try {
-          e = readEvent(args[1], i);
-        } catch (err) {
-          continue;
-        }
-        counts[e.name] = (counts[e.name] || 0) + 1;
-        if (only && !only.has(e.name)) continue;
-        let line = `${e.seq} ${e.name} ${e.len}b`;
-        if (payloadBytes && e.len) line += `  ${e.ptr.readUtf8String(Math.min(e.len, payloadBytes))}`;
-        send(line);
+          let e;
+          try {
+            e = readEvent(args[1], i);
+          } catch (err) {
+            continue;
+          }
+          counts[e.name] = (counts[e.name] || 0) + 1;
+          if (only && !only.has(e.name)) continue;
+          let line = `${e.seq} ${e.name} ${e.len}b`;
+          if (payloadBytes && e.len) line += `  ${e.ptr.readUtf8String(Math.min(e.len, payloadBytes))}`;
+          send(line);
         }
       },
     });

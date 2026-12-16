@@ -1,6 +1,6 @@
 //! The element watcher (docs/design.md, "Element watcher"): find Divs by id as
 //! GPUI lays them out and add our elements to them. Port of
-//! tools/live/dom-watch.js.
+//! tools/live/probes/dom-watch.js.
 //!
 //! One hook, on the closure inside Div::request_layout. It runs once per Div
 //! per layout, before the Div's children are laid out, with &mut Div.children
@@ -23,6 +23,7 @@ const builds = @import("builds.zig");
 const hook = @import("hook.zig");
 const log = @import("log.zig");
 const mem = @import("mem.zig");
+const offsets = @import("offsets.zig");
 const rust = @import("rust.zig");
 const element = @import("ui/element.zig");
 const inspect = @import("ui/inspect.zig");
@@ -96,6 +97,8 @@ var interactivity_off: usize = 0; // below &children
 var author_id_off: usize = 0;
 var element_id_off: usize = 0;
 var numbered_tag: u8 = 0;
+var ids: offsets.Check = .{ .entry = "gpui.div_layout_env_children, div_interactivity, author_id, element_id", .without = "nothing is added to Discord's UI", .misses = 5000 };
+var numbers: offsets.Check = .{ .entry = "gpui.element_id_numbered", .without = "nothing is added to rows of people and channels", .misses = 20 };
 var push_child: *const fn (*anyopaque, *AnyElement) callconv(.c) void = undefined;
 
 var rule_store: [64]Rule = undefined;
@@ -165,6 +168,8 @@ const Hooks = struct {
             break :blk p.div_children;
         } else 0;
         const number = if (children != 0) rawNumber(children) else null;
+        ids.saw(id != null);
+        if (id) |s| if (std.mem.eql(u8, s, numbered_id)) numbers.saw(number != null);
         const key = ownKey(id, number) orelse if (parent) |p| p.key else 0;
         stack[depth] = .{ .id = id, .index = index, .key = key };
         if (id) |s| note(s, key);
@@ -318,6 +323,8 @@ fn isSnowflake(n: u64) bool {
 }
 
 const guild_id = "channel-list-box";
+/// A row that always has a number: a channel in the list.
+const numbered_id = "sidebar-channel";
 const message_prefix = "chat-messages-";
 
 fn note(id: []const u8, key: u64) void {

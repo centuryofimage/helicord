@@ -7,6 +7,11 @@
 //   Vec: cap, ptr, len.  (NodeId, Node): 136 bytes, field order unknown.
 //   Node (128 bytes): values Vec<PropertyValue> +0, indices [u8; 87] +0x18,
 //                     role u8 +0x7c.  PropertyValue: 40 bytes, tag u8 +0.
+//
+//     uv run --project tools/live tools/live/run.py tools/live/probes/find-tree-update.js --seconds 30
+//
+// CANDIDATES are the functions of adapter.rs and the consumer's tree.rs on
+// 2.0.101321; list them again for another build with anchor-scan.
 
 const LINK_BASE = ptr("0x140000000");
 const exe = Process.getModuleByName("Discord.exe");

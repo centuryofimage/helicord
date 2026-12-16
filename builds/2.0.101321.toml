@@ -1,553 +1,221 @@
-# Addresses for Discord Phoenix 2.0.101321 (Discord.exe, image base 0x140000000).
-#
-# Hand-written for now; tools/ will generate this file. Every entry has `how`:
-# the steps that find it again on a new build, using anchors that survive
-# rebuilds (strings, type names, source paths, data shapes), never the old
-# address. When a step stops working, fix `how` as well as the address.
-#
-# Functions with a `find` line are found again by machine, on any build and
-# on Linux too: zig-out/bin/find-fn <exe> <this file>. See docs/design.md.
-#
-# kind: data (static memory), fn (function entry), site (an instruction),
-#       table (jump table), field (offset into a runtime struct).
+# Addresses for Discord Phoenix 2.0.101321. core/entries.toml says what each entry is.
 
 [build]
 version = "2.0.101321"
-# Exe identity, read from the PE headers. The launcher loads woycord only into an exe
-# whose three values all match a build file. pe_hash is the COFF TimeDateStamp,
-# which this toolchain fills with a hash of the build (reproducible builds).
 pe_hash = 0x8ba1fa0c
 pe_checksum = 0x1df2e928
 size_of_image = 0x1df38000
-rustc = "739adecd444342128b4ef32cbbd8352856cb1651" # nightly-2026-11-25, see lab/rust-toolchain.toml
-
-# --- settings tree (docs/settings.md) ---
 
 [settings.node_size]
-kind = "field"
 value = 0xc8
-how = "stride between language_and_time_sidebar_item and phoenix_sidebar_item nodes"
-
-[settings.app_section]
-kind = "data"
-va = 0x155ed0970
-how = "node whose +0x40 &str is 'app_section' and +0xc0 kind is a section"
-
-[settings.app_section_children]
-kind = "data"
-va = 0x155ed09d0
-how = "app_section + 0x60: (ptr, len) of the sidebar item array"
-
-[settings.phoenix_sidebar_item]
-kind = "data"
-va = 0x155ec35d0
-how = "node in app_section's children with key 'phoenix_sidebar_item'"
-
-# --- page enum (HostState) ---
 
 [settings.page_field]
-kind = "field"
 value = 0x65c
-how = "operand of `movzx eax, byte [reg+X]` right before the jump in settings.page_to_key"
-
-[settings.page_to_key]
-kind = "fn"
-va = 0x1402be243
-how = "the one function in discord-desktop-user-settings that leas both 'language_and_time_panel' and 'phoenix_panel' (anchor-scan); the other hit is in another crate"
-
-[settings.page_to_key_table]
-kind = "table"
-va = 0x151652e2c
-entries = 31
-how = "jump table in settings.page_to_key; each arm leas a '*_panel' key, which names that enum value"
-
-[settings.key_to_page]
-kind = "fn"
-va = 0x1402bf805
-how = "starts with a lea of the static table settings.key_to_page_overrides and a 0x30-byte loop over 24-byte entries"
-
-[settings.key_to_page_overrides]
-kind = "data"
-va = 0x15163aba0
-how = "24-byte entries (&str, u8 page): 'account_standing_panel', 'family_center_panel'"
-
-[settings.page_setter]
-kind = "fn"
-va = 0x1402bda41
-how = "short function storing dl to [rcx+page_field] then 0 to [rcx+page_field-1]"
-
-# --- section host and page registry ---
-
-[settings.section_host]
-kind = "fn"
-va = 0x1402c12f7
-how = "function referencing the Location for '...user/host/section.rs' (anchor-scan)"
-
-[settings.section_match]
-kind = "site"
-va = 0x1402c169e
-how = "in section_host: movzx eax, byte [r15+page_field]; lea rcx, [table]; movsxd; add; jmp rax"
-
-[settings.section_table]
-kind = "table"
-va = 0x151652ed4
-entries = 31
-
-[settings.section_join]
-kind = "site"
-va = 0x1402c171e
-how = "common target every arm jumps to after rendering"
-
-[settings.pages_slot_name]
-kind = "data"
-va = 0x151639868
-how = "&str 'user_settings_pages_hooks'"
-
-[settings.register_pages]
-find = "file:discord-desktop-user-settings/src/lib.rs"
-kind = "fn"
-va = 0x1402b8df6
-how = "function referencing the Location 'discord-desktop-user-settings/src/lib.rs' line 387"
-
-[settings.page_language_and_time]
-kind = "page"
-get = 0x14003fa49
-slot_type_id = 0x1515fffd0
-getter = 0x1403bd2f0
-renderer = 0x14032f5b0
-how = "renderer: fn-refs shows 'language_select_setting'; getter: returns it; get: movdqu of slot_type_id; arm: page 15 of section_table"
-
-[settings.page_phoenix]
-kind = "page"
-getter = 0x1403bd3a0
-renderer = 0x140323060
-how = "last register call in register_pages; renderer has 'PHOENIX_SETTINGS_*' keys"
-
-# --- sidebar (built from the section table, not the tree) ---
-
-[settings.sidebar_sections]
-kind = "data"
-va = 0x15163ace0
-entries = 6
-stride = 0x40
-how = "6 x 0x40 records: +0x08 &str 'USER_SETTINGS_*_SECTION', +0x18 &str title, +0x30 &[u8] page slice; the sidebar render indexes it with `cmp rsi, 0x180`"
 
 [settings.sidebar_experience]
-kind = "data"
 va = 0x15163ad60
-how = "sidebar_sections entry whose title is 'Experience'; its page slice is at +0x30: anchor-scan USER_SETTINGS_EXPERIENCE_SECTION, the data hit whose page slice is bytes, minus 8"
-
-[settings.sidebar_render]
-kind = "fn"
-va = 0x1402f45a7
-how = "the only caller of sidebar_row_builder; loops over sidebar_sections"
-
-[settings.sidebar_row_builder]
-kind = "fn"
-va = 0x14009842b
-how = "leas the vtable whose call slot is the row click closure (0x14010d430); boxes a 0x60-byte env, page at env+0x48"
 
 [settings.sidebar_visible]
-kind = "fn"
 va = 0x14037cef8
-how = "predicate called per page by the filtered iterator 0x14037db85, which sidebar_render reaches through 0x140340707. On 2.0.101652 the iterator is inlined: in sidebar_render, the call right after the lea of sidebar_sections and the +0x30/+0x38 loads goes to a function that loops over the bytes; sidebar_visible is the call in that loop, with a pointer to the page byte in rdx and a test al after it"
-
-[settings.sidebar_key_to_page]
-kind = "fn"
-va = 0x148347113
-how = "linear search over the 24-byte (&str '*_sidebar_item', page) table at 0x154d63270; not used by the sidebar"
-
-# Element tree (docs/observers.md). accesskit 0.25.2 layouts are in core/a11y.zig.
 
 [a11y.send_update]
-kind = "fn"
 va = 0x14d3cd6c0
-how = "in the vendored accesskit_windows adapter.rs; third argument is &TreeUpdate (nodes Vec at +0, first entry (NodeId, Node) of 136 bytes). Found by tools/live/find-tree-update.js, which tests every adapter.rs and consumer tree.rs function for that shape"
-
-[a11y.consumer_update]
-kind = "fn"
-va = 0x14fad5a8f
-how = "accesskit_consumer tree.rs; receives the same TreeUpdate as its second argument, called after send_update"
-
-# Gateway events (docs/observers.md).
-
-# Functions that only help tools/find-fn.zig find the others.
-[find.party_page]
-find = "text:party-mode-settings-shake"
-how = "draws page 13; settings.claimed_renderer is a jmp to it"
-
-[find.event_filter]
-find = "text:PASSIVE_UPDATE_V2 & text:MESSAGE_CREATE"
-
-[find.poll_send]
-find = "file:/poll_create.rs & file:client/src/ops/outbox.rs"
-
-[find.push_reply]
-find = "file:client/src/ops/push.rs & file:client/src/ops/outbox.rs"
-
-[find.draw_glyph]
-find = "file:/ai/glyph.rs & text:AI Visual Identity Glyphs"
 
 [client.typed]
-find = "file:client/src/ops/typing.rs & file:alloc/src/rcs/arc.rs & !file:client/src/ops/outbox.rs"
-kind = "fn"
 va = 0x14b844330
-how = "typed(&client, _, channel id, text ptr, text len, _): you typed in a channel; checks the throttle and schedules the request. The only function with all of the panic locations client/src\\ops\\typing.rs:207, :67 and :84 (anchor-scan 'src\\ops\\typing.rs'). Called from the composer (0x146df7eb0)"
 
 [client.send]
-kind = "fn"
 va = 0x14b7b1570
-find = "calledby:find.poll_send & calledby:find.push_reply & file:client/src/ops/outbox.rs & !text:libdiscord-ops-uploads isn't linked"
-how = "send(out, &client, &message, _): makes the pending message shown in the chat and sent. Runs on a worker thread for everything you send: the message box, polls, stickers, replies from notifications"
 
 [client.message_text]
-kind = "offset"
 value = 0xe0
-how = "the String (capacity, pointer, length) in client.send's message: type a known text, hook client.send and look for a pointer to it in the third argument"
 
 [events.dispatch_apply]
-find = "text:panic while applying event"
-kind = "fn"
 va = 0x14b514350
-how = "only user of the tracing callsite 0x15c7b2a98 (target 'libdiscord::client::dispatch', field 'event', client/dispatch.rs:537); references 'panic while applying event', 'dispatch didn't apply', READY_SUPPLEMENTAL, PASSIVE_UPDATE_V2"
 
 [events.decode]
-find = "calls:find.event_filter & !text:READY & !text:READY_SUPPLEMENTAL"
-kind = "fn"
 va = 0x14c5c2870
-how = "decode(out, state, &route, json ptr, json len): turns each event's JSON into typed changes before dispatch_apply. A route is (name ptr, name len, handler, kind). To find it: the tables with ('MESSAGE_DELETE', 14, handler) in .rdata give the handler (0x14c7463e0, which compares the name with sse); hook that and its return address is in decode. It calls 0x14c5d2cd0 (strings MESSAGE_CREATE, PASSIVE_UPDATE_V2, READY_SUPPLEMENTAL) just before the handler"
 
 [events.record_sequence]
-kind = "field"
 value = 0x08
-how = "u64 in an event record (the elements of dispatch_apply's batch). Checked live with tools/live/events.js"
 
 [events.record_name]
-kind = "field"
 value = 0x10
-how = "Rust String (cap, ptr, len) in an event record: the gateway event's name, so ptr at +0x18. tools/live/events.js"
 
 [events.record_json]
-kind = "field"
 value = 0x38
-how = "(ptr, len) of the raw JSON payload in an event record. READY's starts with a 0 byte instead of JSON. tools/live/events.js"
 
 [events.record_size]
-kind = "field"
 value = 0xb0
-how = "dispatch_apply's second argument is a Vec of records: cap, ptr at +0x08, len at +0x10. This is the stride of the records in dispatch_apply's batch: `imul r10, [rdx+0x10], 0xb0` near its start. Reading only the first record misses most events"
 
 [events.observers]
-find = "text:dispatch observer panicked on a local state event"
-kind = "fn"
 va = 0x14b518120
-how = "called from dispatch_apply; 'dispatch observer panicked on a local state event'. Calls fixed observer functions directly, no list to append to"
-
-# GPUI layout (element-tree injection). Upstream layouts: lab/gpui-ref, lab/offsets.py.
 
 [gpui.window_request_layout]
-kind = "fn"
 va = 0x149aa5e10
-how = "Window::request_layout monomorphized for a slice of LayoutIds; copies at 0x149aa5ad0 and 0x149aa5c30 take other child iterators. All three call the taffy node function 0x149d84770 (about 6,000 calls/s while scrolling)"
 
 [gpui.div_layout_closure]
-kind = "fn"
 va = 0x149b06ce0
-how = "the closure inside Div::request_layout: lays out each child (32-byte items, SmallVec inline 2), stores the ids, memcpys the 0x278-byte Style and calls gpui.window_request_layout. Busiest caller of it (tools/live run counting return addresses while scrolling). Env: Style at +0, &mut child_layout_ids at +0x278, &mut Div.children at +0x280. Called from 0x149aa7c27 and 0x149aa7cb0"
 
 [gpui.div_layout_env_children]
-kind = "field"
 value = 0x280
-how = "offset in gpui.div_layout_closure's environment (its first argument) of &mut Div.children; see that entry's how"
 
 [gpui.div_interactivity]
-kind = "field"
 value = 0x38
-how = "the InteractivityBox's Interactivity pointer is 0x38 below &Div.children. Found by scanning below the children pointer for element ids (tools/live/find-author-id.js); about 15% of closure calls hold something else there, so validate what you read"
 
 [gpui.author_id]
-kind = "field"
 value = 0xd0
-how = "Interactivity +0xd0 is aria.author_id, Option<SharedString> (same offset as upstream). SharedString is SmolStr; first byte 0..=23 inline length with text at +1, 24 Static (&str at +8), 25 Heap (Arc<str> at +8, text 16 bytes in), 0xff None (lab/probe smol_*). element_id (Option<ElementId>) holds its strings around +0x3a0. Checked live with tools/live/div-ids.js: user-panels, user-panel-mute, win-close, sidebar-channel, chat-messages-<id>-<id>"
 
 [gpui.element_id_numbered]
-kind = "field"
 value = 5
-how = "ElementId's tag for NamedInteger(SharedString, u64): number at +8, name at +0x10. Discord puts user, channel and guild ids there: rows such as dm-name-box, ch-wrap, member and channel-list-box show tag 5 with a snowflake in tools/live/shapes.js"
 
 [gpui.view_layout]
-kind = "fn"
 va = 0x149bdd0e0
-how = "AnyView layout by entity id, pushes onto the window's view stack at window+0x2c98; builds a 0x278-byte Style and calls 0x149aa5c30. Not Div. The view element vtable is 0x1552c03e8 (size 0x410; 51 vtables share that size)"
-
-# Settings page claim, UI side (docs/ui-components.md, tools/live/woy-page.js).
 
 [settings.page_label]
-find = "text:Party Mode & text:POGGERMODE"
-kind = "fn"
 va = 0x1483260a5
-how = "label(out *SharedString, page u8): jump table at 0x154d85ee8, one arm per page with an English fallback &str and a translation key ('Party Mode' / POGGERMODE for 13), joined at 0x14832686d. Found with anchor-scan 'Party Mode' (the exact lea). Replacing it for page 13 renames the sidebar row"
 
 [settings.claimed_page]
-kind = "field"
 value = 13
-how = "the page enum value of Poggermode: in the Experience slice of sidebar_sections but hidden by sidebar_visible, with a registry-backed body and no panel key (docs/settings.md, 'The enum problem'). Re-derive from the page -> panel key table"
 
 [settings.claimed_renderer]
-kind = "fn"
 va = 0x1403217a0
-how = "returned by page 13's getter 0x1403bd320 (lea rax; ret); a jmp to the Poggermode body. fn(out *AnyElement, rdx, r8, r9) like the Phoenix body 0x140323060. Replacing it swaps the page body. On 2.0.101652: anchor-scan find.party_page gives the jmp (the site is 1 past it), and the jmp has one lea, in the getter"
-
-# --- settings footer (docs/ui-components.md, "Settings footer") ---
-
-[footer.build]
-find = "text:settings-footer-version"
-kind = "fn"
-va = 0x14644d1c0
-how = "the function whose strings include 'settings-footer-version' and 'Click to copy version' (anchor-scan); its panic locations name discord-desktop/src/nav/settings/user/footer.rs"
-
-[gpui.track_caller_location]
-kind = "data"
-va = 0x153cc2e60
-how = "any &'static core::panic::Location works for #[track_caller] builders; this is footer.rs:142:40, loaded into r8 for the second version line's 0x1499cce90 call in footer.build"
-
-[leyline.text_small]
-kind = "fn"
-va = 0x1463cf851
-how = "first call of each version line in footer.build: (out 0x310, &mut String) with the String moved in (copied, then dropped), wraps 0x14cf0f036 with variant 0x18"
 
 [gpui.div_child_element]
-kind = "fn"
 va = 0x149a432b0
-how = "fourth call of each version line in footer.build: (out Div, Div, child)"
-
-# --- element watcher (docs/design.md, "Element watcher"; tools/live/dom-watch.js) ---
 
 [gpui.div_children_push]
-kind = "fn"
 va = 0x149d664c0
-how = "Div::child (gpui.div_child_element) calls 0x149d62b30(&mut Div, &AnyElement), which adds 0x40 (Div.children) and tail-jumps here: push one AnyElement onto SmallVec<[AnyElement; 2]>"
 
 [gpui.element_id]
-kind = "field"
 value = 0x390
-how = "Interactivity.element_id, from lab/gpui-ref layouts (ElementId, 40 bytes: tag byte, SharedString at +8 for Name, +0x10 for NamedInteger/NamedChild). Leyline components such as Button set this, not aria.author_id: settings-footer-version only shows up here"
 
 [leyline.into_any_element]
-kind = "fn"
 va = 0x1499cce90
-how = "second call of each version line in footer.build: (out AnyElement 0x20, text 0x310, &Location); its output can be pushed with gpui.div_children_push"
-
-# --- custom elements (core/ui/element.zig) ---
 
 [gpui.paint_quad]
-kind = "fn"
 va = 0x149bb4640
-how = "Window::paint_quad(&mut Window, &PaintQuad). tools/live/find-by-args.js: of the GPUI functions one Div paint reaches (Stalker), the one whose every call has the Window first and a PaintQuad second (bounds at +0x4c, corner radii +0x5c, solid HSLA at +0xc)"
 
 [gpui.paint_svg]
-kind = "fn"
 va = 0x149bd7970
-how = "Window::paint_svg(window, &Bounds, path SharedString (moved, dropped), data ptr, data len, &TransformationMatrix, &Hsla, &App) -> anyhow::Result<()>, 0 = Ok (kuna, matches upstream). Found from the string 'discord_mask_coverage' (svg_renderer/discord_mask_coverage.rs, in the fork only): anchor-scan gives the alpha-mask helper 0x149bedbd0; its only caller 0x149d7bce0; that one's only caller 0x149dc2cf0 has 'can't render at a zero size' (SvgRenderer::render_alpha_mask); its only caller 0x149b155e0 is the call slot of a closure vtable at 0x1552a32c0, and the one function that leas that vtable is paint_svg"
-
-# Text (core/ui/text.zig). All six from one function, leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25). In order it calls
-# font(family), shape_line through a #[track_caller] wrapper (Location glyph.rs:36:37 on the stack),
-# drops the Font, calls ShapedLine::paint, then drops the ShapedLine.
 
 [gpui.font]
-find = "call:4/9 find.draw_glyph"
-kind = "fn"
 va = 0x149cf65e0
-how = "gpui::font(family: &'static str) -> Font: (out *Font (48 bytes), ptr, len). The call right after the lea of 'AI Visual Identity Glyphs' in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25)"
 
 [gpui.shared_string_new]
-find = "call:3/9 find.draw_glyph"
-kind = "fn"
 va = 0x14aefc9a9
-how = "SmolStr::new(&str) -> SharedString: (out *SharedString, ptr, len). Inline when it fits (helper 0x14aefc880), else allocates an Arc<str> and sets the tag byte to 0x19. In leyline's ai/glyph.rs function 0x148a91350 it makes the glyph's text (rdx = ptr, r8 = len) before font() is called"
 
 [gpui.shape_line]
-find = "call:5/9 find.draw_glyph"
-kind = "fn"
 va = 0x1495ef940
-how = "#[track_caller] WindowTextSystem::shape_line(out *ShapedLine (0xba8 bytes), &WindowTextSystem, text *SharedString (moved), font_size f32, runs ptr, runs len, force_width tag u32, force_width f32, &Location) -> out. The call in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25) whose stack args end with the glyph.rs Location. It wraps the real shape_line 0x149da6450"
 
 [gpui.shaped_line_paint]
-find = "call:7/9 find.draw_glyph"
-kind = "fn"
 va = 0x149d86eb0
-how = "ShapedLine::paint(&ShapedLine, x f32, y f32, line_height f32, align u8, align_width tag u32, align_width f32, window, cx) -> anyhow::Result<()> (0 = Ok). The call after shape_line in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25); it reads layout at +0x18 and the decoration SmallVec capacity at +0xba0, then calls paint_line 0x149a9f100 (text_system/line.rs)"
 
 [gpui.shaped_line_drop]
-find = "call:8/9 find.draw_glyph"
-kind = "fn"
 va = 0x1485ea380
-how = "drop_in_place::<ShapedLine>: the last call on the ShapedLine (rbp-0x38) in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25)"
 
 [gpui.window_text_system]
-kind = "field"
 value = 0x37d8
-how = "Window field holding Arc<WindowTextSystem>; shape_line gets *(window+0x37d8) + 0x10 in leyline's ai/glyph.rs function 0x148a91350: anchor-scan the string 'AI Visual Identity Glyphs' (lea with r8 = 25) (window is its fourth argument)"
 
 [gpui.layout_bounds]
-kind = "fn"
 va = 0x149bbebd0
-how = "Window::layout_bounds(out &mut Bounds<Pixels>, &Window, LayoutId): first call in Drawable::prepaint (0x149db07b0, the jmp target of Div's vtable slot 5), with r8 = the LayoutId kept from request_layout"
 
 [gpui.style_template]
-kind = "data"
 hex = "00000000000000000200000002020202ffffffffffffffff02020202020202020202020202020202020202020202020200000000000080400200000000000000020000000000000000000000000000000000000000000000ffffffff00000000ff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000002020202020202020202020202020202000000000202020202020202020202020202020202000000020202020202020202020202020202020202020202020202ffffff0200000000000000000400000000000000000000000000000000000000000000000000000002020202000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002020202000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020202020200000002020202020202020202020202020202020202020202020202020202020202020000010000000000000000000000000000000000000000000000000000000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff000000000000000000000000ffffffff00000000ffffffff00000000ffffffff0000000000000000000000000000000000000000000000000000000000000000000000000200000000000000ffff00000000000000000000000000000000000000000000000000000000000000000000000000000000ff000000ff000000803f0000803f000000000000000101ffffffffff0000"
-how = "a plain Style (0x278 bytes, no heap pointers) as passed to gpui.window_request_layout: the most common pointer-free one tools/live/style-sample.js saw, with padding zeroed. Elements copy it and set size; Length is a u32 tag (0 Pixels, 2 Fraction, 0xffffffff Auto) and an f32"
-
-# --- mouse input (core/ui/input.zig) ---
 
 [gpui.dispatch_event]
-kind = "fn"
 va = 0x149bbf520
-how = "Window::dispatch_event(window, &PlatformInput, cx). tools/live/find-input.js: the functions one WM_MOUSEMOVE through Zed::Window's class procedure reaches, filtered to those getting the cursor position (lParam / DPI scale) as two f32s; this one gets it at arg1+4 behind a u32 tag, with the same window in arg0 every call. Calls 0x149dee8e0 early and matches on the tag through jump tables"
 
 [gpui.input_mouse_down]
-kind = "field"
 value = 0xa
-how = "PlatformInput tag of MouseDown, from tools/live/input-tags.js: the tag seen once per press, with position at +8 and button at +0x18 (2 = left). Upstream variant order MouseDown, MouseUp, MousePressure, MouseMove matches tags a, b, c, d"
 
 [gpui.input_mouse_up]
-kind = "field"
 value = 0xb
-how = "PlatformInput tag of MouseUp: input_mouse_down + 1, seen once per release (input-tags.js)"
 
 [gpui.input_mouse_move]
-kind = "field"
 value = 0xd
-how = "PlatformInput tag of MouseMove: the frequent tag while the mouse moves, position at +4, pressed_button at +0xc (0xff none) (input-tags.js)"
 
 [gpui.input_key_down]
-kind = "field"
 value = 7
-how = "PlatformInput tag of KeyDown, from tools/live/input-tags.js (seen once per key press). KeyDownEvent at +8: keystroke.key String, key_char Option<String>, modifiers (control, alt, shift, platform, function), as in lab/gpui-ref's types"
 
 [gpui.window_refresh]
-kind = "fn"
 va = 0x149bd77c0
-how = "Window::refresh(window): 79 bytes, the smallest of the 32 callers of set_dirty 0x149b74780 (the call dispatch_event makes with the invalidator and true). Loads the invalidator Rc from window+0x37a8, checks its borrow flag and draw_phase (+0x70), sets window+0x4146 (refreshing) to 1, tail-calls set_dirty(invalidator, true)"
 
 [gpui.insert_hitbox]
-kind = "fn"
 va = 0x149bbe9a0
-how = "Window::insert_hitbox(out *Hitbox, window, &Bounds, behavior u8). The function that does `id = window[next_hitbox_id]; window[next_hitbox_id] = id + 1; out.id = id`: next_hitbox_id (+0x3ff0) was found as a Window u64 growing every frame (tools/live/find-hitbox-fields.js), then the only GPUI store to it. Inlines content_mask() (+0x2cd0/+0x2cd8 stack, else viewport at +0x3990), writes the 48-byte Hitbox (id, bounds +8, content_mask +0x18, behavior +0x28) and pushes it onto next_frame.hitboxes (Vec at +0x18c0)"
 
 [gpui.mouse_hit_test]
-kind = "field"
 value = 0x4050
-how = "Window.mouse_hit_test: HitTest { ids: SmallVec<[HitboxId; 8]> (64 bytes inline, then length at +0x40), hover_hitbox_count at +0x48 }. Found by its values (find-hitbox-fields.js: ids just below next_hitbox_id), confirmed by the inlined HitboxId::is_hovered at 0x149aa82a5, which checks captured_hitbox (+0x1c00 tag, +0x1c08 id), then reads +0x4090 (length; > 8 means spilled, pointer +0x4050 and length +0x4058) and +0x4098 (hover count)"
-
-# User settings: one getter and one setter over a u8 "kind" enum of bool user settings
-# (docs/settings.md, "Reading and writing user settings by kind").
 
 [user_settings.state_read]
-kind = "fn"
 va = 0x14b721310
-how = "Read-locks the client state: (out *Guard, &Arc<Client>, &Location) -> out; guard[0] is &State. Called by the settings row reader 0x140245f04 (itself called from the row builder 0x1402a9488, which the Activity Privacy page calls for 'Share my activity'). Three instructions: *(*arc + 0x7b0) + 0x10 is the RwLock, then a tail call. The core also hooks it to capture the Arc<Client>"
 
 [user_settings.guard_drop]
-kind = "fn"
 va = 0x140069b6e
-how = "Drops the state read guard: (&Guard). The call after the getter in 0x140245f04"
 
 [user_settings.settings_field]
-kind = "field"
 value = 0x2b0
-how = "Where the user settings sit in State: 0x140245f04 passes guard[0] + 0x2b0 to the getter"
 
 [user_settings.own_user]
-kind = "field"
 value = 0x2610
-how = "State's pointer to a shared struct (an Arc, data at +0x10) that starts with the logged-in user: Option<u64>, tag at +0x10, id at +0x18. Found by scanning State, and one pointer further, for the author id of a message sent from a test account. Ids directly in State at +0x2588 and +0x3778 matched the user only while in voice; don't use those. [+0x8c8] has it too but is a hash table. 2.0.101652: 0x2350, by port-build's vote and because events.decode's reads of State moved by the same -0x2c0"
 
 [user_settings.get_bool]
-kind = "fn"
 va = 0x14c7b47bd
-how = "(settings, kind u8) -> bool, a match over every kind. Called by 0x140245f04 with the row's kind"
 
 [user_settings.set_bool]
-kind = "fn"
 va = 0x14b70b320
-how = "(out *Result (0x80 bytes, first i32 -1 on success), &Arc<Client>, kind u8, value bool). The settings switch's click closure 0x140295fe0 (vtable 0x151629ad0, made in the row builder) calls 0x1482558b0 (nav.rs:4117), which sends analytics (0x14b746b50) and runs the async block discord_desktop_app_api::nav::settings::user::set_toggle::{{closure}} (vtable 0x154d4ce80, built in 0x14826f72e) on the settings entity. Its poll, 0x1481f2c50, calls this with the block's (Arc<Client>, kind, value)"
 
-# Setting name -> kind byte, for every bool setting plugins can use by name.
-# The getter's match (get_bool) has an arm per kind; a settings row stores its
-# kind at +0x28.
-# status.show_current_game: the byte at +0x28 of the 'Share my activity' row
-#   (ap-share) at 0x140341efc, on the Activity Privacy page (activity_page.rs).
-#   Getter arm reads settings+0x160.
 [user_settings.kinds]
 "status.show_current_game" = 22
-
-# --- slots: where the core and plugins add UI (watcher selectors) ---
-# Found with the inspector (Ctrl+Shift+click in a dev run). Re-check on a new
-# build by opening the view and inspecting it again.
 
 [slots.user_area]
 selector = "#account-row > #el"
 at = "first"
-how = "the user panel's button row; its children are #account-input-pair (mute, deafen) and #user-panel-mute. Equicord's UserAreaAPI puts buttons first"
 
 [slots.settings_footer]
 selector = "#settings-footer-version > 0"
 at = "last"
-how = "the column holding the version lines at the bottom of the settings sidebar (footer.build makes 'settings-footer-version')"
 
 [slots.member_list]
 selector = "#member-list-aside"
 at = "first"
-how = "the column right of the chat: member-list-heading, then member-list (tools/live/shapes.js lists ids with their parents)"
 
 [slots.member_name]
 selector = "#member"
 at = "last"
-how = "a member list row: avatar, name column, tag; element_id member carries the user id"
 
 [slots.dm_name]
 selector = "#dm-name-box"
 at = "last"
-how = "the name's box in a DM list row; element_id dm-name-box carries the channel id"
 
 [slots.channel_row]
 selector = "#sidebar-channel"
 at = "last"
-how = "a voice channel's row in the channel list; its element_id number is the channel id. Text channels use text_channel_row"
 
 [slots.text_channel_row]
 selector = "#channel-actions-*"
 at = "first"
-how = "the buttons at the right end of a text channel's row, zero wide unless the row is hovered or selected; the author_id ends with the channel id, which nothing else in the row has"
 
 [slots.server_list]
 selector = "#home"
 at = "last"
-how = "the server rail is a list and its first item, the home button, has element_id home; what we add makes that item taller and the servers move down"
 
 [slots.message]
 selector = "#chat-messages-*"
 at = "last"
-how = "a message's outermost Div: author_id chat-messages-<channel>-<message>, element_id msg carrying the message id"
 
 [slots.message_text]
 selector = "#message-content-*"
 at = "first"
-how = "the Div around a message's text, inside #chat-messages-*; author_id message-content-<message>: `tools/live/inspect.sh 'chat-messages-**'`"
 
 [slots.composer_buttons]
 selector = "#composer-scroller > 0 > 2"
 at = "first"
-how = "the row right of #composer-field holding #gif-favorited-tip, #sticker, #emoji-tooltip, #apps and #send, 32x32 with 8 between: `tools/live/inspect.sh composer-area`"
 
 [slots.window]
 selector = "#root"
 at = "last"
-how = "the window's outermost Div, as large as the window, with nothing above it: `tools/live/inspect.sh /`"
 
 [slots.voice_panel]
 selector = "#rtc-panel > 0 > 0 > 1 > 0"
 at = "last"
-how = "the column that holds #rtc-status and #rtc-channel: `tools/live/inspect.sh rtc-panel` while in voice"

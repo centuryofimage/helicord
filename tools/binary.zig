@@ -34,6 +34,21 @@ pub const Binary = struct {
         const p = b.pieces[lo - 1];
         return if (va < p.end) p else null;
     }
+
+    pub fn isCode(b: Binary, va: u64) bool {
+        for (b.sections) |s| if (s.code and va >= s.va and va - s.va < s.bytes.len) return true;
+        return false;
+    }
+
+    /// The bytes at an address, from any section.
+    pub fn bytesAt(b: Binary, va: u64, len: u64) ?[]const u8 {
+        for (b.sections) |s| {
+            if (va < s.va or va - s.va >= s.bytes.len) continue;
+            const rest = s.bytes[va - s.va ..];
+            return if (len <= rest.len) rest[0..len] else null;
+        }
+        return null;
+    }
 };
 
 fn byBegin(_: void, a: Piece, b: Piece) bool {

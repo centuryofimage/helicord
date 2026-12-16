@@ -4,7 +4,7 @@ Most plugins should need only two things from Phoenix: notice when something
 appears or happens, then add or change something in response. On the web client
 that was a MutationObserver plus FluxDispatcher.subscribe. Phoenix has a
 choke point for each, found on 2.0.101321. Addresses are in
-`builds/2.0.101321.toml` under `[a11y.*]` and `[events.*]`.
+`builds/`, under `[a11y.*]` and `[events.*]`.
 
 ## The element tree (UI watching)
 
@@ -30,10 +30,11 @@ How we read it:
 - **In process:** hook `a11y.send_update`, whose third argument is the update.
   `core/a11y.zig` mirrors the layouts and keeps a `Tree` of elements. Every
   update seen so far carried the whole tree (246 nodes in a chat view), so
-  `prune` exists for the case where it doesn't. `tools/live/a11y-tree.js` loads
-  `woycord.dll` into Discord and prints the tree.
+  `prune` exists for the case where it doesn't. The core doesn't install this
+  hook itself yet: `tools/live/probes/a11y-tree.js` does, with a copy of
+  `woycord.dll`, and prints the tree.
 - **From outside:** Windows UI Automation shows the same tree, since AccessKit
-  serves it. `tools/live/uia-dump.py` dumps it with nothing injected. It's
+  serves it. `tools/live/probes/uia-dump.py` dumps it with nothing injected. It's
   slower and reads only what the adapter exposes, but it's useful for exploring
   and for tests.
 
@@ -41,9 +42,8 @@ Limits:
 
 - Only elements with an ID and a role are in the tree. Plain layout `div`s are
   not, so the tree gives a skeleton with anchors, not every box.
-- The tree is for reading. To add UI we still go through Discord's slots or
-  registries, using the tree to know when and where: "the settings sidebar is
-  open", "message X is on screen at these bounds".
+- The tree is for reading. UI is added with the element watcher
+  (`docs/design.md`), which sees every `Div`, with or without a role.
 - GPUI builds the update only while accessibility is active, which starts when
   a UIA client first asks. In the session where this was found, `uia-dump.py`
   ran before the hook, so it may be what turned it on. Unchecked: whether a
@@ -67,12 +67,13 @@ on Discord's worker threads, not the UI thread. A record:
 
 That's the same (type, payload) shape a Flux action had, and the payload is the
 documented gateway JSON, so plugins can parse it without depending on any
-Phoenix layout. `tools/live/events.js` logs names, sequence numbers and
+Phoenix layout. `tools/live/probes/events.js` logs names, sequence numbers and
 optionally payloads.
 
 What it doesn't cover yet:
 
-- **Local actions** (user did X in the UI, without a gateway event). The
+- **Local actions** (user did X in the UI, without a gateway event). Typing and
+  sending a message have hooks of their own (`core/outgoing.zig`). The
   observer fan-out `events.observers` handles "local state events" too, but it
   calls a fixed list of functions directly, so it has no registry we could add
   to. Next: find where local events are created (`ops-*` crates, `client/ops/*`)
@@ -88,22 +89,17 @@ What it doesn't cover yet:
   possible, but pointing it at an id that doesn't exist has the same effect
   (MessageLogger). Longer JSON would need the buffer's ownership rules.
 
-## What a plugin looks like on top of this
+## What plugins get
 
-```
-on_event("MESSAGE_CREATE", fn(json))          -> event stream
-on_element("#chat-composer", fn(el, change))  -> element tree, appeared/changed/gone
-add_to_page(page, builder)                    -> settings registry (docs/settings.md)
-```
-
-The first two use one hook each in core, shared by every plugin. Only the
-third kind (adding UI) still needs per-surface work in `patches.toml` and core.
+- Gateway events by name, on the UI thread, and `edit_event` to change one first
+  (`docs/plugins.md`, "Events"). One hook each in the core, shared by every plugin.
+- Places in the UI through slots and the element watcher, not through this tree.
+- Not built: a callback for elements that appear, change or go, by `author_id`.
 
 ## Practical notes
 
-- Live scripts take parameters with `--param key=value`, passed to
-  `rpc.exports.init`. Summaries go in `rpc.exports.finish()`, which `run.py`
-  prints before detaching. Messages sent from `dispose` are lost in the unload.
+- Running the scripts, and what to watch out for: `docs/reverse-engineering.md`,
+  "Live experiments".
 - Discord keeps every loaded DLL file open. `a11y-tree.js` loads a renamed copy
   (`woycord-live-<time>.dll`) so `zig build` can still replace `woycord.dll`.
   Delete the copies after Discord exits.

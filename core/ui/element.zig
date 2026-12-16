@@ -3,7 +3,7 @@
 //! our own UI").
 //!
 //! GPUI's `AnyElement` is an `ArenaBox<dyn ElementObject>`. In Discord's fork
-//! it's four words (tools/live/any-element.js): an `Rc<Cell<bool>>` that says
+//! it's four words (tools/live/probes/any-element.js): an `Rc<Cell<bool>>` that says
 //! the arena is still alive, the data pointer, the vtable, and a word that is
 //! always 0. `ArenaBox` has no Drop, so nothing ever frees our data; the Rc
 //! is cloned and dropped, so ours is immortal (rust.immortalRc).

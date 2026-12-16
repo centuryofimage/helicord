@@ -8,7 +8,7 @@
 //!
 //! The extern structs mirror accesskit 0.25.2 compiled by Phoenix's rustc.
 //! Layouts come from `lab/layout.sh` and were checked against live memory
-//! (tools/live/find-tree-update.js). If Phoenix updates accesskit or its
+//! (tools/live/probes/find-tree-update.js). If Phoenix updates accesskit or its
 //! compiler, re-measure before trusting these.
 
 const std = @import("std");

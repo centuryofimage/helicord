@@ -36,7 +36,7 @@ of every file).
 - Only our four binaries may be executables, and no file may be over 24 MB (Discord.exe is 500 MB).
 - No file contains this machine's user name, home folder or repo path. This caught wxWidgets
   embedding its source and install paths, which is what the `/d1trimfile` and prefix in `wx.py` are for.
-- `deps/frida-gum` is the version that `install/licenses/README.txt` names.
+- The frida-gum in `build.zig.zon` is the version that `install/licenses/README.txt` names.
 
 ### Repeatability
 
@@ -47,14 +47,11 @@ would probably fix the rest, but then crash dumps couldn't be read.
 
 ## Dependencies
 
-Both go in `deps/` (gitignored).
-
-- **frida-gum 17.31.1**: `frida-gum-devkit-17.31.1-windows-x86_64.tar.xz` from Frida's GitHub
-  release, sha256 `5ee0f8d97842d39b01382806ba151fde14db632a14c2974b5b955ce0234ef291`, unpacked into
-  `deps/frida-gum/`.
+- **frida-gum 17.31.1**: `zig build` downloads Frida's devkit and checks its hash, both from
+  `build.zig.zon`.
 - **wxWidgets 3.4.0**: `uv run tools/release/wx.py` downloads the source release, checks its sha256
-  and builds a static library with Visual Studio 2022's own CMake and Ninja. The official binaries
-  are DLLs only. `release.py` runs it when needed.
+  and builds a static library into `local/deps/wxwidgets/` with Visual Studio 2022's own CMake and
+  Ninja. The official binaries are DLLs only. `release.py` runs it when needed.
 
 `zig build` and `zig build test` don't need wxWidgets. Only `zig build setup` does.
 
@@ -78,7 +75,8 @@ through a junction.
 
 1. Every file of the release is checked against the manifest.
 2. Files that differ from what's installed are copied to `.update-<n>\new` and hashed again.
-   Unchanged ones are skipped, so a release that only adds a build file installs while Discord runs.
+   Unchanged ones are skipped. Build files are compiled into `woycord.dll`, so a release that only
+   adds one still replaces the DLL.
 3. If a file to be replaced is in use, it stops here: "Quit Discord".
 4. `journal.json` is written, then each old file moves to `.update-<n>\old` and the new one takes its
    place. `installed.json` is the last.
@@ -108,7 +106,7 @@ and sha256, unpack it, check every file in it, and install as above. Nothing che
 The location is `default_update_source` in `install/setup.zig`. It's unset, so the window hides the
 button. `--from` and `WOYCORD_UPDATE_URL` override it. To try it:
 
-    woycord-install update --from dist\woycord-windows-x64.json --home T\home
+    woycord-install update --from local\dist\woycord-windows-x64.json --home T\home
 
 Only https is accepted (plain http only for localhost). The request carries `woycord-update/<version>`
 as its User-Agent and nothing else about the user.

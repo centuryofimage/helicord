@@ -9,7 +9,7 @@
 //! Events are read on entry and handled on return, because dispatch_event
 //! updates the hit test for the new position while it runs.
 //!
-//! `PlatformInput` in Discord's fork (tools/live/input-tags.js): a u32 tag at
+//! `PlatformInput` in Discord's fork (tools/live/probes/input-tags.js): a u32 tag at
 //! +0, MouseMove's position at +4, MouseDown and MouseUp's position at +8 and
 //! button at +0x18. Positions are logical pixels in window coordinates, the
 //! same space paint bounds are in. Tags come from the build file, since a new
@@ -20,6 +20,8 @@ const std = @import("std");
 const builds = @import("../builds.zig");
 const hook = @import("../hook.zig");
 const log = @import("../log.zig");
+const mem = @import("../mem.zig");
+const offsets = @import("../offsets.zig");
 const inspect = @import("inspect.zig");
 
 const pos_move = 4;
@@ -118,6 +120,8 @@ const behavior_normal = 0;
 
 var insert_hitbox_fn: *const fn (out: *Hitbox, window: *anyopaque, bounds: *const [4]f32, behavior: u8) callconv(.c) *Hitbox = undefined;
 var hit_test_off: usize = 0;
+var hit_test: offsets.Check = .{ .entry = "gpui.mouse_hit_test", .without = "nothing of ours reacts to the mouse" };
+var tags: offsets.Check = .{ .entry = "gpui.input_mouse_move", .without = "the Woycord page won't respond", .misses = 500 };
 var window: usize = 0;
 
 /// Redraw the window. Not while GPUI draws. Timers and gateway events call
@@ -158,12 +162,17 @@ pub fn hovered(id: u64) bool {
 
 /// Every hitbox under the cursor.
 pub fn hoveredIds() []const u64 {
-    if (window == 0) return &.{};
+    if (window == 0 or hit_test.wrong()) return &.{};
     const t = window + hit_test_off;
-    const cap = @as(*const usize, @ptrFromInt(t + 0x40)).*;
-    const count = @as(*const usize, @ptrFromInt(t + 0x48)).*;
-    const ids: [*]const u64 = if (cap <= 8) @ptrFromInt(t) else @as(*const [*]const u64, @ptrFromInt(t)).*;
-    return ids[0..count];
+    const words = mem.read([10]usize, t) orelse return &.{};
+    const cap = words[8];
+    const count = words[9];
+    const at: usize, const len = if (cap <= 8) .{ t, cap } else .{ words[0], words[1] };
+    const right = count <= len and len <= 4096 and (count == 0 or mem.readable(at, count * 8));
+    // All zeros fits too, so that doesn't settle it.
+    if (!right or count > 0) hit_test.saw(right);
+    if (!right or count == 0) return &.{};
+    return @as([*]const u64, @ptrFromInt(at))[0..count];
 }
 
 pub fn start(b: *const builds.Build, at: *const fn (u64) usize) !void {
@@ -192,6 +201,7 @@ const Hooks = struct {
         const event = c.arg(1);
         const tag = @as(*const u32, @ptrFromInt(event)).*;
         current = .{};
+        tags.saw(tag == tag_move);
         if (tag == tag_key) {
             keyPressed(event);
         } else if (tag == tag_move) {

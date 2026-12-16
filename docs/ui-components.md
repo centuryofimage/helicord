@@ -1,10 +1,10 @@
 # Building UI from Discord's components (build 2.0.101321)
 
-Woycord's own UI (the settings page first) is built by calling the same compiled builders Discord's
-pages call, so it is themed and laid out like the rest of the client. We never construct GPUI types
-by hand beyond plain strings. `tools/live/woy-page.js` is the working prototype: it claims the
-hidden settings page 13 (see `docs/settings.md`) and draws a heading, a description and a card with
-a button.
+How to call the compiled builders Discord's own pages use. **The core doesn't call any of them now**:
+each component was a hunt of its own, per build, so our UI draws itself (`docs/design.md`, "Drawing our
+own UI"). This is kept for when something has to be one of Discord's components. It was tried with a
+frida script that drew a heading, a description and a card with a button on the hidden settings page
+13 (`tools/live/woy-page.js`, deleted; in git at `c1f9be8`).
 
 The reference for all of this is the Phoenix settings page (`system_page.rs`, renderer
 `0x140323060`), decompiled with kuna into `local/dumps/kuna/140323060.c` and its callees into
@@ -73,7 +73,7 @@ made by the same four calls:
 | `0x149a432b0` | `(out Div, Div, child)` | `.child()` |
 
 The core adds a line here with the element watcher instead (`core/watch.zig`): it finds the
-version button's `Div` by its element id and pushes the same text element onto its children.
+version button's `Div` by its element id and pushes a text element of our own onto its children.
 
 ## Page renderer
 

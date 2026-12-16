@@ -5,6 +5,7 @@ const builds = @import("builds.zig");
 const hook = @import("hook.zig");
 const log = @import("log.zig");
 const mem = @import("mem.zig");
+const offsets = @import("offsets.zig");
 
 /// `typed(&client, _, channel, text, text_len, _)`: you typed in a channel.
 /// It decides whether the typing request is due and sends it, nothing else,
@@ -20,6 +21,7 @@ pub const Plugins = struct {
 var typed: *const Typed = undefined;
 var plugins: Plugins = undefined;
 var text_off: usize = 0;
+var text_check: offsets.Check = .{ .entry = "client.message_text", .without = "plugins can't change messages", .misses = 3 };
 
 pub fn start(b: *const builds.Build, at: *const fn (u64) usize, p: Plugins) void {
     plugins = p;
@@ -44,13 +46,16 @@ const Send = struct {
     pub fn enter(c: hook.Context) void {
         mem.forget();
         const string = c.arg(2) + text_off;
-        if (!mem.writable(string, 24)) return;
+        if (!mem.writable(string, 24)) return text_check.saw(false);
         // A Rust String: capacity, pointer, length.
         const words: *align(1) [3]usize = @ptrFromInt(string);
         const len = words[2];
-        if (len == 0 or len > 1 << 16 or len > words[0] or !mem.writable(words[1], len)) return;
+        // Only an attachment or a sticker: says nothing about the offset.
+        if (len == 0) return;
+        if (len > 1 << 16 or len > words[0] or !mem.writable(words[1], len)) return text_check.saw(false);
         const text = @as([*]u8, @ptrFromInt(words[1]))[0..len];
-        if (!std.unicode.utf8ValidateSlice(text)) return;
+        if (!std.unicode.utf8ValidateSlice(text)) return text_check.saw(false);
+        text_check.saw(true);
         words[2] = @min(plugins.edit_message(text), len);
     }
 };

@@ -2,6 +2,7 @@
 
     uv run --project tools/live tools/live/run.py <script.js> [--seconds N] [--pid PID]
     uv run --project tools/live tools/live/run.py <script.js> --spawn <Discord.exe>
+    ... --param KEY=VALUE     for the script's rpc.exports.init
 
 --spawn starts Discord suspended, loads the script, then resumes it, so hooks
 see startup. Quit Discord fully first (tray icon, Quit): a second instance
@@ -15,7 +16,7 @@ core does its hooking from the injected DLL.
 """
 
 import argparse
-import os
+import msvcrt
 import sys
 import time
 from pathlib import Path
@@ -24,23 +25,15 @@ import frida
 
 # Two frida sessions hooking the same functions crashed Phoenix once (one
 # detached while the other still held hooks), so only one runs at a time.
-LOCK = Path(__file__).with_name(".session.lock")
+# Windows drops the lock when the process ends, however it ends.
+lock = open(Path(__file__).with_name(".session.lock"), "w")
 
 
 def take_lock() -> None:
-    if LOCK.exists():
-        other = LOCK.read_text().strip()
-        if other.isdigit() and pid_alive(int(other)):
-            sys.exit(f"another run.py (pid {other}) is attached; stop it first")
-    LOCK.write_text(str(os.getpid()))
-
-
-def pid_alive(pid: int) -> bool:
     try:
-        os.kill(pid, 0)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
     except OSError:
-        return False
-    return True
+        sys.exit("another run.py is attached; stop it first")
 
 
 def find_phoenix(device: frida.core.Device) -> int:
@@ -105,7 +98,6 @@ def main() -> None:
             session.detach()
         except frida.InvalidOperationError:
             print("target went away before detach", file=sys.stderr)
-        LOCK.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

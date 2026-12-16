@@ -37,7 +37,7 @@ GameActivityToggle, sorted by layer:
 
 So on a new build the plugin itself doesn't change. The build file needs new addresses (as for
 the rest of the core), and the slot and kind entries need checking: the inspector for the slot,
-the Activity Privacy row's kind byte for the setting (see `how` in the build file).
+the Activity Privacy row's kind byte for the setting (see `how` in `core/entries.toml`).
 
 ## Slots instead of selectors
 
@@ -47,7 +47,7 @@ file: a watcher selector and whether ours go first or last. A plugin can pass a 
 lives in the build file, where an update gets fixed in one place.
 
 To add a slot: add its field to `slots` in `Build` (`core/builds.zig`), a `[slots.<name>]` entry
-with a `how` to every build file, and its name to the list in `api/woycord.h`.
+to every build file, a `how` in `core/entries.toml`, and its name to the list in `api/woycord.h`.
 
 ## User settings by name
 
@@ -110,8 +110,8 @@ saves them in `%APPDATA%\woycord\settings.json` next to whether the plugin is on
 - `tools/live/testserver.sh` clicks and types in Discord, only while the server in
   `TEST_SERVER` in `.env` is open. `tools/live/bot.py` is a second person there: it posts, edits,
   deletes (also in bulk) and types, with the token in `.env` (gitignored). The client handles your
-  own deletions differently. `uv run tools/live/bot-watch.py`
-  prints the events it gets, which is what others see of you. `tools/live/shot.ps1` takes screenshots without the server list.
+  own deletions differently. `uv run tools/live/bot-watch.py` prints the events it gets, which is
+  what others see of you. `tools/live/shot.ps1` takes screenshots without the server list.
 - `tools/live/inspect.sh member '^home' 'ch-wrap*'` prints the Div tree under an id with bounds:
   the first with that id, the parent of it (`^`), or the first 8 (`*`). Ids and positions only.
 - `zig build preview -- out.html [plugin name | about]` draws the Woycord page without Discord.

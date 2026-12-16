@@ -186,6 +186,7 @@ export fn woy_a11y_stats(updates: *u64, elements: *u64) void {
 test {
     _ = a11y;
     _ = builds;
+    _ = @import("offsets.zig");
     _ = watch;
     _ = @import("rust.zig");
     _ = @import("ui/font.zig");

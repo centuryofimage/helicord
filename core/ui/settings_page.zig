@@ -12,6 +12,7 @@ const std = @import("std");
 const builds = @import("../builds.zig");
 const hook = @import("../hook.zig");
 const log = @import("../log.zig");
+const mem = @import("../mem.zig");
 const rust = @import("../rust.zig");
 const element = @import("element.zig");
 const panel = @import("panel.zig");
@@ -32,8 +33,9 @@ pub fn init(b: *const builds.Build, at: *const fn (u64) usize) !void {
 
     // Experience's &[Page] is at +0x30 of its section entry, in .rdata.
     const slice: *[2]usize = @ptrFromInt(at(b.settings.sidebar_experience.va) + 0x30);
+    if (slice[1] == 0 or slice[1] >= pages.len or !mem.readable(slice[0], slice[1])) return error.UnexpectedSection;
     const old: []const u8 = @as([*]const u8, @ptrFromInt(slice[0]))[0..slice[1]];
-    if (old.len >= pages.len) return error.UnexpectedSection;
+    for (old) |p| if (p >= pages.len) return error.UnexpectedSection;
     var n: usize = 0;
     for (old) |p| if (p != claimed) {
         pages[n] = p;

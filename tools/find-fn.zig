@@ -1,7 +1,7 @@
-//! find-fn: find the functions in a build file by what they are rather than
+//! find-fn: find the functions in core/entries.toml by what they are rather than
 //! where they are, in any build's executable.
 //!
-//!     find-fn <exe> <build.toml> [entry...]
+//!     find-fn <exe> <entries.toml> [entry...]
 //!
 //! An entry with a `find` line says what its function looks like: facts joined
 //! by ` & ` that only one function satisfies together. Like the `find` strings
@@ -17,7 +17,19 @@
 //!                            code order. If it has more or fewer than 9, it
 //!                            changed and nothing is found, so this only
 //!                            lasts for small functions
+//!     thunk:find.party_page  is nothing but a jump to it
+//!     record:SOME_TEXT-0x8   isn't a function but data: 8 bytes before the
+//!                            (pointer, length) of exactly this string
+//!     usedby:find.sidebar-0x200  that function refers to it, or to
+//!                            something up to 0x200 bytes before it: the start
+//!                            of the table it's in
+//!     bytes:0x30             has a (pointer, length) of a short list of small
+//!                            numbers at +0x30
+//!     callers:2              is called or jumped to from that many places
+//!     size:0x60              is a function shorter than this
 //!     !file:ops/outbox.rs    the opposite of any of these
+//!
+//! `usedby`, `bytes`, `callers` and `size` only narrow down what the other facts found.
 //!
 //! An entry may exist only to be named by others (`[find.<name>]`, no `va`).
 //! Output is TSV: entry, what came of it (same, moved, new, none, several),
@@ -28,12 +40,46 @@ const std = @import("std");
 const Binary = @import("binary.zig").Binary;
 
 const usage =
-    \\usage: find-fn <exe> <build.toml> [entry...]
+    \\usage: find-fn <exe> <entries.toml> [entry...]
     \\
 ;
 
-const Kind = enum { file, text, calls, calledby, call };
-const Fact = struct { kind: Kind, what: []const u8, not: bool, nth: u32 = 0, of: u32 = 0 };
+const Kind = enum {
+    file,
+    text,
+    calls,
+    calledby,
+    call,
+    thunk,
+    record,
+    usedby,
+    bytes,
+    callers,
+    size,
+
+    /// Whether `what` is another entry's name.
+    fn named(k: Kind) bool {
+        return switch (k) {
+            .calls, .calledby, .call, .thunk, .usedby => true,
+            .file, .text, .record, .bytes, .callers, .size => false,
+        };
+    }
+
+    /// Whether it only narrows down what other facts found.
+    fn narrows(k: Kind) bool {
+        return k == .usedby or k == .bytes or k == .callers or k == .size;
+    }
+};
+const Fact = struct {
+    kind: Kind,
+    what: []const u8,
+    not: bool,
+    /// For `call`: the nth call of so many.
+    nth: u32 = 0,
+    of: u32 = 0,
+    /// The offset, size or count in `record` and what comes after it.
+    number: u64 = 0,
+};
 const Set = std.AutoHashMapUnmanaged(u64, void);
 
 const Entry = struct {
@@ -96,7 +142,7 @@ fn byName(entries: []Entry, name: []const u8) ?*Entry {
 /// Whether every entry that `e` names has been looked for.
 fn known(entries: []Entry, e: Entry) !bool {
     for (e.facts) |f| {
-        if (f.kind == .file or f.kind == .text) continue;
+        if (!f.kind.named()) continue;
         const other = byName(entries, f.what) orelse {
             std.debug.print("{s}: no entry {s}\n", .{ e.name, f.what });
             return error.BadFind;
@@ -121,9 +167,10 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
     // Pieces of functions whose callees are wanted.
     var callers: std.AutoHashMapUnmanaged(u64, std.ArrayList(usize)) = .empty;
     for (facts.items, 0..) |f, i| switch (f.kind) {
-        .file, .text => try findString(gpa, bin, f, i, &strings),
-        .calls => for (byName(entries, f.what).?.found) |va| try targets.append(gpa, .{ .va = va, .fact = i }),
-        .calledby, .call => for (byName(entries, f.what).?.found) |va| {
+        .file, .text, .record => try findString(gpa, bin, f, i, &strings),
+        .bytes, .callers, .size => {},
+        .calls, .thunk => for (byName(entries, f.what).?.found) |va| try targets.append(gpa, .{ .va = va, .fact = i }),
+        .calledby, .call, .usedby => for (byName(entries, f.what).?.found) |va| {
             const gop = try callers.getOrPut(gpa, va);
             if (!gop.found_existing) gop.value_ptr.* = .empty;
             try gop.value_ptr.append(gpa, i);
@@ -132,7 +179,11 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
     // Code uses a short string's address directly; a panic location or a
     // &'static str is a record in data that holds it.
     for (strings.items) |s| if (facts.items[s.fact].kind == .text) try targets.append(gpa, .{ .va = s.va, .fact = s.fact });
-    try findRecords(gpa, bin, strings.items, &targets);
+    try findRecords(gpa, bin, facts.items, strings.items, &targets);
+    for (targets.items) |t| {
+        const f = facts.items[t.fact];
+        if (f.kind == .record) try sets[t.fact].put(gpa, t.va - f.number, {});
+    }
     std.mem.sort(Target, targets.items, {}, struct {
         fn lessThan(_: void, a: Target, b: Target) bool {
             return a.va < b.va;
@@ -154,23 +205,34 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
             var t = firstTarget(targets.items, dest);
             while (t < targets.items.len and targets.items[t].va == dest) : (t += 1) {
                 const f = targets.items[t].fact;
-                if (facts.items[f].kind == .calls and !branch) continue;
-                const piece = bin.pieceAt(s.va + p) orelse continue;
-                try sets[f].put(gpa, piece.function, {});
+                const piece = bin.pieceAt(s.va + p);
+                switch (facts.items[f].kind) {
+                    .record => continue,
+                    // Too small for the compiler to list it as a function.
+                    .thunk => {
+                        if (op == 0xe9 and piece == null) try sets[f].put(gpa, s.va + p - 1, {});
+                        continue;
+                    },
+                    .calls => if (!branch) continue,
+                    else => {},
+                }
+                try sets[f].put(gpa, (piece orelse continue).function, {});
             }
-            if (branch and callers.count() > 0) {
+            if (callers.count() > 0) {
                 const piece = bin.pieceAt(s.va + p) orelse continue;
                 const list = callers.get(piece.function) orelse continue;
-                const callee = bin.pieceAt(dest) orelse continue;
-                if (callee.begin != dest) continue;
+                // Windows doesn't list functions that need no unwinding.
+                const callee = bin.pieceAt(dest);
+                const starts = if (callee) |c| c.begin == dest else bin.isCode(dest);
                 const nth = try passed.getOrPutValue(gpa, piece.function, 0);
                 // Cold pieces don't count: where they sit is the linker's choice.
-                const counts = op == 0xe8 and piece.begin == piece.function;
+                const counts = op == 0xe8 and starts and callee != null and piece.begin == piece.function;
                 if (counts) nth.value_ptr.* += 1;
-                for (list.items) |f| switch (facts.items[f].kind) {
-                    .call => if (counts and nth.value_ptr.* == facts.items[f].nth) try sets[f].put(gpa, dest, {}),
-                    else => try sets[f].put(gpa, dest, {}),
-                };
+                for (list.items) |f| if (switch (facts.items[f].kind) {
+                    .call => counts and nth.value_ptr.* == facts.items[f].nth,
+                    .usedby => !branch,
+                    else => branch and starts,
+                }) try sets[f].put(gpa, dest, {});
             }
         }
     };
@@ -186,17 +248,66 @@ fn resolve(gpa: std.mem.Allocator, bin: Binary, entries: []Entry, ready: []const
         i += e.facts.len;
         e.done = true;
         const first = for (e.facts, 0..) |f, n| {
-            if (!f.not) break n;
-        } else return error.BadFind; // only says what it isn't
+            if (!f.not and !f.kind.narrows()) break n;
+        } else return error.BadFind; // nothing to start from
         var found: std.ArrayList(u64) = .empty;
         var it = own[first].keyIterator();
         next: while (it.next()) |va| {
-            for (e.facts, own) |f, set| if (set.contains(va.*) == f.not) continue :next;
+            for (e.facts, own) |f, set| {
+                const holds = switch (f.kind) {
+                    .usedby => refersNear(set, va.*, f.number),
+                    .bytes => hasBytes(bin, va.* + f.number),
+                    .callers => true, // below
+                    .size => if (bin.pieceAt(va.*)) |piece| piece.end - piece.begin < f.number else false,
+                    else => set.contains(va.*),
+                };
+                if (holds == f.not and f.kind != .callers) continue :next;
+            }
             try found.append(gpa, va.*);
         }
         std.mem.sort(u64, found.items, {}, std.sort.asc(u64));
+        for (e.facts) |f| if (f.kind == .callers) try keepCalled(gpa, bin, &found, f);
         e.found = found.items;
     }
+}
+
+/// Keep the functions called from `f.number` places. A scan of its own,
+/// since who to count for is only known after the others.
+fn keepCalled(gpa: std.mem.Allocator, bin: Binary, found: *std.ArrayList(u64), f: Fact) !void {
+    var counts: std.AutoHashMapUnmanaged(u64, u64) = .empty;
+    for (found.items) |va| try counts.put(gpa, va, 0);
+    for (bin.sections) |s| if (s.code) {
+        var p: usize = 1;
+        while (p + 4 <= s.bytes.len) : (p += 1) {
+            if (s.bytes[p - 1] & 0xfe != 0xe8) continue;
+            const disp = std.mem.readInt(i32, s.bytes[p..][0..4], .little);
+            const dest = (s.va + p + 4) +% @as(u64, @bitCast(@as(i64, disp)));
+            if (counts.getPtr(dest)) |n| n.* += 1;
+        }
+    };
+    var kept: usize = 0;
+    for (found.items) |va| if ((counts.get(va).? == f.number) != f.not) {
+        found.items[kept] = va;
+        kept += 1;
+    };
+    found.shrinkRetainingCapacity(kept);
+}
+
+fn refersNear(refs: Set, va: u64, before: u64) bool {
+    var it = refs.keyIterator();
+    while (it.next()) |r| if (r.* <= va and va - r.* <= before) return true;
+    return false;
+}
+
+/// A (pointer, length) at `va` of at most 64 bytes, all below 64: a list of
+/// enum values.
+fn hasBytes(bin: Binary, va: u64) bool {
+    const pair = bin.bytesAt(va, 16) orelse return false;
+    const len = std.mem.readInt(u64, pair[8..16], .little);
+    if (len == 0 or len > 64) return false;
+    const list = bin.bytesAt(std.mem.readInt(u64, pair[0..8], .little), len) orelse return false;
+    for (list) |b| if (b >= 64) return false;
+    return true;
 }
 
 fn firstTarget(ts: []const Target, va: u64) usize {
@@ -235,7 +346,7 @@ fn samePath(have: []const u8, want: []const u8) bool {
 }
 
 /// (pointer, length) pairs in data that are one of the strings.
-fn findRecords(gpa: std.mem.Allocator, bin: Binary, strings: []const String, out: *std.ArrayList(Target)) !void {
+fn findRecords(gpa: std.mem.Allocator, bin: Binary, facts: []const Fact, strings: []const String, out: *std.ArrayList(Target)) !void {
     // By where they end: few strings, so most words are ruled out at once.
     var ends: std.AutoHashMapUnmanaged(u64, std.ArrayList(String)) = .empty;
     for (strings) |s| {
@@ -253,7 +364,7 @@ fn findRecords(gpa: std.mem.Allocator, bin: Binary, strings: []const String, out
             const ptr = std.mem.readInt(u64, s.bytes[p..][0..8], .little);
             const list = ends.get(ptr +% len) orelse continue;
             // A longer path with this end is fine, a longer string isn't.
-            for (list.items) |t| if (ptr <= t.va) try out.append(gpa, .{ .va = s.va + p, .fact = t.fact });
+            for (list.items) |t| if (ptr == t.va or (ptr < t.va and facts[t.fact].kind == .file)) try out.append(gpa, .{ .va = s.va + p, .fact = t.fact });
         }
     }
 }
@@ -303,6 +414,11 @@ fn parseFacts(gpa: std.mem.Allocator, entry: []const u8, text: []const u8) ![]co
             f.of = std.fmt.parseInt(u32, f.what[slash + 1 .. space], 10) catch return error.BadFind;
             f.what = f.what[space + 1 ..];
         }
+        if (kind == .record or kind == .usedby) if (std.mem.lastIndexOfScalar(u8, f.what, '-')) |dash| {
+            f.number = std.fmt.parseInt(u64, f.what[dash + 1 ..], 0) catch return error.BadFind;
+            f.what = f.what[0..dash];
+        };
+        if (kind == .bytes or kind == .callers or kind == .size) f.number = std.fmt.parseInt(u64, f.what, 0) catch return error.BadFind;
         try out.append(gpa, f);
     }
     return out.items;

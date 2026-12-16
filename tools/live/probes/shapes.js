@@ -3,7 +3,7 @@
 // its tree path and whether it carries a number (ElementId::NamedInteger).
 // Values are never printed: payloads hold other people's messages.
 //
-//   uv run --project tools/live tools/live/run.py tools/live/shapes.js --spawn <Discord.exe>
+//   uv run --project tools/live tools/live/run.py tools/live/probes/shapes.js --spawn <Discord.exe>
 //       [--param only=READY,VOICE_STATE_UPDATE] [--param max=3000000]
 //
 // Attach with --spawn to see READY. `max` skips the shape of larger payloads.

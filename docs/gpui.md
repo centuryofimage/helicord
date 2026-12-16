@@ -2,8 +2,8 @@
 
 What `core/ui/element.zig`, `core/ui/input.zig` and `core/ui/panel.zig` call or read in Discord's GPUI fork
 (`vendor/gpui-pre`), how each was found on Windows x64 build 2.0.101321, and what should give it
-away again on a new build or another platform. Addresses are in `builds/2.0.101321.toml`, each with
-its `how`.
+away again on a new build or another platform. Addresses are in `builds/`, and
+`core/entries.toml` has a `how` for each. The scripts named here are in `tools/live/probes/`.
 
 ## What carries over and what doesn't
 
@@ -23,8 +23,8 @@ its `how`.
 - **Calling convention**: `callconv(.c)` is right for these functions on x64 Windows and should be
   on arm64 (AAPCS64) and x64 System V, since they take and return pointers and integers. The naked
   stubs in element.zig (two-word returns in rax:rdx) need an arm64 version (x0:x1).
-- **Across builds of one platform**, `kuna bsim` matches functions by similarity; try it before
-  repeating a search. It doesn't match across architectures.
+- **Across builds of one platform**, `port-build` matches functions by their code
+  (`docs/new-build.md`); try it before repeating a search. It doesn't match across architectures.
 
 ## Entry points
 

@@ -2,11 +2,13 @@
 // print the element tree it keeps.
 //
 //   zig build -Doptimize=ReleaseSafe
-//   uv run --project tools/live tools/live/run.py tools/live/a11y-tree.js \
+//   uv run --project tools/live tools/live/run.py tools/live/probes/a11y-tree.js \
 //       --param dll=C:/path/to/zig-out/bin/woycord.dll --seconds 30
 //
-// The tree is printed every `every` seconds (default 10) and at the end. Windows can't unload
-// it from under Discord, so each run loads a copy named woycord-live-<time>.dll;
+// The tree is printed every `every` seconds (default 10) and at the end. Labels
+// are included, and those are people's names and messages: test account only.
+// Windows can't unload the DLL from under Discord, so each run loads a copy named
+// woycord-live-<time>.dll;
 // that keeps zig-out writable for the next build. Delete the copies once
 // Discord has exited.
 

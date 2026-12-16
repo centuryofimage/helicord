@@ -11,6 +11,11 @@
 // (Borrowed &str, or Owned Arc<str> with the text 16 bytes into the allocation)
 // that names a kebab-case id. Ids we already know from the a11y tree are starred.
 // The offset pair that keeps matching is the Interactivity pointer and author_id.
+//
+//     uv run --project tools/live tools/live/run.py tools/live/probes/find-author-id.js --seconds 30
+//
+// SLOTS holds only the answer for 2.0.101321. If nothing matches on a new build,
+// try other slots a few at a time.
 
 const exe = Process.getModuleByName("Discord.exe");
 const B = ptr("0x140000000");

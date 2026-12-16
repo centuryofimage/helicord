@@ -1,6 +1,7 @@
 // Find Window.next_hitbox_id and Window.mouse_hit_test by their values.
 //
-//     run.py find-hitbox-fields.js --seconds 30     then move the mouse
+//     uv run --project tools/live tools/live/run.py tools/live/probes/find-hitbox-fields.js \
+//         --seconds 30 [--param counter=0x3ff0]     then move the mouse
 //
 // Reads the Window (from the first Window::paint_quad call) twice a second:
 // - counters: u64s that only ever grow, by 1 to 100000 per read. One of them
@@ -9,6 +10,9 @@
 //   SmallVec puts its 64 bytes of inline data first, then the length
 //   (lab/gpui-ref types). So: 8 id slots, a length 1..8, a hover count no
 //   larger than it, and the ids just below next_hitbox_id.
+// The first answers the second: on a new build, run it once for the counters,
+// then again with `counter` set to next_hitbox_id's offset (the default is
+// 2.0.101321's).
 // Reading while the UI thread writes can tear a value; the counts over many
 // reads sort that out.
 
@@ -16,6 +20,7 @@ const exe = Process.getModuleByName("Discord.exe");
 const at = (va) => exe.base.add(ptr(va).sub(ptr("0x140000000")));
 const SIZE = 0x6000;
 
+let counter = 0x3ff0;
 let window = null;
 const grab = Interceptor.attach(at("0x149bb4640"), {
   onEnter(args) { if (!window) window = args[0]; },
@@ -26,15 +31,10 @@ const grows = new Map(); // offset -> times it grew
 const shrinks = new Map();
 const hitTests = new Map(); // "counter@hit" -> count, sample
 
-function u64s() {
-  const b = new BigUint64Array(window.readByteArray(SIZE));
-  return b;
-}
-
 function tick() {
   if (!window) return;
   grab.detach();
-  const cur = u64s();
+  const cur = new BigUint64Array(window.readByteArray(SIZE));
   if (prev) {
     for (let i = 0; i < cur.length; i++) {
       const d = cur[i] - prev[i];
@@ -44,7 +44,7 @@ function tick() {
     // Look for hit tests below each counter that has grown.
     for (const [off] of grows) {
       const n = cur[off / 8];
-      if (off !== 0x3ff0) continue; // next_hitbox_id, from insert_hitbox 0x149bbe9a0
+      if (off !== counter) continue;
       for (let i = 0; i + 10 <= cur.length; i++) {
         const len = cur[i + 8];
         if (len < 1n || len > 8n) continue;
@@ -70,6 +70,9 @@ function tick() {
 const timer = setInterval(() => { try { tick(); } catch (e) { send(`tick: ${e}`); } }, 500);
 
 rpc.exports = {
+  init(params) {
+    if (params.counter) counter = Number(params.counter);
+  },
   finish() {
     clearInterval(timer);
     const steady = [...grows].filter(([o]) => !shrinks.has(o)).sort((a, b) => b[1] - a[1]).slice(0, 15);

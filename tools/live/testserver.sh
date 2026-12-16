@@ -11,9 +11,9 @@
 #     testserver.sh move X,Y
 #     testserver.sh wheel X,Y DY
 cd "$(dirname "$0")/../.." || exit 1
+. tools/live/lib.sh
 known=$(sed -n 's/^TEST_SERVER=//p' .env 2>/dev/null)
 die() { echo "testserver: $*" >&2; exit 1; }
-focused() { agent-desktop list-windows --app Discord 2>/dev/null | grep -q '"is_focused": *true'; }
 # The core remembers the last server while DMs are open, so a server's channel
 # list has to be on screen too.
 where() {

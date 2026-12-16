@@ -1,5 +1,4 @@
-# Addresses for Discord Phoenix 2.0.101652, carried over from 2.0.101321.toml by
-# tools/port-build.zig. What each entry is and how to find it is there.
+# Addresses for Discord Phoenix 2.0.101652. core/entries.toml says what each entry is.
 
 [build]
 version = "2.0.101652"
@@ -14,10 +13,10 @@ value = 0xc8
 value = 0x65c
 
 [settings.sidebar_experience]
-va = 0x15309aec8 # by hand, see `how` in 2.0.101321.toml
+va = 0x15309aec8
 
 [settings.sidebar_visible]
-va = 0x1401f28b3 # by hand, see `how` in 2.0.101321.toml
+va = 0x1401f28b3
 
 [a11y.send_update]
 va = 0x14e7c7750
@@ -80,7 +79,7 @@ va = 0x148ea3206
 value = 13
 
 [settings.claimed_renderer]
-va = 0x14018b540 # by hand, see `how` in 2.0.101321.toml
+va = 0x14018b540
 
 [gpui.div_child_element]
 va = 0x14a5b3d20
@@ -158,7 +157,7 @@ va = 0x140069187
 value = 0x2b0
 
 [user_settings.own_user]
-value = 0x2350 # by hand, see `how` in 2.0.101321.toml
+value = 0x2350
 
 [user_settings.get_bool]
 va = 0x14dca3106

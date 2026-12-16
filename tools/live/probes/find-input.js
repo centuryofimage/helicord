@@ -1,7 +1,7 @@
 // Find where GPUI receives mouse input (Window::dispatch_event and friends):
 // the functions that get the cursor position, in logical pixels, as two f32s.
 //
-//     run.py find-input.js --seconds 60      then move the mouse over Discord
+//     uv run --project tools/live tools/live/run.py tools/live/probes/find-input.js --seconds 60      then move the mouse over Discord
 //
 // 1. Reads the main window's window procedure (the class procedure of
 //    `Zed::Window`: comctl32 subclasses the window itself) and follows

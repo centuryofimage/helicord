@@ -2,13 +2,11 @@
 // finding code reached through closures and trait objects, which fn-refs can't
 // follow statically.
 //
-//     run.py trace-calls.js --param fn=0x149e067b0 [--param skip=200] [--param top=80]
+//     uv run --project tools/live tools/live/run.py tools/live/probes/trace-calls.js --param fn=0x149e067b0 [--param skip=200] [--param top=80]
 //
 // Waits `skip` calls (so the app is past startup), then follows the next call
 // with Stalker on its own thread and stops when it returns. One call only:
 // Stalker recompiles everything it runs, so a traced call is slow.
-// Also counts, per target, calls whose first argument equals the traced
-// function's argument `same` (default 1, e.g. GPUI's &mut Window).
 
 const LINK_BASE = ptr("0x140000000");
 const exe = Process.getModuleByName("Discord.exe");

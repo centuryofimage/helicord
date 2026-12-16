@@ -1,8 +1,7 @@
 # Woycord
 
 A client mod for Discord Phoenix, the native desktop client (Rust + a vendored fork of GPUI).
-Read this file before doing anything in the repo. Design detail lives in `docs/design.md`, the task
-list in `todo.md`.
+Read this file before doing anything in the repo. It has the rules and says where the rest is.
 
 ## Hard rules
 
@@ -36,76 +35,78 @@ pages, store reads, gateway events) should survive Discord updates without being
 something has to reach into Phoenix directly, it goes in that plugin's `patches.toml`, never in the
 plugin code, so it's obvious what breaks and where to look.
 
-## Discord's own architecture (build 2.0.101321)
+No plugin has needed a `patches.toml` so far, and nothing reads one yet.
 
-Source paths are embedded in the binary (`local/dumps/strings-2.0.101321/srcfiles.txt`). Useful landmarks:
+## Easy to get wrong
 
-- **State is Flux/Redux-shaped.** `crates/state-core` (`selector.rs`, `change_set.rs`, `cache.rs`,
-  `domains/{guilds,presence,relationships,...}.rs`), `crates/reducers`, `crates/client/src/client_selectors.rs`,
-  `client/state_access.rs`, `client/dispatch.rs`, `dispatch_watch.rs`. Actions look like they live
-  in the `ops-*` crates. This is the equivalent of the old web client's FluxDispatcher and stores.
-- **`crates/dispatch` is unrelated to state.** It has parcels, journals and manifests and is
-  probably the game distribution system.
-- **UI slots already exist** and our API should mirror them: `discord-desktop-chat/src/chat/{composer_slots,composer_buttons,context_menu}.rs`,
-  `chat/accessories/{attachment,embed}_slots.rs`, `discord-desktop-app-api/src/{registry,menu}.rs`,
-  `feature-registry/src/ordered.rs`, and the `feature_hooks` modules listed in `todo.md`.
-- **Component library:** `desktop/leyline` (avatar, badge, button_group, combo_box, ...) and the
-  `mana_*` list hosts. We build UI by calling these compiled constructors so it themes correctly.
-- **Native module loader:** `crates/runtime-modules/src/{abi,load,manifest,fetch}.rs`. Not yet
-  investigated.
-- **Self-checks: none found so far.** `hook-host/src/integrity.rs` belongs to Discord's game-capture
-  injector and compares Windows process integrity levels. `WinVerifyTrust` has three callers on
-  2.0.101321, and all of them check files on disk, never Discord's own code in memory:
-  - `0x1501c3067`: `games-scan/src/executable.rs`, Authenticode check of detected game executables.
-  - `0x14faadf45`: refuses an NVIDIA overlay DLL (`OverlayInstallPath`) unless NVIDIA signed it.
-  - `0x14dd15c20`: a worker that batch-verifies a list of files. Which files is unknown.
+- **Never run whole-program analysis on Discord's exe**, in any tool. It's 500-600 MB: Binary Ninja
+  took 40 GB of memory and the machine had to be restarted. Don't start Binary Ninja without asking.
+  Our scanners take about a second; see `docs/reverse-engineering.md`.
+- **Don't restart Discord to try a change.** `tools/live/reload.sh` swaps the core in the running
+  one. Every restart is another login to Discord's gateway; keep them rare.
+- **One frida session at a time**, and never on a function the core hooks too. Read "Live
+  experiments" in `docs/reverse-engineering.md` before hooking: small functions and hot paths have
+  crashed or stalled Discord.
+- **Python through `uv`, never pip.** On this machine it reads and writes cp1252 and CRLF by default:
+  use `open(p, encoding="utf-8", newline="")` on repo files, which are UTF-8 and LF. A write that
+  fails after `open(p, "w")` has already emptied the file.
+- **Scratch output goes in `local/dumps/`**, never in tracked files.
+- A new address goes in `Build` (`core/builds.zig`) and in every `builds/*.toml`. They're compiled
+  in, so a missing entry fails the build. `core/entries.toml` says what each entry is and how to find
+  it again: give a new one a `how`, and a `find` line if it can have one.
 
 ## Repo layout
 
 ```
-AGENTS.md        this file (CLAUDE.md just includes it)
-todo.md          task list, kept current
-docs/design.md   architecture and decisions
-docs/settings.md the settings tree and page system, first UI target
-docs/ui-components.md Discord's UI builders we call, with calling convention and sizes
-docs/observers.md element tree (accesskit) and gateway event stream: how plugins watch Phoenix
-docs/ported-plugins.md every ported plugin, what it lacks and how it was tested
-docs/release.md  building a release, how install and update work
-docs/new-build.md making a build file when Discord updates
-docs/gpui.md     GPUI functions and fields our own UI uses, and how to re-find them per build and platform
-core/            the injected library (Zig), `zig build test`; core/ui/ is our UI: elements, microui, fonts, input, the Woycord page, inspector
-launcher/       woycord-launcher: starts Discord and loads the core into supported builds
-install/         woycord-install (command line) and woycord-setup (gui/, wxWidgets): install, update, uninstall
-builds/          <version>.toml address maps, each entry with a `how` recipe for re-finding it
-lab/drafts/    addresses found for builds and platforms we don't support yet; nothing uses them
-tools/           Zig analysis tools: anchor-scan, find-fn, fn-refs, pe-info, shared pe.zig; tools/live: frida scripts;
-                 tools/distro: fetch and unpack Phoenix `.distro` packages for every platform (uv)
-                 tools/release: the local release command, see docs/release.md
-lab/             Rust built with Phoenix's exact compiler, for layouts and codegen comparison
-local/discord/       binary-derived dumps. gitignored, kept local
+api/             woycord.h, the C API plugins build against, and woycord.zig, its Zig binding
+core/            the injected library; core/ui/ is our UI (elements, microui, text, input, the
+                 Woycord page, the inspector); entries.toml says how to find each address
+plugins/<id>/    plugin.zig and README.md; build.zig builds every folder into the core
+launcher/        woycord-launcher: starts Discord and loads the core into supported builds
+install/         woycord-install (command line), woycord-setup (gui/, wxWidgets), licenses/
+builds/          <version>.toml: addresses for one Discord build
+lab/             Rust built with Phoenix's exact compiler, for type layouts. lab/drafts/ has addresses
+                 for platforms we don't support yet; nothing uses them
+tools/           Zig scanners for the exe (anchor-scan, fn-refs, find-fn, port-build, vtables, pe-info)
+tools/live/      scripts for a running Discord, listed in its README; probes/ has the frida ones
+tools/distro/    distro.py downloads Discord builds; port.py writes the build file for a new one
+tools/release/   makes a release
+local/           everything git doesn't hold, never committed or uploaded:
+                 discord/<version>/<target>/files/, ref/ (Vencord, Equicord, Zed), deps/ (wxWidgets),
+                 dist/ (releases), tools/ (our scanners, optimized), dumps/ (scratch)
 ```
 
-```
-api/woycord.h    the C API plugins build against (core/plugins.zig implements it)
-api/woycord.zig  the header's Zig binding; the only thing a Zig plugin imports (besides plugins/devs.zig)
-plugins/<id>/    plugin.zig and README.md; build.zig builds every folder into the core. DLLs that
-                 export woycord_plugin also load from the plugins folder beside woycord.dll.
-                 docs/plugins.md: layout, metadata, and what changes per Discord build
-```
+`zig build` and `zig build test` need Zig and Visual Studio 2022 Build Tools; frida-gum comes through
+`build.zig.zon`.
+`uv run tools/workspace.py` shows which parts of `local/` are missing and `setup <part>` gets them.
+The test bot's token and server id are in `.env` (see `.env.example`); don't print it.
+
+| Read | When |
+|------|------|
+| `todo.md` | picking work; only open tasks are in it |
+| `docs/design.md` | changing the loader, element watcher, hooks, or how addresses are resolved |
+| `docs/plugins.md` | writing a plugin, adding a slot, trying a change in Discord |
+| `docs/ported-plugins.md` | porting: what's done, what's missing, what the core can't do yet |
+| `docs/reverse-engineering.md` | reading the exe, finding a function, frida, crash dumps, Rust layouts |
+| `docs/observers.md` | gateway events and the accessibility tree |
+| `docs/gpui.md` | the GPUI functions our UI calls, and finding them again |
+| `docs/settings.md` | the settings sidebar, the page we claim, user settings by kind |
+| `docs/ui-components.md` | Discord's own UI builders (we don't call them at the moment) |
+| `docs/new-build.md` | Discord shipped a new version, or starting on another platform |
+| `docs/release.md` | making a release; how install and update work |
 
 ## Language
 
 **Zig** for the loader and core, with the compiler version pinned. Plugins are native and talk to
 the core only through the C header `api/woycord.h`. Ours are Zig (decided 2026-12-14), through
-`api/woycord.zig`; DLL plugins can be any language that can export a C function. A scripting language (Lua, Dyon or Gluon) may be
-embedded later for fast iteration, so don't design anything that a script binding couldn't wrap.
-Rust was ruled out: the work is mostly raw pointers into someone else's Rust binary.
+`api/woycord.zig`; DLL plugins can be any language that can export a C function. A scripting
+language (Lua, Dyon or Gluon) may be embedded later for fast iteration, so don't design anything
+that a script binding couldn't wrap. Rust was ruled out: the work is mostly raw pointers into
+someone else's Rust binary.
 
-Loading: `woycord-launcher` starts Discord suspended, loads the core and resumes it, only for
-builds we have a build file for (decided 2026-12-14; a `version.dll` proxy can't work, see
-`docs/design.md`). Windows only for now, but macOS and Linux come later: keep platform code in
-`launcher/<os>.zig` and the core's OS calls behind small interfaces. Hooks jump out to our code and back. Prefer data patches (static tables, registries,
-vtables) over code hooks wherever one exists. Settings are a static data tree: see `docs/settings.md`.
+Windows only for now, but macOS and Linux come later: keep platform code in `launcher/<os>.zig` and
+the core's OS calls behind small interfaces. Prefer data patches (static tables, registries,
+vtables) over code hooks wherever one exists.
 
 ## Porting from Equicord
 
@@ -116,134 +117,6 @@ ported plugin:
 - Put `Ported from Equicord: src/plugins/<name>` with the commit hash in the header.
 - Port the behavior, not the webpack patches. Their `find`/`replacement` patches correspond to our
   `patches.toml` anchors, but the targets are completely different.
-
-## Working notes
-
-- The current install path is `%LOCALAPPDATA%\Discord\phoenix-<version>\Discord.exe`. Each update
-  gets a new folder.
-- No PDB ships. The compiler is `rustc 739adecd444342128b4ef32cbbd8352856cb1651`, which is exactly
-  `nightly-2026-11-25` (installed with rustup, pinned in `lab/rust-toolchain.toml`). Source paths
-  start with `external/+desktop_crates+...`, so Discord builds with Bazel (rules_rust). Small
-  constants are loaded with `push imm8; pop reg`, which LLVM only does for minsize code, so the
-  release profile is probably `opt-level = "z"`.
-- Reading the binary is fine. Strings already dumped are in `local/discord/`. It's a 500-600 MB image
-  that almost nothing short of IDA handles whole, so only read and decompile parts of it: kuna on
-  known addresses, rizin `pd` for linear disassembly, our tools for scans. Never run whole-program
-  analysis.
-- kuna keeps no analysis state between invocations. On this 500 MB, 2.0M-function binary,
-  `strings --no-xrefs` takes 20 s, but every `xrefs` call re-analyzes the image and a full
-  `decompile-project` would take around 28 h. Use it for string scans and decompiling known addresses.
-- **Whole-program tools don't cope with this binary.** Binary Ninja full analysis ran out of memory
-  at about 40 GB, and even the basic-mode database held 40 GB across two processes until the
-  machine had to be restarted. Don't start Binary Ninja analysis without asking; check free memory
-  first. The user may buy IDA later. Until then, the workflow is our own fast tools plus rizin.
-- **`anchor-scan`** (`tools/anchor-scan.zig`) answers "who references X": code and data that point
-  at an address or a string, following Rust's `&str` and location records one hop. It maps hits to
-  functions through `.pdata`. The `delta` column is 0 for an exact reference.
-- **`find-fn`** (`tools/find-fn.zig`) finds build file entries in any build's exe, Linux included,
-  from their `find` lines (docs/design.md, "Resolving addresses per build"). Give every new `fn`
-  entry one if it can have one, and check it on 2.0.101652 in `local/discord` too.
-- **`port-build`** (`tools/port-build.zig`) writes the build file for a new Discord version from the
-  last one, in seconds, by matching code. docs/new-build.md has the steps.
-- **`fn-refs`** (`tools/fn-refs.zig`) is the reverse: the strings, panic locations, calls and
-  function pointers a function uses, following calls `--depth N` levels. Use it to name an unknown
-  function by the setting keys, translation keys or `type_name` strings it touches.
-- Build both with `zig build -Doptimize=ReleaseFast`. Each scans the whole 500 MB exe in about a second.
-- `rizin -q -e scr.color=0 -e asm.bytes=false -c 'pd N @ addr' <exe>` gives linear disassembly in
-  about 5 s with no analysis. Several `pd` commands go in one `-c` string separated by `;`.
-- **The Rust lab** (`lab/`): `lab/layout.sh [pattern]` prints type layouts from
-  `-Zprint-type-sizes`, and `lab/asm.sh [symbol]` dumps asm and LLVM IR of `lab/probe`, all with
-  the pinned compiler. Nothing is linked: ~~there's no MSVC linker on this machine, and in Git Bash
-  `link` is coreutils' `link`, not MSVC's.~~ we have msvc now so free to update this
-- **GPUI reference build:** `lab/gpui-ref/assemble.py` copies gpui and its path deps out of `local/ref/zed`,
-  `lab/gpui-ref/build-types.sh` writes every type layout to `out/gpui-types.txt` using the
-  `x86_64-pc-windows-gnu` host toolchain and MSYS2's `/c/msys64/ucrt64/bin` binutils (no MSVC needed).
-  `lab/offsets.py <types.txt> <Type> <field.path>` gives an offset. Discord's fork differs in places,
-  so confirm live.
-- `tools/vtables.zig` lists Rust trait-object vtables by the size of the type behind them.
-- kuna decompiles one known address in about 25 s: `kuna decompile <exe> 0xADDR --addr > local/dumps/kuna/ADDR.c`.
-- **Keep frida hooks on hot paths cheap.** Layout runs thousands of times a second on the UI thread;
-  a probe doing thousands of guarded reads per call made Discord stall. Sample, and read only what
-  you need.
-- **Live experiments** go through `tools/live/` (uv project with frida; Python is always uv, never
-  pip): `uv run --project tools/live tools/live/run.py <script.js>` attaches to the running Discord,
-  `--spawn <exe>` starts it suspended. One session at a time: overlapping sessions crashed Discord
-  once. Scripts must undo their data patches in `rpc.exports.dispose`. The user clicks; ask them
-  what they see, since the scripts only see the hooks. `--param k=v` reaches `rpc.exports.init`;
-  return summaries from `rpc.exports.finish()`, because messages sent from `dispose` get lost.
-  Note: `agent-desktop` can emulate mouse or accessibility actions so you can quickly iterate without asking user
-  Try the accessibility tree but if it doesnt work use `mouse-move` etc to brute force it.
-- **Before hunting for a function, check the observers** (`docs/observers.md`). `events.js` shows
-  which gateway event a feature reacts to. `a11y-tree.js` or `uia-dump.py` shows the element IDs
-  Discord gave a view. Both are cheaper than tracing render code.
-- **To add UI, use the element watcher before hunting for render code** (`docs/design.md`,
-  "Element watcher"). `run.py dom-watch.js --param dump=<id>` prints the `Div` subtree under an
-  id (author_id or element_id; the view must be on screen, so scroll to it). Then
-  `--param "append=#id > N"` tests adding to it. Site hooks into a render function are the
-  fallback for behavior the tree can't express.
-- Use kuna to read code, not to find it: `kuna decompile` takes about 20 s for one function and
-  reads far better than disassembly, but `kuna xrefs` took about 5 minutes per query on this
-  binary against about 1 s for `anchor-scan` and `fn-refs`.
-- When a Rust layout question comes up (enum niches, field order), ask the lab rather than guessing.
-  This compiler puts niches *below* the valid range: `Option<String>::None` stores -1 in the
-  capacity word, not `0x8000…`.
-- `std::any::type_name` strings are in the binary (`discord_desktop_user_settings::nav::...::MessagingPage`).
-  Search for a crate path prefix to list a crate's named types.
-- Python's text mode on Windows writes CRLF: pass `newline=""` when rewriting repo files
-  (they're LF, `.gitattributes` has `eol=lf`).
-- Python on this machine defaults to cp1252. Use `open(p, encoding="utf-8")` or `PYTHONUTF8=1`. A
-  failed write after `open(p, "w")` has already emptied the file.
-- The reversing toolkit is `~/.local/bin/kuna.exe`, a Ghidra-like CLI (decompile, xrefs, strings,
-  `bsim` similarity, `fid`/`flirt`, `rust-signatures`). Run `kuna docs` or `kuna install-skill` for
-  usage. `bsim` is the main tool for re-finding functions across builds. Write kuna output to
-  `local/dumps/` (gitignored), never to tracked files.
-- Public reference clones go in `ref/` (gitignored): `local/ref/equicord`, `local/ref/vencord`, `local/ref/zed`.
-- **GPUI reference:** `local/ref/zed` is checked out at `cd585371e8` (2026-11-25), a sparse checkout of
-  the gpui, gpui_windows, gpui_platform, scheduler and util crates. Discord's `vendor/gpui-pre`
-  fork was taken between 2026-11-12 (it has `path_winding.rs`) and about 2026-11-30 (it uses
-  taffy 0.15, and lacks a string added on 11-30). The fork adds many `discord_*` modules plus HDR,
-  video, damage and rect-culling code. GPUI moved to `zed-industries/gpui` on 2026-12-09.
-- Phoenix is built with **Control Flow Guard**. Only indirect calls are checked (through
-  `__guard_dispatch_icall_fptr`), so jumps we patch in are unaffected. Code Discord calls through a
-  pointer must be a valid target: a DLL built without CFG and `VirtualAlloc` memory both are. No
-  `SetProcessMitigationPolicy` import, so no signed-DLL-only or no-dynamic-code policy.
-- **Hook backend: frida-gum** (decided 2026-12-14), statically linked into `woycord.dll` behind
-  `core/hook.zig`. It's the official Windows x86_64 devkit (`frida-gum.lib` + `frida-gum.h`,
-  built by Frida's CI on 2026-12-08), unpacked into `deps/frida-gum/` (gitignored). The core is
-  built for `x86_64-windows-msvc` because the devkit is an MSVC `/MT` library; Visual Studio 2022
-  Build Tools must be installed. `hook.zig` declares the few gum functions it uses by hand rather
-  than translating the 2 MB header. Dobby was considered: no exit callbacks and no `xmm`
-  registers, both of which we need. Don't hook a function from a frida script while the core
-  hooks it too.
-- The core logs to `woycord.log` next to `woycord.dll` (`%APPDATA%\woycord` when installed).
-- **Don't restart Discord to try a change:** `tools/live/reload.sh` swaps the core in the running one
-  (docs/plugins.md, "Trying things out"). Restarts log in to Discord's gateway again; keep them rare.
-- **Dev runs:** `tools/live/dev-run.sh`, or by hand: quit Discord, `zig-out/bin/woycord-install.exe install`, then start
-  `WOYCORD_DEV=1 "$APPDATA/woycord/woycord-launcher.exe" > local/dumps/dev-run.log 2>&1 &`. Discord then
-  shares the launcher's stdout and stderr: Discord's own logs (as text; `DISCORD_DESKTOP_LOG` is
-  the filter, like `RUST_LOG`), Rust panics, the core's log lines (prefixed `woycord`), and the
-  launcher's own, ending with Discord's exit code. Crashes from native faults leave no panic
-  line; look for a WER dump in `%LOCALAPPDATA%\Discord\phoenix\crashes` and open it with
-  `cdb -z` (WinDbg's console debugger, in the WinDbg Store package's `amd64` folder).
-- **Making Discord repaint** for live scripts: `tools/live/jiggle.sh [rounds]` raises Discord
-  and scrolls and switches servers with headed `agent-desktop` input. It stops as soon as Discord
-  isn't the focused window, so input never lands in another app. Don't snapshot or read the
-  window's contents: the user's messages are private.
-- **Frida `Interceptor.attach` can crash small leaf functions**: it overwrites the first 5
-  bytes, and a loop that jumps back into them runs garbage (crashed Discord at `0x149c3996f`).
-  Only hook functions that start with a normal prologue (`find-by-args.js` checks).
-- **Build files are compiled in:** `build.zig` embeds every `builds/*.toml` and `core/builds.zig`
-  parses them at compile time against the `Build` schema, so a missing entry fails the build.
-  To make the core use a new entry, add it to `Build`, then to every build file.
-- **Finding where to add UI: the inspector** (`core/ui/inspect.zig`, dev runs only). Ctrl+Shift+click
-  in Discord, then move the mouse; the log lists every Div under the cursor as a watcher selector
-  (`#id > N`), innermost first, with bounds, and the innermost Div's children. Ids and positions
-  only, no text. Try it before reading render code. Without the mouse:
-  `tools/live/inspect.sh <id>` (docs/plugins.md, "Trying things out").
-
-- **WinDbg is installed** (Store package). Its console debugger `cdb` is in the package's `amd64`
-  folder; `cdb -z <dump>` opens a crash dump. Find the folder with
-  `(Get-AppxPackage Microsoft.WinDbg).InstallLocation` in PowerShell.
 
 ## Working with the user
 
@@ -263,7 +136,6 @@ ported plugin:
 - **Stay out of compiled GPUI** where possible. It's inlined everywhere and hard to work with.
   Watch the element tree and append our elements, and hook buses and dispatchers: things a few
   scans find again on every release, of which there are many.
-- Python through `uv`, never pip.
 
 ## Commits
 

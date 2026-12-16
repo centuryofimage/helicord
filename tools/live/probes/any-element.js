@@ -1,7 +1,7 @@
 // What a Discord AnyElement looks like: 0x20 bytes here, against 0x18 in
 // upstream GPUI (ArenaBox<dyn ElementObject>: data, vtable, Rc<Cell<bool>>).
 //
-//     run.py any-element.js --seconds 10
+//     uv run --project tools/live tools/live/run.py tools/live/probes/any-element.js --seconds 10
 //
 // Hooks gpui.div_children_push 0x149d664c0(&mut SmallVec, &AnyElement), which
 // the core doesn't hook, and samples the element being pushed: its four words,

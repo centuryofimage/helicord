@@ -2,7 +2,7 @@
 // 2.0.101321, found with find-input.js) receives them: for each tag, a count
 // and the first event's words. Cheap: one hook, called once per input event.
 //
-//     run.py input-tags.js --seconds 40     then move, click and scroll
+//     uv run --project tools/live tools/live/run.py tools/live/probes/input-tags.js --seconds 40     then move, click and scroll
 
 const exe = Process.getModuleByName("Discord.exe");
 const at = (va) => exe.base.add(ptr(va).sub(ptr("0x140000000")));

@@ -14,6 +14,7 @@ const builds = @import("builds.zig");
 const hook = @import("hook.zig");
 const log = @import("log.zig");
 const mem = @import("mem.zig");
+const offsets = @import("offsets.zig");
 const ui_thread = @import("ui_thread.zig");
 const reload = @import("reload.zig");
 
@@ -40,6 +41,7 @@ var record_size: usize = 0;
 var record_name: usize = 0;
 var record_json: usize = 0;
 var record_sequence: usize = 0;
+var records: offsets.Check = .{ .entry = "events.record_*", .without = "plugins get no gateway events", .misses = 50 };
 
 /// In dev runs: events since login, for a reloaded core (reload.zig). UI
 /// thread only. Messages aren't kept: they're private, and no plugin needs
@@ -115,11 +117,19 @@ const Hooks = struct {
         const len = mem.read(usize, batch + 16) orelse return;
         // Far more than any batch seen; past this it isn't a Vec of records.
         if (len == 0 or len > 1 << 16 or !mem.readable(ptr, record_size)) return;
+        records.saw(isEventName(slice(ptr + record_name + 8, 64) orelse ""));
+        if (records.wrong()) return;
         var any = false;
         for (0..len) |i| any = read(ptr + i * record_size) or any;
         if (any) ui_thread.post();
     }
 };
+
+/// `MESSAGE_CREATE` and the like.
+fn isEventName(s: []const u8) bool {
+    for (s) |c| if (!std.ascii.isUpper(c) and !std.ascii.isDigit(c) and c != '_') return false;
+    return s.len > 3;
+}
 
 fn read(r: usize) bool {
     if (!mem.readable(r, record_size)) return false;

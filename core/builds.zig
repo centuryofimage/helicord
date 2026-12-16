@@ -1,8 +1,8 @@
 //! Build files: which addresses and offsets the core uses on one Discord build.
 //!
 //! `Build` is the schema: every entry the core needs, as a Zig struct. A build
-//! file (builds/<version>.toml) has more than that, for tools and notes; only
-//! entries named here are read, and `how` is never read.
+//! file (builds/<version>.toml) holds their numbers; core/entries.toml says what
+//! each one is and how to find it again.
 //!
 //! The same parser runs in two places:
 //! - at compile time over the build files shipped in the dll (`known`), so a

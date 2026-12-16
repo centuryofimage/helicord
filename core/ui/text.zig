@@ -13,6 +13,7 @@ const log = @import("../log.zig");
 const element = @import("element.zig");
 const font = @import("font.zig");
 const mem = @import("../mem.zig");
+const offsets = @import("../offsets.zig");
 const rust = @import("../rust.zig");
 
 /// A font at one size, as microui's `mu_Font` points to it.
@@ -126,6 +127,7 @@ var shape_fn: *const fn (out: *ShapedLine, text_system: usize, text: *SharedStri
 var paint_fn: *const fn (line: *const ShapedLine, x: f32, y: f32, line_height: f32, align_: u8, align_width_tag: u32, align_width: f32, window: *anyopaque, cx: *anyopaque) callconv(.c) ?*anyopaque = undefined;
 var drop_fn: *const fn (line: *ShapedLine) callconv(.c) void = undefined;
 var text_system_field: usize = 0;
+var text_system_check: offsets.Check = .{ .entry = "gpui.window_text_system", .without = "our text uses ProFont, and timers can't redraw it" };
 
 /// Set once the addresses are in and the first shaped line passed its check.
 var ready = false;
@@ -153,7 +155,14 @@ pub fn init(b: *const builds.Build, at: *const fn (u64) usize) void {
 /// Called with each window we see, before any text is measured.
 pub fn setWindow(w: *anyopaque) void {
     window = w;
-    text_system = @as(*const usize, @ptrFromInt(@intFromPtr(w) + text_system_field)).*;
+    const arc = mem.read(usize, @intFromPtr(w) + text_system_field) orelse 0;
+    if (arc == text_system and arc != 0) return;
+    // An Arc starts with its strong and weak counts.
+    const counts = mem.read([2]usize, arc) orelse .{ 0, 0 };
+    const right = counts[0] -% 1 < 1 << 32 and counts[1] -% 1 < 1 << 32;
+    text_system_check.saw(right);
+    if (text_system_check.wrong()) ready = false;
+    text_system = if (right) arc else 0;
 }
 
 /// The last window's Arc<WindowTextSystem>.

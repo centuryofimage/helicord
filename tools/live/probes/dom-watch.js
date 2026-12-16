@@ -1,10 +1,10 @@
-// Element watcher prototype: find Divs by author_id as GPUI lays them out, and
-// add children to them. The layer plugins are meant to use instead of hooks
-// into individual render functions (docs/design.md, "Element watcher").
+// Find Divs by author_id as GPUI lays them out, and add children to them. The
+// core does this itself now (core/watch.zig); this is for trying a place out, or
+// for checking the method on a new build before the core runs there.
 //
-//     run.py dom-watch.js --param dump=settings-footer-version
+//     uv run --project tools/live tools/live/run.py tools/live/probes/dom-watch.js --param dump=settings-footer-version
 //         print the Div subtree under that id once (ids, depth, child counts)
-//     run.py dom-watch.js --param "append=#settings-footer-version > 0" --param "text=Woycord 0.0.0"
+//     uv run --project tools/live tools/live/run.py tools/live/probes/dom-watch.js --param "append=#settings-footer-version > 0" --param "text=Woycord 0.0.0"
 //         add a text child to every Div the selector matches, every frame
 //
 // Selectors: `#id` is the Div with that author_id; `#id > N` is its Nth Div
@@ -173,5 +173,4 @@ rpc.exports = {
     if (mode === "dump") return dumped ?? "the id never came up";
     return failed ? `failed: ${failed}` : `appended ${added} times`;
   },
-  dispose() {},
 };

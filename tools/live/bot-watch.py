@@ -3,7 +3,7 @@
 # ///
 """What the test server's other members see: the events the bot gets there.
 
-    uv run tools/live/bot-watch.py [SECONDS]
+    uv run tools/live/bot-watch.py [SECONDS]      default 60
 
 Prints the time, the event, the channel and the user, and for messages their
 flags. Only TEST_SERVER from .env.
@@ -30,10 +30,11 @@ async def beat(ws, every, state):
         await ws.send(json.dumps({"op": 1, "d": state["seq"]}))
 
 
-async def main(seconds):
+async def watch():
     state = {"seq": None}
     async with websockets.connect("wss://gateway.discord.gg/?v=10&encoding=json", max_size=None) as ws:
         hello = json.loads(await ws.recv())
+        # Kept in a variable: asyncio only holds a weak reference to a task.
         beating = asyncio.create_task(beat(ws, hello["d"]["heartbeat_interval"] / 1000, state))
         properties = {"os": "windows", "browser": "test", "device": "test"}
         await ws.send(json.dumps({"op": 2, "d": {"token": token, "intents": intents, "properties": properties}}))
@@ -53,7 +54,8 @@ async def main(seconds):
         beating.cancel()
 
 
+seconds = float(sys.argv[1]) if len(sys.argv) > 1 else 60
 try:
-    asyncio.run(asyncio.wait_for(main(0), float(sys.argv[1]) if len(sys.argv) > 1 else 60))
+    asyncio.run(asyncio.wait_for(watch(), seconds))
 except TimeoutError:
     pass

@@ -1,10 +1,12 @@
 # User settings tree (build 2.0.101321)
 
-The settings sidebar and pages are described by static data in `.rdata`, not built in code. This is
-our first native UI target: a woycord tab in the "Experience" section, after Phoenix.
+The settings sidebar and pages are described by static data in `.rdata`, not built in code. The core
+uses that to add a Woycord page to the "Experience" section, after Phoenix
+(`core/ui/settings_page.zig`). The frida scripts that tried it first are deleted; they're in git at
+`c1f9be8`, under `tools/live/`.
 
-Every address here is for 2.0.101321. `builds/2.0.101321.toml` has the same addresses in machine
-form, and each entry says how it was found, so the chain can be repeated on a new build.
+Every address here is for 2.0.101321. `core/entries.toml` says how each was found, so the chain can be
+repeated on a new build.
 
 ## Node layout
 
@@ -187,12 +189,12 @@ sidebar comes from a static section table, and every row is identified by its pa
   reads the captured page, asks `0x1402c0196(state, page, cx)` whether to switch (returns 2 for
   yes), then calls `set_page`. Afterwards page → key (`0x1402be16a`) reports the panel key.
 
-Live results with frida (`tools/live/`):
+Live results with frida:
 
 - The page enum table above is correct: clicks produced 2, 8, 10, 12, 15, 16, 18 and 28 with the
   expected panel keys.
 - **Reordering works as a pure data patch.** Pointing Experience's slice at a copy starting with
-  16 moved Phoenix to the top of the section (`tools/live/reorder-section.js`).
+  16 moved Phoenix to the top of the section (`reorder-section.js`).
 - Page 13 (poggermode) is in the Experience slice but filtered out by the visibility check.
 - Making the key → page lookups return another page changed nothing, since the sidebar never
   calls them.
@@ -211,26 +213,24 @@ fits. It has a registry-backed body (section-host arm 13 goes through `get::<P>`
 visible: 25 (in "Other", hidden, no panel) or the Staff Only pages for non-staff accounts. Only one
 page can be claimed this way, so woycord gets a single page, with plugin sections inside it.
 
-Steps:
+What the core does:
 
-1. **Placement (data):** point the Experience slice at our copy `[10, 11, 12, 14, 15, 16, 13]`
-   (13 moved after Phoenix).
-2. **Visibility (hook):** at the entry of `0x14037cef8`, return true for page 13.
-3. **Label and icon:** find what turns a page into its row label (likely through `0x151652638` or a
-   translation lookup in the render) and return "Woycord" for 13.
-4. **Body (data):** swap page 13's getter in the TypeId registry for one that returns our renderer.
-5. **Panel key:** page → key returns no key for 13. Check whether that breaks scrolling or
-   search, and if so hook `0x1402be243` for 13.
-6. **Settings tree:** optional. Only needed if woycord's settings should show up in settings search.
+1. **Placement (data):** points the Experience slice at our copy with 13 moved to the end, after
+   Phoenix.
+2. **Visibility (hook):** makes `0x14037cef8` return true for page 13.
+3. **Label (hook):** replaces the page -> label function `0x1483260a5`, which returns "Woycord" for 13.
+4. **Body (hook):** replaces page 13's renderer `0x1403217a0` with one that returns our own element.
+   The registry's getter stays as it is.
 
-Step 3 is done with a hook on the page → label function `0x1483260a5`, and step 4 by replacing
-page 13's renderer `0x1403217a0` instead of the getter: both live in `tools/live/woy-page.js`, which
-draws a Woycord page from Discord's own components (`docs/ui-components.md`).
+Not done: the row's icon (perhaps the table at `0x151652638`), and the settings tree, which is only
+needed if woycord's settings should show up in settings search. Page -> key returns no key for 13.
 
-Steps 1 and 2 are confirmed live (`tools/live/claim-page.js`): the visibility check returns 0 for
-page 13, forcing it to 1 shows the row after Phoenix, and clicking it calls `set_page 13` and draws
-Discord's Poggermode page (a "power mode" easter egg: screen shake and combos while typing). The
-hidden page's body renders normally, so swapping its getter (step 4) should be enough for the body.
+The renderer is `fn(out *AnyElement, rdx, r8, r9)`; ours ignores all but the first
+(`docs/ui-components.md`, "Page renderer"). Discord calls it indirectly, so it must be a valid
+Control Flow Guard target (`docs/reverse-engineering.md`).
+
+Without steps 3 and 4 the row opens Discord's Poggermode page (a "power mode" easter egg: screen
+shake and combos while typing).
 
 ### Rejected along the way
 
@@ -241,26 +241,12 @@ hidden page's body renders normally, so swapping its getter (step 4) should be e
 - Replacing the table iterator `0x14834715d` with a NativeCallback: never called, and the run
   ended with Discord crashing. Three frida sessions overlapped then, which is the likelier cause.
 
-Still unknown: the renderer signature (`rcx` out element, `rdx` settings context, `r8`/`r9`, a stack
-argument). Phoenix is built with Control Flow Guard and calls our renderer indirectly, so it must
-be a valid CFG target. A DLL built without CFG, or memory from `VirtualAlloc`, is.
-
-## Live tools
-
-`tools/live/` is a uv project with frida (`uv run --project tools/live tools/live/run.py <script>`).
-It attaches to the running Discord by default; `--spawn <exe>` starts it suspended so hooks see
-startup (quit Discord first). Only one session runs at a time (`.session.lock`). Discord logs to
-stdout under `--spawn`, including its build identity (`build=<git sha>`, `client_build_number`,
-`native_build_number`), which can key the build maps.
-
 ## Open questions
-- What do the `+0x00` and `+0x50` fields mean, and what do leaves need so that our own controls
-  (toggles) read and write woycord state instead of Discord's settings store?
+- What do the `+0x00` and `+0x50` fields mean?
 - Is the tree read directly every time, or copied or indexed at startup? `settings_search/index.rs`
   builds a search index from it at least.
 - What does the visibility check `0x14037cef8` test for page 13: an experiment, a platform check, a
   user flag? If it reads a flag we can set, step 2 becomes a data patch.
-- Is page 13's body drawable while hidden, and what does `0x1402c0196` (switch allowed?) say for it?
 
 ## Reading and writing user settings by kind (2.0.101321)
 

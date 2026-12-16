@@ -2,7 +2,10 @@
 // of a known function reaches. Used to find Window::paint_quad: Div::paint
 // reaches it through closures, so fn-refs can't, and it has no strings.
 //
-//     run.py find-by-args.js --param fn=0x149e067b0 --seconds 40
+//     uv run --project tools/live tools/live/run.py tools/live/probes/find-by-args.js --param fn=0x149e067b0 --seconds 40
+//
+// `fn` defaults to Div's paint on 2.0.101321; `lo` and `hi` bound the functions
+// that get hooked.
 //
 // 1. Follows one call of `fn` (args: self, &mut Window, &mut App) with Stalker
 //    and collects every function in Discord.exe it calls.
@@ -92,7 +95,7 @@ function watch() {
   send(`find-by-args: watching ${targets.length} functions`);
 }
 
-Interceptor.attach(at("0x149e067b0"), {
+const trace = {
   onEnter(args) {
     if (phase !== "waiting") return;
     phase = "tracing";
@@ -112,7 +115,7 @@ Interceptor.attach(at("0x149e067b0"), {
     phase = "traced";
     send("find-by-args: traced one call, waiting for the summary");
   },
-});
+};
 
 // Stalker delivers the summary asynchronously; attach once it's there.
 const timer = setInterval(() => {
@@ -127,6 +130,7 @@ rpc.exports = {
   init(params) {
     if (params.lo) lo = at(params.lo);
     if (params.hi) hi = at(params.hi);
+    Interceptor.attach(at(params.fn || "0x149e067b0"), trace);
     send("find-by-args: waiting for a Div paint; scroll or hover");
   },
   finish() {

@@ -20,10 +20,15 @@ from env import env
 
 
 def call(method, path, body=None):
+    if body is not None:
+        data = json.dumps(body).encode()
+    else:
+        # Without data urllib sends a POST with no Content-Length.
+        data = b"" if method == "POST" else None
     request = urllib.request.Request(
         "https://discord.com/api/v10" + path,
         method=method,
-        data=None if body is None else json.dumps(body).encode(),
+        data=data,
         headers={
             "Authorization": "Bot " + env("BOT_TOKEN"),
             "Content-Type": "application/json",
@@ -31,14 +36,12 @@ def call(method, path, body=None):
             "User-Agent": "DiscordBot (https://example.com, 1)",
         },
     )
-    if body is None and method == "POST":
-        request.data = b""
     try:
         with urllib.request.urlopen(request, timeout=20) as r:
-            data = r.read()
+            answer = r.read()
     except urllib.error.HTTPError as e:
         sys.exit(f"{method} {e.code}: {e.read().decode(errors='replace')[:300]}")
-    return json.loads(data) if data else None
+    return json.loads(answer) if answer else None
 
 
 def channels():
@@ -52,30 +55,29 @@ def channel(name):
     sys.exit(f"no text channel {name} in the test server")
 
 
-def main(command, *args):
-    if command == "channels":
-        for c in channels():
-            print(c["id"], c["type"], c["name"])
-    elif command == "whoami":
-        me = call("GET", "/users/@me")
-        print(me["id"], me["username"])
-    elif command == "send":
-        body = {"content": args[1], "allowed_mentions": {"parse": []}}
-        if len(args) > 2:
-            body["message_reference"] = {"message_id": args[2]}
-        print(call("POST", channel(args[0]) + "/messages", body)["id"])
-    elif command == "edit":
-        call("PATCH", f"{channel(args[0])}/messages/{args[1]}", {"content": args[2]})
-    elif command == "delete" and len(args) == 2:
-        call("DELETE", f"{channel(args[0])}/messages/{args[1]}")
-    elif command == "delete":
-        call("POST", channel(args[0]) + "/messages/bulk-delete", {"messages": args[1:]})
-    elif command == "typing":
-        call("POST", channel(args[0]) + "/typing")
-    else:
-        sys.exit(__doc__)
+def main(args):
+    match args:
+        case ["channels"]:
+            for c in channels():
+                print(c["id"], c["type"], c["name"])
+        case ["whoami"]:
+            me = call("GET", "/users/@me")
+            print(me["id"], me["username"])
+        case ["send", where, text, *reply_to]:
+            body = {"content": text, "allowed_mentions": {"parse": []}}
+            if reply_to:
+                body["message_reference"] = {"message_id": reply_to[0]}
+            print(call("POST", channel(where) + "/messages", body)["id"])
+        case ["edit", where, message, text]:
+            call("PATCH", f"{channel(where)}/messages/{message}", {"content": text})
+        case ["delete", where, message]:
+            call("DELETE", f"{channel(where)}/messages/{message}")
+        case ["delete", where, _, _, *_]:
+            call("POST", channel(where) + "/messages/bulk-delete", {"messages": args[2:]})
+        case ["typing", where]:
+            call("POST", channel(where) + "/typing")
+        case _:
+            sys.exit(__doc__)
 
 
-if len(sys.argv) < 2:
-    sys.exit(__doc__)
-main(*sys.argv[1:])
+main(sys.argv[1:])
