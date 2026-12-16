@@ -159,7 +159,7 @@ const Hooks = struct {
             return;
         }
         const env = c.arg(0);
-        const children = mem.read(usize, env + children_off) orelse 0;
+        const children = mem.read(usize, env +% children_off) orelse 0;
         const id = if (children != 0) readId(children) else null;
 
         const parent: ?*Frame = if (depth > 0) &stack[depth - 1] else null;
@@ -271,10 +271,10 @@ fn toFront(children: usize, data: *anyopaque) void {
 
 /// The Div's id, from author_id or element_id, if it looks like one.
 fn readId(children: usize) ?[]const u8 {
-    const inter = mem.read(usize, children - interactivity_off) orelse return null;
-    return readShared(inter + author_id_off) orelse
-        readShared(inter + element_id_off + 8) orelse
-        readShared(inter + element_id_off + 0x10);
+    const inter = mem.read(usize, children -% interactivity_off) orelse return null;
+    return readShared(inter +% author_id_off) orelse
+        readShared(inter +% element_id_off +% 8) orelse
+        readShared(inter +% element_id_off +% 0x10);
 }
 
 /// The Discord id a Div is for. The one written in its id comes first: the
@@ -309,8 +309,8 @@ test numberAtEnd {
 }
 
 fn rawNumber(children: usize) ?u64 {
-    const inter = mem.read(usize, children - interactivity_off) orelse return null;
-    const id = inter + element_id_off;
+    const inter = mem.read(usize, children -% interactivity_off) orelse return null;
+    const id = inter +% element_id_off;
     if (!mem.readable(id, 16) or @as(*const u8, @ptrFromInt(id)).* != numbered_tag) return null;
     return @as(*align(1) const u64, @ptrFromInt(id + 8)).*;
 }
@@ -348,13 +348,34 @@ fn readShared(p: usize) ?[]const u8 {
             const len = @as(*align(1) const usize, @ptrFromInt(p + 16)).*;
             if (len == 0 or len > 128) return null;
             // Arc<str>: the text follows the two reference counts.
-            const text = if (tag == 25) ptr + 16 else ptr;
+            const text = if (tag == 25) ptr +% 16 else ptr;
             if (!mem.readable(text, len)) return null;
             break :blk @as([*]const u8, @ptrFromInt(text))[0..len];
         },
         else => return null,
     };
     return if (looksLikeId(s)) s else null;
+}
+
+test "garbage where an id should be" {
+    // An Arc<str> whose pointer is -1: crashed Discord once.
+    var shared: [3]usize = .{ 25, std.math.maxInt(usize), 5 };
+    try std.testing.expectEqual(null, readShared(@intFromPtr(&shared)));
+    // The same one step earlier, and a children pointer too low to have
+    // anything in front of it.
+    interactivity_off = 8;
+    author_id_off = 0x10;
+    element_id_off = 0x20;
+    defer {
+        interactivity_off = 0;
+        author_id_off = 0;
+        element_id_off = 0;
+    }
+    var env: [2]usize = .{ std.math.maxInt(usize), 0 };
+    try std.testing.expectEqual(null, readId(@intFromPtr(&env) + 8));
+    try std.testing.expectEqual(null, rawNumber(@intFromPtr(&env) + 8));
+    try std.testing.expectEqual(null, readId(1));
+    try std.testing.expectEqual(null, rawNumber(1));
 }
 
 /// Ids are lowercase words joined by - or _; anything else is a misread.

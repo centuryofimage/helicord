@@ -6,6 +6,10 @@
 //! first. VirtualQuery is a system call, so readable regions are cached: a few
 //! heap regions hold nearly everything we read.
 //!
+//! Add to such a pointer with `+%`: a garbage one can be near the top of the
+//! address space, and `+` would overflow and abort Discord before the check
+//! gets to see it.
+//!
 //! Windows only so far.
 
 const std = @import("std");

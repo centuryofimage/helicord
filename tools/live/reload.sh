@@ -14,4 +14,4 @@ cp zig-out/bin/woycord.dll "$home/$name" || exit 1
 mark_log
 printf '%s' "$name" > "$home/reload.txt"
 sleep "${1:-3}"
-log_since_mark | grep -a '^woycord\|panicked'
+log_since_mark | grep -a '^woycord\|panic'

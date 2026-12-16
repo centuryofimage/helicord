@@ -45,7 +45,7 @@ fn onTyped(client: usize, a1: usize, channel: u64, text: usize, text_len: usize,
 const Send = struct {
     pub fn enter(c: hook.Context) void {
         mem.forget();
-        const string = c.arg(2) + text_off;
+        const string = c.arg(2) +% text_off;
         if (!mem.writable(string, 24)) return text_check.saw(false);
         // A Rust String: capacity, pointer, length.
         const words: *align(1) [3]usize = @ptrFromInt(string);

@@ -113,8 +113,8 @@ const Hooks = struct {
     pub fn enter(c: hook.Context) void {
         mem.forget();
         const batch = c.arg(1);
-        const ptr = mem.read(usize, batch + 8) orelse return;
-        const len = mem.read(usize, batch + 16) orelse return;
+        const ptr = mem.read(usize, batch +% 8) orelse return;
+        const len = mem.read(usize, batch +% 16) orelse return;
         // Far more than any batch seen; past this it isn't a Vec of records.
         if (len == 0 or len > 1 << 16 or !mem.readable(ptr, record_size)) return;
         records.saw(isEventName(slice(ptr + record_name + 8, 64) orelse ""));
