@@ -25,6 +25,7 @@ away again on a new build or another platform. Addresses are in `builds/`, and
   stubs in element.zig (two-word returns in rax:rdx) need an arm64 version (x0:x1).
 - **Across builds of one platform**, `port-build` matches functions by their code
   (`docs/new-build.md`); try it before repeating a search. It doesn't match across architectures.
+- **Across platforms**, `cross-port` finds most of them from a finished build of the same version.
 
 ## Entry points
 

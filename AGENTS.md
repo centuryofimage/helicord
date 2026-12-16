@@ -66,9 +66,9 @@ launcher/        woycord-launcher: starts Discord and loads the core into suppor
 os/              native calls behind one interface (os.zig), a file per system (Windows, Linux)
 install/         woycord-install (command line), woycord-setup (gui/, wxWidgets), licenses/
 builds/          <version>.toml: addresses for one Discord build; linux-x64/ has the Linux ones
-lab/             Rust built with Phoenix's exact compiler, for type layouts. lab/drafts/ has addresses
-                 for other platforms that nobody has tried yet; nothing uses them
-tools/           Zig scanners for the exe (anchor-scan, fn-refs, find-fn, port-build, vtables, pe-info)
+lab/             Rust built with Phoenix's exact compiler, for type layouts
+tools/           Zig scanners for the exe (anchor-scan, fn-refs, find-fn, port-build, cross-port,
+                 vtables, pe-info)
 tools/live/      scripts for a running Discord, listed in its README; probes/ has the frida ones
 tools/distro/    distro.py downloads Discord builds; port.py writes the build file for a new one
 tools/release/   makes a release
@@ -105,8 +105,8 @@ language (Lua, Dyon or Gluon) may be embedded later for fast iteration, so don't
 that a script binding couldn't wrap. Rust was ruled out: the work is mostly raw pointers into
 someone else's Rust binary.
 
-Windows is the only finished platform. On Linux the core runs but has no UI yet, and macOS comes
-later. System calls go in `os/<os>.zig` and `launcher/<os>.zig`, not in the core. Prefer data patches (static tables, registries,
+Windows is the only finished platform. On Linux the core and its UI run, but there is no
+installer yet; macOS comes later. System calls go in `os/<os>.zig` and `launcher/<os>.zig`, not in the core. Prefer data patches (static tables, registries,
 vtables) over code hooks wherever one exists.
 
 ## Porting from Equicord

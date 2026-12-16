@@ -1,8 +1,7 @@
 # Addresses for discord-phoenix 2.0.101652 on Linux, as in the file (before relocation).
 # core/entries.toml says what each one is and how to find it again.
 #
-# Still being ported: only what has been tried in Discord is here. Found but not tried yet:
-# lab/drafts/2.0.101652-linux-x64.toml.
+# Found with tools/cross-port.zig from the Windows build file of the same version.
 
 [build]
 version = "2.0.101652"
@@ -24,6 +23,9 @@ value = 0xe0
 [events.dispatch_apply]
 va = 0x16457ee0
 
+[events.decode]
+va = 0x18968a60
+
 [events.record_sequence]
 value = 0x08
 
@@ -35,3 +37,173 @@ value = 0x38
 
 [events.record_size]
 value = 0xb0
+
+[gpui.div_layout_closure]
+va = 0x15036270
+
+[gpui.window_request_layout]
+va = 0x14f70070
+
+[gpui.div_layout_env_children]
+value = 0x280
+
+[gpui.div_interactivity]
+value = 0x38
+
+[gpui.author_id]
+value = 0xd0
+
+[gpui.element_id]
+value = 0x390
+
+[gpui.element_id_numbered]
+value = 5
+
+[gpui.div_children_push]
+va = 0x150166d0
+
+[gpui.layout_bounds]
+va = 0x1511a9d0
+
+[gpui.style_template]
+hex = "00000000000000000200000002020202ffffffffffffffff02020202020202020202020202020202020202020202020200000000000080400200000000000000020000000000000000000000000000000000000000000000ffffffff00000000ff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000002020202020202020202020202020202000000000202020202020202020202020202020202000000020202020202020202020202020202020202020202020202ffffff0200000000000000000400000000000000000000000000000000000000000000000000000002020202000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002020202000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020202020200000002020202020202020202020202020202020202020202020202020202020202020000010000000000000000000000000000000000000000000000000000000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff000000000000000000000000ffffffff00000000ffffffff00000000ffffffff0000000000000000000000000000000000000000000000000000000000000000000000000200000000000000ffff00000000000000000000000000000000000000000000000000000000000000000000000000000000ff000000ff000000803f0000803f000000000000000101ffffffffff0000"
+
+[gpui.paint_quad]
+va = 0x15112c50
+
+[gpui.paint_svg]
+va = 0x15135e50
+
+[gpui.font]
+va = 0x14f999e0
+
+[gpui.shared_string_new]
+va = 0x151a48d6
+
+[gpui.shape_line]
+va = 0x14156090
+
+[gpui.shaped_line_paint]
+va = 0x1505b160
+
+[gpui.shaped_line_drop]
+va = 0x134e8a10
+
+[gpui.window_text_system]
+value = 0x37f8
+
+[gpui.dispatch_event]
+va = 0x1511b890
+
+[gpui.input_mouse_down]
+value = 0xa
+
+[gpui.input_mouse_up]
+value = 0xb
+
+[gpui.input_mouse_move]
+value = 0xd
+
+[gpui.input_key_down]
+value = 7
+
+[gpui.window_refresh]
+va = 0x15135cb0
+
+[gpui.insert_hitbox]
+va = 0x1511a790
+
+[gpui.mouse_hit_test]
+value = 0x4070
+
+[settings.sidebar_experience]
+va = 0x193f7498
+
+[settings.sidebar_visible]
+va = 0xa79227a
+
+[settings.page_label]
+va = 0x12b459f9
+
+[settings.claimed_renderer]
+va = 0xa7d1e5b
+
+[settings.claimed_page]
+value = 13
+
+[slots.user_area]
+selector = "#account-row > #el"
+at = "first"
+
+[slots.settings_footer]
+selector = "#settings-footer-version > 0"
+at = "last"
+
+[slots.member_list]
+selector = "#member-list-aside"
+at = "first"
+
+[slots.member_name]
+selector = "#member"
+at = "last"
+
+[slots.dm_name]
+selector = "#dm-name-box"
+at = "last"
+
+[slots.channel_row]
+selector = "#sidebar-channel"
+at = "last"
+
+[slots.text_channel_row]
+selector = "#channel-actions-*"
+at = "first"
+
+[slots.server_list]
+selector = "#home"
+at = "last"
+
+[slots.message]
+selector = "#chat-messages-*"
+at = "last"
+
+[slots.message_name]
+selector = "#chat-messages-* > 0 > #el > #el > 0 > #el > 0 > 0"
+at = "beside"
+
+[slots.message_text]
+selector = "#message-content-*"
+at = "first"
+
+[slots.composer_buttons]
+selector = "#composer-scroller > 0 > 2"
+at = "first"
+
+[slots.window]
+selector = "#root"
+at = "last"
+
+[slots.voice_panel]
+selector = "#rtc-panel > 0 > 0 > 1 > 0"
+at = "last"
+
+[user_settings.state_read]
+va = 0x1667f230
+
+[user_settings.guard_drop]
+va = 0xa5bd41c
+
+[user_settings.settings_field]
+value = 0x2b0
+
+[user_settings.own_user]
+value = 0x2350
+
+[user_settings.get_bool]
+va = 0x18da50cd
+
+[user_settings.set_bool]
+va = 0x164a7d20
+
+[user_settings.kinds]
+"status.show_current_game" = 22

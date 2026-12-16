@@ -45,13 +45,25 @@ looked broken, typing dots missing on a channel, was an old bug of ours (`ownKey
 ## Other platforms
 
 `port-build` needs two builds for the same platform, so it can't make the first Linux or macOS file.
-That one comes from `find-fn`, which works on Linux x86_64 today; `lab/drafts/` has what it found.
+That one comes from `cross-port`, which takes the exe and build file of a finished platform and the
+exe of the new one, both of the same Discord version:
+
+    cross-port <Discord.exe> builds/2.0.101652.toml <discord-phoenix>
+
+It pairs functions by the strings and panic locations they use, and then by their calls. From Windows
+to Linux it found 20 of our 26 addresses. It can't tell identical copies of a function
+apart, and either will do. The rest were near a known one: `--address` lists a function's calls and
+callers with their pairs. Data, and the jump in front of the claimed page's renderer, come from
+`find-fn`.
+
 What else a port needs:
 
 - Linux: `zig build core launcher -Dtarget=x86_64-linux-musl` makes both. `tools/live/linux.sh` runs
-  them on another machine over ssh, and reloads the core there like `reload.sh`. Entries move from
-  `lab/drafts/` to `builds/linux-x64/` once they've been tried. Rust's calling convention follows
+  them on another machine over ssh, and reloads the core there like `reload.sh`.
+  Rust's calling convention follows
   System V there, so compare the start of a function with the Windows one before hooking it:
-  arguments come in rdi, rsi, rdx, rcx, r8, r9. Struct offsets were the same in those tried so far.
+  arguments come in rdi, rsi, rdx, rcx, r8, r9. Struct
+  offsets are the same as on Windows, except GPUI's `Window`: its fields past 0x3990 are 0x20 further
+  on. `insert_hitbox` shows that, since it uses many of them in the same order.
 - macOS: a Mach-O reader and arm64 reference scanning in `tools/binary.zig`. Loading into a signed,
   hardened app is an open question.

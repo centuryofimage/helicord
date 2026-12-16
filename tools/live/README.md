@@ -7,7 +7,7 @@ standard library.
 |--------|--------------|
 | `dev-run.sh` | build, install and (re)start Discord with the core, logging to `local/dumps/dev-run.log` |
 | `reload.sh [seconds]` | build and swap the core in that Discord without a restart |
-| `linux.sh start\|reload\|log` | the two above for Discord on a Linux machine, over ssh |
+| `linux.sh start\|reload\|log\|shot` | the two above for Discord on a Linux machine, over ssh |
 | `inspect.sh ID...` | print the Div tree under an id, with bounds |
 | `testserver.sh COMMAND` | click and type in Discord, only while the test server is open |
 | `shot.ps1 OUT [x y w h]` | screenshot without the server list, test account only |

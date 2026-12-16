@@ -170,7 +170,7 @@ its source. What we learned writing them:
   2.0.101321 and 2.0.101652, so `file:/poll_create.rs` holds and the full path doesn't.
 - Don't use line numbers.
 - Inlining differs per platform. Every line works on both Windows builds, but `events.decode` and the
-  text functions still need their own for Linux. `lab/drafts/` has what was found there.
+  text functions still need their own for Linux. `cross-port` finds them from the Windows build.
 - Linux builds make most calls through a pointer in data (`call *x(%rip)`). `find-fn` follows those.
 - macOS and ARM aren't supported yet: that needs a Mach-O reader and arm64 reference scanning.
 

@@ -9,7 +9,7 @@ pub const Section = struct { va: u64, bytes: []u8, code: bool };
 
 /// A piece of code from the unwind tables. `function` is the start of the
 /// function it belongs to: LLVM moves cold paths into pieces of their own.
-/// Windows links those back; in an ELF file each stands alone.
+/// Windows links those back; for an ELF file `joinColdCode` does.
 pub const Piece = struct { begin: u64, end: u64, function: u64 };
 
 pub const Branch = struct { dest: u64, call: bool };
@@ -26,6 +26,10 @@ pub const Binary = struct {
     }
 
     pub fn pieceAt(b: Binary, va: u64) ?Piece {
+        return b.pieces[b.pieceIndex(va) orelse return null];
+    }
+
+    fn pieceIndex(b: Binary, va: u64) ?usize {
         var lo: usize = 0;
         var hi: usize = b.pieces.len;
         while (lo < hi) {
@@ -33,8 +37,7 @@ pub const Binary = struct {
             if (b.pieces[mid].begin <= va) lo = mid + 1 else hi = mid;
         }
         if (lo == 0) return null;
-        const p = b.pieces[lo - 1];
-        return if (va < p.end) p else null;
+        return if (va < b.pieces[lo - 1].end) lo - 1 else null;
     }
 
     pub fn isCode(b: Binary, va: u64) bool {
@@ -126,6 +129,7 @@ fn parseElf(gpa: std.mem.Allocator, bytes: []u8) !Binary {
         try sections.append(gpa, s);
     }
     const b: Binary = .{ .sections = sections.items, .pieces = try readUnwind(gpa, unwind) };
+    joinColdCode(b);
 
     // The file has zeros where the loader puts pointers; the values are here.
     var r: usize = 0;
@@ -140,6 +144,28 @@ fn parseElf(gpa: std.mem.Allocator, bytes: []u8) !Binary {
         }
     }
     return b;
+}
+
+/// Give cold pieces to the function that jumps into them. Only conditional
+/// jumps count, since a plain one can be a tail call. The linker puts cold code
+/// first, so of two pieces that belong together the later is the function.
+fn joinColdCode(b: Binary) void {
+    for (b.sections) |s| if (s.code) {
+        var p: usize = 2;
+        while (p + 4 <= s.bytes.len) : (p += 1) {
+            if (s.bytes[p - 2] != 0x0f or s.bytes[p - 1] & 0xf0 != 0x80) continue;
+            const from = s.va + p;
+            const disp = std.mem.readInt(i32, s.bytes[p..][0..4], .little);
+            // Within a function is by far the most common.
+            if (disp > -0x1000 and disp < 0x1000) continue;
+            const to = (from + 4) +% @as(u64, @bitCast(@as(i64, disp)));
+            if (to >= from) continue;
+            const cold = b.pieceIndex(to) orelse continue;
+            const hot = b.pieceIndex(from) orelse continue;
+            if (cold == hot or b.pieces[cold].function != b.pieces[cold].begin) continue;
+            b.pieces[cold].function = b.pieces[hot].function;
+        }
+    };
 }
 
 /// Function ranges from .eh_frame. Only the pointer encoding LLVM uses on

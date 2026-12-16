@@ -53,6 +53,7 @@ Windows exes only; `find-fn` also reads Linux x86_64, where `objdump -d --start-
 - `find-fn` finds build file entries from their `find` lines in `core/entries.toml` (`docs/design.md`,
   "Resolving addresses per build"). Check a new line on every version in `builds/`.
 - `port-build` finds the last build's addresses in a new one by matching code. `port.py` runs both.
+- `cross-port` finds them in the same version for another platform (`docs/new-build.md`).
 - `vtables` lists Rust trait-object vtables by the size of the type behind them.
 
 ### rizin
