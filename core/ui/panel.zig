@@ -1,4 +1,4 @@
-//! The Woycord settings panel: hosts microui (mu.zig) inside a GPUI element
+//! The Helicord settings panel: hosts microui (mu.zig) inside a GPUI element
 //! and feeds it input. What's on it is in pages.zig.
 //!
 //! The panel puts one GPUI hitbox over itself, and mouse input reaches
@@ -97,11 +97,11 @@ var root: *mu.mu_Container = undefined;
 
 fn build(on_ui: Ui, c: *mu.mu_Context) void {
     // Inset by the padding, so the content starts at (0, 0).
-    root = mu.mu_get_container(c, "woycord");
+    root = mu.mu_get_container(c, "helicord");
     const pad = c.style.*.padding;
     root.rect = .{ .x = -pad, .y = -pad, .w = width + 2 * pad, .h = height + 2 * pad };
     const opt = mu.MU_OPT_NOTITLE | mu.MU_OPT_NORESIZE | mu.MU_OPT_NOSCROLL | mu.MU_OPT_NOCLOSE | mu.MU_OPT_NOFRAME;
-    if (mu.mu_begin_window_ex(c, "woycord", root.rect, opt) == 0) return;
+    if (mu.mu_begin_window_ex(c, "helicord", root.rect, opt) == 0) return;
     defer mu.mu_end_window(c);
     pages.build(on_ui, c);
 }

@@ -5,7 +5,7 @@
 //
 // Copyright (c) 2023 Vendicated and contributors
 // Original authors: Nuckyz, LordElias
-// Woycord port: bep
+// Helicord port: bep
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -23,19 +23,19 @@
 // know permissions, so they get an icon too.
 
 const std = @import("std");
-const woy = @import("woycord");
+const heli = @import("helicord");
 const devs = @import("devs");
 
-pub const plugin: woy.Plugin = .{
-    .api_version = woy.api_version,
+pub const plugin: heli.Plugin = .{
+    .api_version = heli.api_version,
     .name = "UserVoiceShow",
     .description = "Shows an indicator when a user is in a Voice Channel.",
-    .authors = woy.authors(&.{ devs.Nuckyz, devs.LordElias, devs.bep }),
-    .tags = woy.tags(&.{ "Voice", "Appearance", "Friends" }),
-    .options = woy.options(&.{
-        woy.boolOption("showInMemberList", "Show a user's Voice Channel indicator in the member and DMs list", true),
+    .authors = heli.authors(&.{ devs.Nuckyz, devs.LordElias, devs.bep }),
+    .tags = heli.tags(&.{ "Voice", "Appearance", "Friends" }),
+    .options = heli.options(&.{
+        heli.boolOption("showInMemberList", "Show a user's Voice Channel indicator in the member and DMs list", true),
     }),
-    .events = woy.events(&.{ "READY_SUPPLEMENTAL", "VOICE_STATE_UPDATE", "PASSIVE_UPDATE_V2" }),
+    .events = heli.events(&.{ "READY_SUPPLEMENTAL", "VOICE_STATE_UPDATE", "PASSIVE_UPDATE_V2" }),
     .event = &event,
     // Voice states only come in full once, at login.
     .events_when_off = 1,
@@ -59,37 +59,37 @@ const State = struct {
     self_deaf: bool = false,
 };
 
-fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
+fn event(raw: heli.ApiPtr, e: [*c]const heli.Event) callconv(.c) void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
-    if (handle(arena.allocator(), e) catch false) woy.Api.of(raw).redraw();
+    if (handle(arena.allocator(), e) catch false) heli.Api.of(raw).redraw();
 }
 
-fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
-    if (woy.isEvent(e, "VOICE_STATE_UPDATE")) {
-        const s = woy.payload(State, arena, e) orelse return false;
-        return set(if (s.guild_id) |g| woy.id(g) else 0, s);
+fn handle(arena: std.mem.Allocator, e: [*c]const heli.Event) !bool {
+    if (heli.isEvent(e, "VOICE_STATE_UPDATE")) {
+        const s = heli.payload(State, arena, e) orelse return false;
+        return set(if (s.guild_id) |g| heli.id(g) else 0, s);
     }
-    if (woy.isEvent(e, "PASSIVE_UPDATE_V2")) {
+    if (heli.isEvent(e, "PASSIVE_UPDATE_V2")) {
         const Passive = struct { guild_id: []const u8, updated_voice_states: []const State = &.{}, removed_voice_states: []const []const u8 = &.{} };
-        const p = woy.payload(Passive, arena, e) orelse return false;
-        const guild = woy.id(p.guild_id);
+        const p = heli.payload(Passive, arena, e) orelse return false;
+        const guild = heli.id(p.guild_id);
         var changed = false;
         for (p.updated_voice_states) |s| changed = try set(guild, s) or changed;
-        for (p.removed_voice_states) |user| changed = states.remove(.{ guild, woy.id(user) }) or changed;
+        for (p.removed_voice_states) |user| changed = states.remove(.{ guild, heli.id(user) }) or changed;
         return changed;
     }
     const Ready = struct { guilds: []const struct { id: []const u8, voice_states: []const State = &.{} } };
-    const r = woy.payload(Ready, arena, e) orelse return false;
+    const r = heli.payload(Ready, arena, e) orelse return false;
     states.clearRetainingCapacity();
     for (r.guilds) |g| for (g.voice_states) |s| {
-        _ = try set(woy.id(g.id), s);
+        _ = try set(heli.id(g.id), s);
     };
     return true;
 }
 
 fn set(guild: u64, s: State) !bool {
-    const key = .{ guild, woy.id(s.user_id) };
+    const key = .{ guild, heli.id(s.user_id) };
     if (s.channel_id == null) return states.remove(key);
     const now: Voice = if (s.deaf or s.self_deaf) .deaf else if (s.mute or s.self_mute) .muted else .open;
     const old = try states.fetchPut(gpa, key, now);
@@ -113,32 +113,32 @@ fn iconOf(v: Voice) [*:0]const u8 {
     };
 }
 
-fn lookup(place: ?*anyopaque, api: woy.Api, key: u64) ?Voice {
+fn lookup(place: ?*anyopaque, api: heli.Api, key: u64) ?Voice {
     const where: [*:0]const u8 = @ptrCast(place.?);
     return find(api.currentGuild(), if (where[0] == 'd') api.dmUser(key) orelse return null else key);
 }
 
 const size = 16;
 
-fn measure(place: ?*anyopaque, raw: woy.ApiPtr, key: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
-    const api = woy.Api.of(raw);
+fn measure(place: ?*anyopaque, raw: heli.ApiPtr, key: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
+    const api = heli.Api.of(raw);
     if (!api.optionBool("showInMemberList") or lookup(place, api, key) == null) return 0;
     w.* = 4 + size;
     h.* = size;
     return 1;
 }
 
-fn draw(place: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn draw(place: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
+    const api = heli.Api.of(raw);
     const v = lookup(place, api, api.elementKey(self)) orelse return;
     api.svg(d, 4, 0, size, size, iconOf(v), api.themeColor(.icon));
 }
 
-fn start(raw: woy.ApiPtr) callconv(.c) c_int {
+fn start(raw: heli.ApiPtr) callconv(.c) c_int {
     var failed: c_int = 0;
     for ([_][*:0]const u8{ "member_name", "dm_name" }) |slot| {
-        const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .user = @ptrCast(@constCast(slot)) };
-        if (woy.Api.of(raw).addElement(slot, &desc) == null) failed += 1;
+        const desc: heli.ElementDesc = .{ .draw = &draw, .measure = &measure, .user = @ptrCast(@constCast(slot)) };
+        if (heli.Api.of(raw).addElement(slot, &desc) == null) failed += 1;
     }
     return if (failed == 2) 1 else 0;
 }
@@ -147,7 +147,7 @@ test "voice states" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const T = struct {
-        fn ev(name: [*:0]const u8, json: [:0]const u8) woy.Event {
+        fn ev(name: [*:0]const u8, json: [:0]const u8) heli.Event {
             return .{ .name = name, .json = json.ptr, .json_len = json.len, .sequence = 1 };
         }
     };

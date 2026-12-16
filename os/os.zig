@@ -76,7 +76,7 @@ pub const hasEnv = impl.hasEnv;
 /// Null takes it out.
 pub const setEnv = impl.setEnv;
 
-/// A library's file name is "woycord" ++ library_suffix, with "lib" before it
+/// A library's file name is "helicord" ++ library_suffix, with "lib" before it
 /// where that's the custom.
 pub const library_suffix = impl.library_suffix;
 pub const Library = impl.Library;
@@ -111,9 +111,9 @@ pub const preload = impl.preload;
 test "files" {
     var buf: PathBuffer = undefined;
     const gpa = std.testing.allocator;
-    const path = try gpa.dupeSentinel(u8, beside(&buf, "woycord-os-test.txt").?, 0);
+    const path = try gpa.dupeSentinel(u8, beside(&buf, "helicord-os-test.txt").?, 0);
     defer gpa.free(path);
-    const moved = try gpa.dupeSentinel(u8, beside(&buf, "woycord-os-t\u{e9}st.txt").?, 0);
+    const moved = try gpa.dupeSentinel(u8, beside(&buf, "helicord-os-t\u{e9}st.txt").?, 0);
     defer gpa.free(moved);
     defer removeFile(moved);
     try std.testing.expect(writeFile(path, "some text"));
@@ -129,7 +129,7 @@ test "files" {
     const Seen = struct {
         var count: usize = 0;
         fn one(_: void, name: []const u8) void {
-            if (std.mem.eql(u8, name, "woycord-os-t\u{e9}st.txt")) count += 1;
+            if (std.mem.eql(u8, name, "helicord-os-t\u{e9}st.txt")) count += 1;
         }
     };
     eachFile(beside(&buf, "").?, "st.txt", {}, Seen.one);
@@ -171,11 +171,11 @@ test "memory" {
 }
 
 test "environment and clocks" {
-    try std.testing.expect(!hasEnv("WOYCORD_OS_TEST"));
-    setEnv("WOYCORD_OS_TEST", "1");
-    try std.testing.expect(hasEnv("WOYCORD_OS_TEST"));
-    setEnv("WOYCORD_OS_TEST", null);
-    try std.testing.expect(!hasEnv("WOYCORD_OS_TEST"));
+    try std.testing.expect(!hasEnv("HELICORD_OS_TEST"));
+    setEnv("HELICORD_OS_TEST", "1");
+    try std.testing.expect(hasEnv("HELICORD_OS_TEST"));
+    setEnv("HELICORD_OS_TEST", null);
+    try std.testing.expect(!hasEnv("HELICORD_OS_TEST"));
     try std.testing.expect(now() > 0 and nowMicros() > 0 and localTime().hour < 24);
 }
 

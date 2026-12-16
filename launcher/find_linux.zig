@@ -38,11 +38,11 @@ const names = [_][]const u8{
 const folders = [_][]const u8{ "/usr/share", "/usr/lib", "/usr/lib64", "/opt" };
 const home_folders = [_][]const u8{ "Applications", "AppImages", ".local/share", ".local/bin", ".dvm", ".config" };
 
-/// WOYCORD_DISCORD if it's set, and nothing else then. Otherwise what the
+/// HELICORD_DISCORD if it's set, and nothing else then. Otherwise what the
 /// user chose while installing, the PATH, and the usual places. `ours` is
 /// the folder saved_name is in.
 pub fn find(io: Io, gpa: Allocator, env: *const Map, ours: []const u8) !Found {
-    if (env.get("WOYCORD_DISCORD")) |given| return at(io, gpa, given);
+    if (env.get("HELICORD_DISCORD")) |given| return at(io, gpa, given);
     if (Dir.cwd().readFileAlloc(io, try join(gpa, &.{ ours, saved_name }), gpa, .limited(4096))) |saved| {
         if (at(io, gpa, std.mem.trim(u8, saved, "\r\n"))) |f| return f else |_| {}
     } else |_| {}
@@ -156,6 +156,6 @@ test "finds Discord from its folder, its script, a link and versioned folders" {
     try std.testing.expectEqualStrings(opt, (try find(io, gpa, &env, root)).folder);
     try tmp.dir.writeFile(io, .{ .sub_path = saved_name, .data = try join(gpa, &.{ root, "cfg/discord" }) });
     try std.testing.expectEqualStrings("2.0.100", (try find(io, gpa, &env, root)).version.?);
-    try env.put("WOYCORD_DISCORD", "/nowhere");
+    try env.put("HELICORD_DISCORD", "/nowhere");
     try std.testing.expectError(error.FileNotFound, find(io, gpa, &env, root));
 }

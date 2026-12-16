@@ -37,14 +37,14 @@ ZIG_FLAGS = ["-Doptimize=safe"]
 if WINDOWS:
     TARGET, ARCHIVE = "windows-x64", ".zip"
     ZIG_FLAGS.append("-Dtarget=x86_64-windows")
-    SETUP, INSTALL, LAUNCHER, CORE = "woycord-setup.exe", "woycord-install.exe", "woycord-launcher.exe", "woycord.dll"
-    BUILD_FILES, README, NOTICES, SHORTCUT = "builds", "README.txt", "README.txt", "Woycord.lnk"
+    SETUP, INSTALL, LAUNCHER, CORE = "helicord-setup.exe", "helicord-install.exe", "helicord-launcher.exe", "helicord.dll"
+    BUILD_FILES, README, NOTICES, SHORTCUT = "builds", "README.txt", "README.txt", "Helicord.lnk"
 else:
     TARGET, ARCHIVE = "linux-x64", ".tar.gz"
     # musl, so the launcher and the command line need nothing at all.
     ZIG_FLAGS.append("-Dtarget=x86_64-linux-musl")
-    SETUP, INSTALL, LAUNCHER, CORE = "woycord-setup", "woycord-install", "woycord-launcher", "libwoycord.so"
-    BUILD_FILES, README, NOTICES, SHORTCUT = "builds/linux-x64", "README-linux.txt", "README-linux.txt", "woycord.desktop"
+    SETUP, INSTALL, LAUNCHER, CORE = "helicord-setup", "helicord-install", "helicord-launcher", "libhelicord.so"
+    BUILD_FILES, README, NOTICES, SHORTCUT = "builds/linux-x64", "README-linux.txt", "README-linux.txt", "helicord.desktop"
     LICENSES += ["libunwind", "llvm", "musl"]
 BINARIES = [SETUP, INSTALL, LAUNCHER, CORE]
 # Ours are well below this, and Discord.exe is 500 MB.
@@ -184,7 +184,7 @@ def main() -> None:
         sys.exit("there are uncommitted changes; commit them, or pass --allow-dirty")
     commit = git("rev-parse", "HEAD") + ("-dirty" if dirty else "")
     version = re.search(r'\.version = "([^"]+)"', (ROOT / "build.zig.zon").read_text(encoding="utf-8"))[1]
-    name = f"woycord-{version}-{TARGET}"
+    name = f"helicord-{version}-{TARGET}"
 
     notices = (ROOT / "install/licenses" / NOTICES).read_text(encoding="utf-8")
     frida = re.search(r"frida-gum-devkit-([\d.]+)-", (ROOT / "build.zig.zon").read_text(encoding="utf-8"))[1]
@@ -194,7 +194,7 @@ def main() -> None:
 
     folder = DIST / name
     archive = DIST / f"{name}{ARCHIVE}"
-    feed = DIST / f"woycord-{TARGET}.json"
+    feed = DIST / f"helicord-{TARGET}.json"
     for d in (BUILD, folder):
         shutil.rmtree(d, ignore_errors=True)
     for f in (archive, feed):
@@ -219,7 +219,7 @@ def main() -> None:
         dest.chmod(0o755 if rel in BINARIES else 0o644)
     manifest = {
         "format": 1,
-        "name": "woycord",
+        "name": "helicord",
         "version": version,
         "target": TARGET,
         "commit": commit,

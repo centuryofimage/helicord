@@ -4,7 +4,7 @@ How to call the compiled builders Discord's own pages use. **The core doesn't ca
 each component was a hunt of its own, per build, so our UI draws itself (`docs/design.md`, "Drawing our
 own UI"). This is kept for when something has to be one of Discord's components. It was tried with a
 frida script that drew a heading, a description and a card with a button on the hidden settings page
-13 (`tools/live/woy-page.js`, deleted; in git at `c1f9be8`).
+13 (`tools/live/heli-page.js`, deleted; in git at `c1f9be8`).
 
 The reference for all of this is the Phoenix settings page (`system_page.rs`, renderer
 `0x140323060`), decompiled with kuna into `local/dumps/kuna/140323060.c` and its callees into

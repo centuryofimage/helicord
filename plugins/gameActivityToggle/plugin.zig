@@ -7,7 +7,7 @@
 //
 // Copyright (c) 2023 Vendicated and contributors
 // Original authors: Nuckyz, RuukuLada
-// Woycord port: bep
+// Helicord port: bep
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -21,15 +21,15 @@
 //
 // Not ported yet: the right-click Spotify menu, the old-icon option and the Equicord Toolbox location.
 
-const woy = @import("woycord");
+const heli = @import("helicord");
 const devs = @import("devs");
 
-pub const plugin: woy.Plugin = .{
-    .api_version = woy.api_version,
+pub const plugin: heli.Plugin = .{
+    .api_version = heli.api_version,
     .name = "GameActivityToggle",
     .description = "A button next to mute and deafen that toggles sharing your game activity.",
-    .authors = woy.authors(&.{ devs.Nuckyz, devs.RuukuLada, devs.bep }),
-    .tags = woy.tags(&.{ "Activity", "Shortcuts" }),
+    .authors = heli.authors(&.{ devs.Nuckyz, devs.RuukuLada, devs.bep }),
+    .tags = heli.tags(&.{ "Activity", "Shortcuts" }),
     .start = &start,
     .enabled_by_default = 1,
 };
@@ -55,8 +55,8 @@ const icon_off =
 
 const icon_size = 20.0;
 
-fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn draw(_: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
+    const api = heli.Api.of(raw);
     const sharing = api.getUserSetting(setting) orelse true;
     const hover = api.hovered(self);
     if (hover) api.rect(d, 0, 0, size, size, api.themeColor(.hover_bg), 8);
@@ -69,14 +69,14 @@ fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) cal
     }
 }
 
-fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, tip: [*c]woy.Tooltip) callconv(.c) c_int {
-    const sharing = woy.Api.of(raw).getUserSetting(setting) orelse return 0;
-    woy.setTooltip(tip, "{s} Game Activity", .{if (sharing) "Disable" else "Enable"});
+fn tooltip(_: ?*anyopaque, raw: heli.ApiPtr, _: ?*heli.Element, tip: [*c]heli.Tooltip) callconv(.c) c_int {
+    const sharing = heli.Api.of(raw).getUserSetting(setting) orelse return 0;
+    heli.setTooltip(tip, "{s} Game Activity", .{if (sharing) "Disable" else "Enable"});
     return 1;
 }
 
-fn click(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn click(_: ?*anyopaque, raw: heli.ApiPtr, _: ?*heli.Element) callconv(.c) void {
+    const api = heli.Api.of(raw);
     const sharing = api.getUserSetting(setting) orelse {
         api.log("activity sharing setting not available yet");
         return;
@@ -89,9 +89,9 @@ fn click(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element) callconv(.c) void {
     api.redraw();
 }
 
-fn start(raw: woy.ApiPtr) callconv(.c) c_int {
-    const api = woy.Api.of(raw);
-    const button: woy.ElementDesc = .{
+fn start(raw: heli.ApiPtr) callconv(.c) c_int {
+    const api = heli.Api.of(raw);
+    const button: heli.ElementDesc = .{
         .width = size,
         .height = size,
         .draw = &draw,

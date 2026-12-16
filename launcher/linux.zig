@@ -1,10 +1,10 @@
 //! Linux: start Discord with the core in LD_PRELOAD. The dynamic loader runs
 //! the core's constructor on the main thread before any of Discord's own code,
-//! the same point `woycord_init` runs at on Windows.
+//! the same point `helicord_init` runs at on Windows.
 //!
 //! Everything Discord starts would inherit LD_PRELOAD: its crash handler and
 //! codec helpers, and the browser when a link is clicked. So the core puts the
-//! variable back first thing, to what WOYCORD_LD_PRELOAD says it was.
+//! variable back first thing, to what HELICORD_LD_PRELOAD says it was.
 
 const std = @import("std");
 const root = @import("root");
@@ -14,7 +14,7 @@ const Io = std.Io;
 const Dir = std.Io.Dir;
 const Map = std.process.Environ.Map;
 
-pub const core_name = "libwoycord.so";
+pub const core_name = "libhelicord.so";
 
 pub fn find(io: Io, gpa: std.mem.Allocator, env: *const Map, here: []const u8) !root.Discord {
     const f = try finder.find(io, gpa, env, here);
@@ -34,7 +34,7 @@ pub fn launch(init: std.process.Init, discord: root.Discord, core: ?[]const u8) 
     if (core) |path| {
         if (preload(init.io, gpa, &env, path)) {
             log("starting Discord with {s}", .{path});
-        } else |err| log("woycord not loaded ({t}: {s}), starting Discord without it", .{ err, path });
+        } else |err| log("helicord not loaded ({t}: {s}), starting Discord without it", .{ err, path });
     }
     return .{ .io = init.io, .process = try std.process.spawn(init.io, .{ .argv = argv, .environ_map = &env }) };
 }
@@ -45,8 +45,8 @@ fn preload(io: Io, gpa: std.mem.Allocator, env: *Map, path: []const u8) !void {
     // Both separate the paths in LD_PRELOAD, and there's no way to escape them.
     if (std.mem.findAny(u8, path, " :") != null) return error.SpaceOrColonInPath;
     const before = env.get("LD_PRELOAD") orelse "";
-    try env.put("WOYCORD_LD_PRELOAD", before);
-    try env.put("LD_PRELOAD", if (before.len == 0) path else try std.fmt.allocPrint(gpa, "{s}:{s}", .{ path, env.get("WOYCORD_LD_PRELOAD").? }));
+    try env.put("HELICORD_LD_PRELOAD", before);
+    try env.put("LD_PRELOAD", if (before.len == 0) path else try std.fmt.allocPrint(gpa, "{s}:{s}", .{ path, env.get("HELICORD_LD_PRELOAD").? }));
 }
 
 /// Wait up to 30 s for `pid` to exit.

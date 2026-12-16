@@ -1,13 +1,13 @@
-# Woycord
+# Helicord
 
-Woycord is a mod for Discord's Phoenix client, the new native desktop app. It adds plugins, many of
+Helicord is a mod for Discord's Phoenix client, the new native desktop app. It adds plugins, many of
 them ported from [Vencord](https://github.com/Vendicated/Vencord) and
 [Equicord](https://github.com/Equicord/Equicord). It's written in Zig.
 
 It's still in alpha, and Windows x64 only. The installer works, but there is no release to download
 yet, so you have to build it.
 
-Woycord loads into Discord when you start it from the Woycord shortcut. It doesn't change Discord's
+Helicord loads into Discord when you start it from the Helicord shortcut. It doesn't change Discord's
 files. Discord versions it doesn't know start without it; the ones it knows are in `builds/`.
 
 ## Build and try it
@@ -16,10 +16,10 @@ You need the Zig version named in `build.zig.zon`, and Visual Studio 2022 Build 
 
     zig build
     zig build test
-    zig-out\bin\woycord-install.exe install
+    zig-out\bin\helicord-install.exe install
 
-Quit Discord, then start "Woycord" from the Start menu. Plugins are turned on and off on the Woycord
-page in Discord's settings. `woycord-install.exe uninstall` removes it.
+Quit Discord, then start "Helicord" from the Start menu. Plugins are turned on and off on the Helicord
+page in Discord's settings. `helicord-install.exe uninstall` removes it.
 
 ## Docs
 

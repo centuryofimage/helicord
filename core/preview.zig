@@ -1,4 +1,4 @@
-//! Draws the Woycord page to an HTML file, without Discord: `zig build
+//! Draws the Helicord page to an HTML file, without Discord: `zig build
 //! preview -- <out.html> [about | <plugin name>]`. For looking at layout and
 //! for screenshots; text is in Segoe UI, close to gg sans in width.
 //!

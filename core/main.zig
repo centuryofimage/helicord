@@ -1,12 +1,12 @@
-//! woycord core, loaded into Phoenix.
+//! helicord core, loaded into Phoenix.
 //!
-//! woycord-launcher loads it, and it starts before Discord's own code runs:
-//! Windows calls `woycord_init`, Linux a constructor. It finds the build file for the running
+//! helicord-launcher loads it, and it starts before Discord's own code runs:
+//! Windows calls `helicord_init`, Linux a constructor. It finds the build file for the running
 //! exe (builds.zig) and installs hooks through hook.zig (frida-gum).
 //!
 //! The element tree mirror (a11y.zig) is still fed from outside: during
 //! development a frida script hooks the AccessKit adapter and calls
-//! `woy_a11y_on_update`.
+//! `heli_a11y_on_update`.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -66,31 +66,31 @@ comptime {
 /// runs its UI there.
 fn initOnMainThread() void {
     log.open();
-    log.info("woycord core starting", .{});
+    log.info("helicord core starting", .{});
     const on_ui = thread.starting();
     if (start(on_ui) != 0) return;
     ui_thread.ensure(on_ui);
     inspect.listen(on_ui);
 }
 
-/// Windows: run by woycord-launcher on a thread of its own, after LoadLibrary
+/// Windows: run by helicord-launcher on a thread of its own, after LoadLibrary
 /// and before Discord's main thread starts, so it's outside the loader lock and
 /// nothing of Discord's is running yet. Returns 0 on success; anything else is
 /// logged by the launcher, which then starts Discord anyway.
-export fn woycord_init(_: ?*anyopaque) callconv(.c) u32 {
+export fn helicord_init(_: ?*anyopaque) callconv(.c) u32 {
     log.open();
-    log.info("woycord core starting", .{});
+    log.info("helicord core starting", .{});
     defer thread.started();
     return start(thread.starting());
 }
 
 /// Called by the core this one replaces, on the UI thread between frames
 /// (reload.zig). Its hooks are already out.
-export fn woycord_reload(from: *const reload.Handover) callconv(.c) u32 {
+export fn helicord_reload(from: *const reload.Handover) callconv(.c) u32 {
     log.open();
-    log.info("woycord core reloading", .{});
+    log.info("helicord core reloading", .{});
     if (from.version != reload.version_now) return 5;
-    const on_ui = thread.enter("woycord_reload") orelse return 6;
+    const on_ui = thread.enter("helicord_reload") orelse return 6;
     user_settings.adopt(on_ui, from.client);
     const rc = start(on_ui);
     if (rc != 0) return rc;
@@ -124,10 +124,10 @@ fn start(on_ui: thread.Ui) u32 {
         addOwnFeatures(on_ui);
         pages.client_version = version;
         pages.discord_build = b.build.version;
-        if (has(b, "settings", "no Woycord page")) settings_page.init(b, &at) catch |err| log.info("settings: page not added ({t})", .{err});
+        if (has(b, "settings", "no Helicord page")) settings_page.init(b, &at) catch |err| log.info("settings: page not added ({t})", .{err});
         if (input.start(b, &at)) {
             input.listen(panel.listener);
-        } else |err| log.info("input: no mouse input ({t}), the Woycord page won't respond", .{err});
+        } else |err| log.info("input: no mouse input ({t}), the Helicord page won't respond", .{err});
     }
     if (os.Loop.needs_turns and has(b, "loop", "plugins get no events or timers"))
         hook.attach(at(b.loop.dispatch.va), ui_thread.Turn) catch log.info("ui thread: could not hook loop.dispatch", .{});
@@ -157,13 +157,13 @@ fn has(b: *const builds.Build, comptime table: []const u8, without: []const u8) 
 
 /// Like the version lines above it.
 const version_face: text.Face = .{ .size = 10.5, .weight = 400, .line_height = 16, .fallback = &font.small };
-var version_line: element.Text = .{ .text = "Woycord " ++ version, .face = &version_face, .color = theme.hsla(0x94959cff) };
+var version_line: element.Text = .{ .text = "Helicord " ++ version, .face = &version_face, .color = theme.hsla(0x94959cff) };
 
-/// What the core adds by itself, listed on the Woycord page like plugins.
+/// What the core adds by itself, listed on the Helicord page like plugins.
 fn addOwnFeatures(on_ui: thread.Ui) void {
     const slot = slots.get("settings_footer") orelse return;
     const footer = slot.selector;
-    if (plugins.begin("Version line", "Shows the Woycord version under Discord's in the settings footer.")) |i| {
+    if (plugins.begin("Version line", "Shows the Helicord version under Discord's in the settings footer.")) |i| {
         _ = watch.add(on_ui, .{ .selector = footer, .add = .{ .element = element.any(element.Text, &version_line) } });
         plugins.end(on_ui, i);
     }
@@ -191,7 +191,7 @@ fn findBuild() ?*const builds.Build {
 
 /// Called with each `accesskit::TreeUpdate` Phoenix sends to its Windows
 /// adapter (build 2.0.101321: third argument of 0x14d3cd6c0).
-export fn woy_a11y_on_update(update: *const a11y.TreeUpdate) void {
+export fn heli_a11y_on_update(update: *const a11y.TreeUpdate) void {
     lock.acquire();
     defer lock.release();
     tree.apply(gpa, update) catch return;
@@ -201,7 +201,7 @@ export fn woy_a11y_on_update(update: *const a11y.TreeUpdate) void {
 
 /// Write the current tree as indented text into `buf`. Returns the number of
 /// bytes written; output is cut off when `buf` is full.
-export fn woy_a11y_dump(buf: [*]u8, cap: usize) usize {
+export fn heli_a11y_dump(buf: [*]u8, cap: usize) usize {
     lock.acquire();
     defer lock.release();
     tree.prune(gpa) catch {};
@@ -211,7 +211,7 @@ export fn woy_a11y_dump(buf: [*]u8, cap: usize) usize {
 }
 
 /// Number of TreeUpdates seen and elements currently held.
-export fn woy_a11y_stats(updates: *u64, elements: *u64) void {
+export fn heli_a11y_stats(updates: *u64, elements: *u64) void {
     lock.acquire();
     defer lock.release();
     updates.* = tree.updates;

@@ -1,7 +1,7 @@
 {
     global:
-        woycord_*;
-        woy_*;
+        helicord_*;
+        heli_*;
     local:
         *;
 };

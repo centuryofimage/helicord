@@ -1,4 +1,4 @@
-//! Saved settings: settings.json beside woycord.dll, shaped like Vencord's,
+//! Saved settings: settings.json beside helicord.dll, shaped like Vencord's,
 //!
 //!     { "plugins": { "MemberCount": { "enabled": true, "voiceActivity": false } } }
 //!

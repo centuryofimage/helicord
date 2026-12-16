@@ -1,6 +1,6 @@
-# Woycord design
+# Helicord design
 
-How Woycord works and why. It started on 2026-12-12 as a plan from static reading of 2.0.101321; the
+How Helicord works and why. It started on 2026-12-12 as a plan from static reading of 2.0.101321; the
 loader, element watcher, our own UI and the plugin API have since been built and run live, on
 2.0.101652 too. Where something is still only a plan, it says so.
 
@@ -15,19 +15,19 @@ loader, element watcher, our own UI and the plugin API have since been built and
 
 Discord is started through our launcher; the installer makes a Start menu shortcut to it.
 
-1. `woycord-setup.exe` (a window) or `woycord-install install`, both on `install/setup.zig`, copies
-   `woycord-launcher.exe`, the core (`woycord.dll`) and the build files to `%APPDATA%\woycord`.
+1. `helicord-setup.exe` (a window) or `helicord-install install`, both on `install/setup.zig`, copies
+   `helicord-launcher.exe`, the core (`helicord.dll`) and the build files to `%APPDATA%\helicord`.
    Nothing goes under `%LOCALAPPDATA%\Discord`. Details: `docs/release.md`.
-2. `woycord-launcher.exe` (`launcher/main.zig`) picks the newest `phoenix-<version>\Discord.exe` and
+2. `helicord-launcher.exe` (`launcher/main.zig`) picks the newest `phoenix-<version>\Discord.exe` and
    reads its identity from the PE headers: `pe_hash` (the COFF timestamp, which Discord's
    reproducible builds fill with a content hash), `pe_checksum` and `size_of_image`. It compares
    them with the `[build]` table of every build file (`launcher/build_id.zig`).
 3. No match: it starts Discord normally, so an unsupported build runs unmodified. Then a
    message says so, with a "Don't show again" that holds for that Discord version.
-4. Match (`launcher/windows.zig`): it starts Discord suspended, calls `LoadLibraryW(woycord.dll)` on
-   a remote thread, then the core's `woycord_init` export on a second one, and resumes the main
-   thread. `woycord_init` runs outside the loader lock and before any of Discord's own code. If a
-   step fails, Discord is resumed without woycord. Arguments pass through, and the outcome goes to
+4. Match (`launcher/windows.zig`): it starts Discord suspended, calls `LoadLibraryW(helicord.dll)` on
+   a remote thread, then the core's `helicord_init` export on a second one, and resumes the main
+   thread. `helicord_init` runs outside the loader lock and before any of Discord's own code. If a
+   step fails, Discord is resumed without helicord. Arguments pass through, and the outcome goes to
    `launcher.log`.
 
 Why a launcher: Phoenix's load config sets `DependentLoadFlags = 0x800`
@@ -36,7 +36,7 @@ exe is never picked up. That's a hardening choice we respect. A `version.dll` sh
 2026-12-13 and dropped on 2026-12-14 for this reason; the installer removes any copy it left behind.
 
 The cost of starting it ourselves: Discord's own relaunches (after an update, from autostart,
-from the tray's restart) skip the launcher and start without woycord. Some antivirus products also
+from the tray's restart) skip the launcher and start without helicord. Some antivirus products also
 flag unsigned exes that load DLLs into a child process; proxy DLLs get flagged too, so there's no
 quieter option.
 
@@ -46,8 +46,8 @@ the build, logging and the message stay in `main.zig`.
 - **Linux** (`launcher/linux.zig`, tried on Ubuntu 26.04, X11): `LD_PRELOAD`.
   The loader runs the core's constructor on the main thread before Discord's own code. Discord's
   children inherit the variable, down to the browser when a link is clicked, so the core has to put it
-  back first thing, to what `WOYCORD_LD_PRELOAD` says it was. The build is matched by the exe's GNU
-  build id (`gnu_build_id` in `[build]`). Discord is found on the `PATH` or through `WOYCORD_DISCORD`.
+  back first thing, to what `HELICORD_LD_PRELOAD` says it was. The build is matched by the exe's GNU
+  build id (`gnu_build_id` in `[build]`). Discord is found on the `PATH` or through `HELICORD_DISCORD`.
 - **macOS**: nothing yet. `DYLD_INSERT_LIBRARIES`, if the hardened runtime allows it.
 
 Native things more than one of our programs could use go in `os/`: `os/os.zig` has the functions,
@@ -66,8 +66,8 @@ logs the first one missing. That's for a platform still being ported; on Windows
 doesn't compile.
 
 Each Discord update creates a new `phoenix-<version>` folder. The launcher always takes the newest,
-and starts it without woycord until a build file for it exists (`docs/new-build.md`). Build files
-are also compiled into the core, so supporting a new build means a new release of woycord.
+and starts it without helicord until a build file for it exists (`docs/new-build.md`). Build files
+are also compiled into the core, so supporting a new build means a new release of helicord.
 
 The exe on disk is never modified, so updates, signature checks and the updater's `exediff` delta
 patches keep working.
@@ -156,7 +156,7 @@ doesn't compile.
   a Ui; if Discord calls one from another thread after all, it's skipped and the log says so.
 - The UI thread is the first one a `.ui` hook runs on. The log names it (`ui thread:`).
 - `core/plugins.zig` makes the plugin API from two lists: functions that need a Ui, checked on every
-  call, and the few that work anywhere. Adding one to `woycord.h` without choosing doesn't compile.
+  call, and the few that work anywhere. Adding one to `helicord.h` without choosing doesn't compile.
 
 Two things it can't stop: keeping a Ui in a global, and touching another file's `pub var` directly.
 
@@ -217,7 +217,7 @@ with `callconv(.c)` and those rules applied.
 
 ## Plugin model
 
-A plugin is a folder with a `plugin.zig` that uses only the woycord API, and a README
+A plugin is a folder with a `plugin.zig` that uses only the helicord API, and a README
 (`docs/plugins.md`). One that has to reach into Phoenix directly would also get a `patches.toml`.
 That part is a plan: no plugin has needed it so far, and nothing reads the file yet.
 
@@ -248,7 +248,7 @@ Events and UI slots exist. Store reads, commands and raw patches don't yet.
    idea is read-only selectors (`users.get(id)`, `channels.current()`) and change notifications,
    like the old web client's stores and FluxDispatcher. Bool user settings are all there is now.
 3. **UI slots**, named places in Discord's UI (`docs/plugins.md`, "Slots instead of selectors"; the
-   list is in `api/woycord.h`). Plugins draw their own elements there with the API's rects, text and
+   list is in `api/helicord.h`). Plugins draw their own elements there with the API's rects, text and
    SVG icons. Menus have no slot yet; Discord's are in `*_menu.rs` and `app-api/src/menu.rs`.
 4. **Commands.** `state-core/src/builtin_commands.rs` suggests local slash commands are registered
    in one place.

@@ -6,7 +6,7 @@
 //
 // Copyright (c) 2022 Vendicated and contributors
 // Original authors: rini
-// Woycord port: bep
+// Helicord port: bep
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -21,21 +21,21 @@
 // Not ported yet: counting servers you've asked to join.
 
 const std = @import("std");
-const woy = @import("woycord");
+const heli = @import("helicord");
 const devs = @import("devs");
 
 const Mode = enum(c_int) { friends, servers, both };
 
-pub const plugin: woy.Plugin = .{
-    .api_version = woy.api_version,
+pub const plugin: heli.Plugin = .{
+    .api_version = heli.api_version,
     .name = "ServerListIndicators",
     .description = "Add online friend count or server count in the server list.",
-    .authors = woy.authors(&.{ devs.Rini, devs.bep }),
-    .tags = woy.tags(&.{ "Servers", "Appearance" }),
-    .options = woy.options(&.{
-        woy.selectOption("mode", "Mode", @backingInt(Mode.friends), &.{ "Only online friend count", "Only server count", "Both server and online friend counts" }),
+    .authors = heli.authors(&.{ devs.Rini, devs.bep }),
+    .tags = heli.tags(&.{ "Servers", "Appearance" }),
+    .options = heli.options(&.{
+        heli.selectOption("mode", "Mode", @backingInt(Mode.friends), &.{ "Only online friend count", "Only server count", "Both server and online friend counts" }),
     }),
-    .events = woy.events(&.{ "READY_SUPPLEMENTAL", "PRESENCE_UPDATE", "RELATIONSHIP_REMOVE", "GUILD_CREATE", "GUILD_DELETE" }),
+    .events = heli.events(&.{ "READY_SUPPLEMENTAL", "PRESENCE_UPDATE", "RELATIONSHIP_REMOVE", "GUILD_CREATE", "GUILD_DELETE" }),
     .event = &event,
     // Friends and servers only come in full once, at login.
     .events_when_off = 1,
@@ -50,44 +50,44 @@ var friends: std.AutoHashMapUnmanaged(u64, bool) = .empty;
 var servers: std.AutoHashMapUnmanaged(u64, void) = .empty;
 var online: u32 = 0;
 
-fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
+fn event(raw: heli.ApiPtr, e: [*c]const heli.Event) callconv(.c) void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     const before = .{ online, servers.count() };
     handle(arena.allocator(), e) catch return;
-    if (before[0] != online or before[1] != servers.count()) woy.Api.of(raw).redraw();
+    if (before[0] != online or before[1] != servers.count()) heli.Api.of(raw).redraw();
 }
 
-fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !void {
+fn handle(arena: std.mem.Allocator, e: [*c]const heli.Event) !void {
     const Id = struct { id: []const u8, unavailable: bool = false };
-    if (woy.isEvent(e, "PRESENCE_UPDATE")) {
+    if (heli.isEvent(e, "PRESENCE_UPDATE")) {
         const P = struct { user: struct { id: []const u8 }, status: []const u8, guild_id: ?[]const u8 = null };
-        const p = woy.payload(P, arena, e) orelse return;
-        const user = woy.id(p.user.id);
+        const p = heli.payload(P, arena, e) orelse return;
+        const user = heli.id(p.user.id);
         // A presence without a server is a friend's.
         if (p.guild_id == null or friends.contains(user)) try setOnline(user, !std.mem.eql(u8, p.status, "offline"));
-    } else if (woy.isEvent(e, "RELATIONSHIP_REMOVE")) {
-        const r = woy.payload(Id, arena, e) orelse return;
-        try setOnline(woy.id(r.id), false);
-        _ = friends.remove(woy.id(r.id));
-    } else if (woy.isEvent(e, "GUILD_CREATE")) {
-        const g = woy.payload(Id, arena, e) orelse return;
-        try servers.put(gpa, woy.id(g.id), {});
-    } else if (woy.isEvent(e, "GUILD_DELETE")) {
-        const g = woy.payload(Id, arena, e) orelse return;
+    } else if (heli.isEvent(e, "RELATIONSHIP_REMOVE")) {
+        const r = heli.payload(Id, arena, e) orelse return;
+        try setOnline(heli.id(r.id), false);
+        _ = friends.remove(heli.id(r.id));
+    } else if (heli.isEvent(e, "GUILD_CREATE")) {
+        const g = heli.payload(Id, arena, e) orelse return;
+        try servers.put(gpa, heli.id(g.id), {});
+    } else if (heli.isEvent(e, "GUILD_DELETE")) {
+        const g = heli.payload(Id, arena, e) orelse return;
         // Unavailable is an outage; we're still in it.
-        if (!g.unavailable) _ = servers.remove(woy.id(g.id));
+        if (!g.unavailable) _ = servers.remove(heli.id(g.id));
     } else {
         const Ready = struct {
             guilds: []const Id,
             merged_presences: struct { friends: []const struct { user_id: []const u8, status: []const u8 = "online" } = &.{} },
         };
-        const r = woy.payload(Ready, arena, e) orelse return;
+        const r = heli.payload(Ready, arena, e) orelse return;
         servers.clearRetainingCapacity();
         friends.clearRetainingCapacity();
         online = 0;
-        for (r.guilds) |g| try servers.put(gpa, woy.id(g.id), {});
-        for (r.merged_presences.friends) |f| try setOnline(woy.id(f.user_id), !std.mem.eql(u8, f.status, "offline"));
+        for (r.guilds) |g| try servers.put(gpa, heli.id(g.id), {});
+        for (r.merged_presences.friends) |f| try setOnline(heli.id(f.user_id), !std.mem.eql(u8, f.status, "offline"));
     }
 }
 
@@ -103,19 +103,19 @@ fn setOnline(user: u64, now: bool) !void {
 const width = 72;
 const line = 16;
 
-fn measure(_: ?*anyopaque, raw: woy.ApiPtr, _: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
+fn measure(_: ?*anyopaque, raw: heli.ApiPtr, _: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
     // Takes its space before the counts are in: the list keeps the height it
     // measured first. For the same reason a new mode, or turning the plugin on,
     // only looks right once the list measures again (a resize or a restart).
-    const mode: Mode = @fromBackingInt(@intCast(woy.Api.of(raw).optionInt("mode")));
+    const mode: Mode = @fromBackingInt(@intCast(heli.Api.of(raw).optionInt("mode")));
     w.* = width;
     h.* = if (mode == .both) 2 * line else line;
     return 1;
 }
 
-fn draw(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
+fn draw(_: ?*anyopaque, raw: heli.ApiPtr, _: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
     if (servers.count() == 0) return;
-    const api = woy.Api.of(raw);
+    const api = heli.Api.of(raw);
     const mode: Mode = @fromBackingInt(@intCast(api.optionInt("mode")));
     var y: f32 = 0;
     if (mode != .servers) {
@@ -125,22 +125,22 @@ fn draw(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, d: ?*woy.Draw) callco
     if (mode != .friends) label(api, d, y, "{d} SERVERS", servers.count());
 }
 
-fn label(api: woy.Api, d: ?*woy.Draw, y: f32, comptime fmt: []const u8, n: u32) void {
+fn label(api: heli.Api, d: ?*heli.Draw, y: f32, comptime fmt: []const u8, n: u32) void {
     var buf: [32]u8 = undefined;
     const s = std.fmt.bufPrintSentinel(&buf, fmt, .{n}, 0) catch return;
     api.textStyled(d, (width - api.textWidth(s, 12, 600)) / 2, y, s, api.themeColor(.text), 12, 600);
 }
 
-fn start(raw: woy.ApiPtr) callconv(.c) c_int {
-    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure };
-    return if (woy.Api.of(raw).addElement("server_list", &desc) != null) 0 else 1;
+fn start(raw: heli.ApiPtr) callconv(.c) c_int {
+    const desc: heli.ElementDesc = .{ .draw = &draw, .measure = &measure };
+    return if (heli.Api.of(raw).addElement("server_list", &desc) != null) 0 else 1;
 }
 
 test "counts" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const T = struct {
-        fn ev(name: [*:0]const u8, json: [:0]const u8) woy.Event {
+        fn ev(name: [*:0]const u8, json: [:0]const u8) heli.Event {
             return .{ .name = name, .json = json.ptr, .json_len = json.len, .sequence = 1 };
         }
     };

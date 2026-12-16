@@ -1,4 +1,4 @@
-//! The controls on the Woycord page, over microui: it tracks hover, focus and
+//! The controls on the Helicord page, over microui: it tracks hover, focus and
 //! layout rows, these decide what things look like. Styled after Discord's
 //! settings and Vencord's plugin cards.
 
@@ -247,7 +247,7 @@ fn fitting(s: []const u8, f: *const text.Face, w: c_int) usize {
 
 pub const icons = struct {
     const head = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path fill-rule=\"evenodd\" d=\"";
-    // Drawn for Woycord.
+    // Drawn for Helicord.
     pub const info = head ++ "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm-1 6h2v7h-2v-7Zm0-3h2v2h-2V7Z\"/></svg>";
     pub const gear = head ++ "M10.5 2h3l.5 2.6 1.9.8L18 3.9 20.1 6l-1.5 2.1.8 1.9 2.6.5v3l-2.6.5-.8 1.9 1.5 2.1-2.1 2.1-2.1-1.5-1.9.8-.5 2.6h-3l-.5-2.6-1.9-.8L6 20.1 3.9 18l1.5-2.1-.8-1.9L2 13.500v-3l2.6-.5.8-1.9L3.900 6 6 3.900l2.100 1.500 1.900-.800ZM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7Z\"/></svg>";
     pub const back = head ++ "M15.700 4.300a1 1 0 0 1 0 1.400L9.400 12l6.300 6.300a1 1 0 0 1-1.400 1.400l-7-7a1 1 0 0 1 0-1.400l7-7a1 1 0 0 1 1.400 0Z\"/></svg>";

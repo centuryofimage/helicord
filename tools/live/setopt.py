@@ -1,4 +1,4 @@
-"""Set plugin options in %APPDATA%\\woycord\\settings.json.
+"""Set plugin options in %APPDATA%\\helicord\\settings.json.
 
     python tools/live/setopt.py PLUGIN:KEY:JSON...
     python tools/live/setopt.py MemberCount:enabled:true MemberCount:voiceActivity:false
@@ -14,7 +14,7 @@ from pathlib import Path
 if len(sys.argv) < 2 or any(arg.count(":") < 2 for arg in sys.argv[1:]):
     sys.exit(__doc__)
 
-path = Path(os.environ["APPDATA"], "woycord", "settings.json")
+path = Path(os.environ["APPDATA"], "helicord", "settings.json")
 settings = json.loads(path.read_text(encoding="utf-8"))
 for arg in sys.argv[1:]:
     plugin, key, value = arg.split(":", 2)

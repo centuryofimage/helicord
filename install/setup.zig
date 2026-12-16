@@ -1,8 +1,8 @@
-//! Installing, updating and removing woycord. The command line (main.zig) and
+//! Installing, updating and removing helicord. The command line (main.zig) and
 //! the window (capi.zig, gui/) both call this, so there's one implementation.
 //!
-//! Everything lives in one folder, by default %APPDATA%\woycord or
-//! ~/.local/share/woycord. installed.json there records the version and the hash of every file we put in it; any
+//! Everything lives in one folder, by default %APPDATA%\helicord or
+//! ~/.local/share/helicord. installed.json there records the version and the hash of every file we put in it; any
 //! other file (settings.json, logs, plugins\) is the user's and is never touched, except by a
 //! purge. Nothing under the Discord folder is ever written.
 //!
@@ -17,7 +17,7 @@ const finder = @import("find_discord");
 pub const os = switch (builtin.os.tag) {
     .windows => @import("windows.zig"),
     .linux => @import("linux.zig"),
-    else => @compileError("woycord-install: not ported to this system"),
+    else => @compileError("helicord-install: not ported to this system"),
 };
 const linux = builtin.os.tag == .linux;
 const Allocator = std.mem.Allocator;
@@ -27,10 +27,10 @@ const Dir = std.Io.Dir;
 pub const version: []const u8 = @import("version").string;
 
 /// Where updates are published: the URL (or path) of a release's .json file.
-/// Unset until there is such a place; WOYCORD_UPDATE_URL or --from override it.
+/// Unset until there is such a place; HELICORD_UPDATE_URL or --from override it.
 const default_update_source: ?[]const u8 = null;
 
-const user_agent = "woycord-update/" ++ version;
+const user_agent = "helicord-update/" ++ version;
 pub const record_name = "installed.json";
 pub const manifest_name = "manifest.json";
 /// The core's, written while Discord runs.
@@ -76,18 +76,18 @@ pub const Paths = struct {
     start_menu: ?[]const u8,
     update_source: ?[]const u8,
 
-    /// The defaults, or the WOYCORD_* variables.
+    /// The defaults, or the HELICORD_* variables.
     pub fn fromEnv(gpa: Allocator, io: Io, env: *const std.process.Environ.Map) !Paths {
         const places = try os.places(gpa, env);
-        const home = env.get("WOYCORD_HOME");
+        const home = env.get("HELICORD_HOME");
         var p: Paths = .{
             .home = home orelse places.home,
-            .discord = env.get("WOYCORD_DISCORD") orelse "",
-            .payload = env.get("WOYCORD_PAYLOAD") orelse try std.process.executableDirPathAlloc(io, gpa),
+            .discord = env.get("HELICORD_DISCORD") orelse "",
+            .payload = env.get("HELICORD_PAYLOAD") orelse try std.process.executableDirPathAlloc(io, gpa),
             // A redirected home is a test or a second copy; neither should
             // take over the real shortcut.
-            .start_menu = env.get("WOYCORD_START_MENU") orelse if (home != null) null else places.start_menu,
-            .update_source = env.get("WOYCORD_UPDATE_URL") orelse default_update_source,
+            .start_menu = env.get("HELICORD_START_MENU") orelse if (home != null) null else places.start_menu,
+            .update_source = env.get("HELICORD_UPDATE_URL") orelse default_update_source,
         };
         p.chosen = p.discord.len > 0;
         if (linux) {
@@ -257,7 +257,7 @@ pub const Setup = struct {
             const got = s.hashFile(dir, f.path) catch
                 return s.fail("{s} is missing. Extract the whole archive and try again.", .{f.path});
             if (got.size != f.size or !std.mem.eql(u8, &got.sha256, f.sha256))
-                return s.fail("{s} is damaged (its hash doesn't match). Download Woycord again.", .{f.path});
+                return s.fail("{s} is damaged (its hash doesn't match). Download Helicord again.", .{f.path});
         }
         return .{ .manifest = m, .sources = sources, .builds = try s.loadBuilds(try join(s.gpa, &.{ path, "builds" })) };
     }
@@ -301,7 +301,7 @@ pub const Setup = struct {
     fn parseManifest(s: *Setup, text: []const u8, name: []const u8) Error!Manifest {
         const m = std.json.parseFromSliceLeaky(Manifest, s.gpa, text, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return s.fail("{s} isn't a Woycord manifest.", .{name}),
+            else => return s.fail("{s} isn't a Helicord manifest.", .{name}),
         };
         if (m.format != 1) return s.fail("{s} has format {d}, which this installer can't read. Get a newer one.", .{ name, m.format });
         _ = std.SemanticVersion.parse(m.version) catch return s.fail("{s} has a bad version: {s}", .{ name, m.version });
@@ -373,7 +373,7 @@ pub const Setup = struct {
         errdefer dir.close(s.io);
 
         const lock = dir.createFile(s.io, ".lock", .{ .lock = .exclusive, .lock_nonblocking = true, .truncate = false }) catch |err| switch (err) {
-            error.WouldBlock => return s.fail("Another Woycord installer is running.", .{}),
+            error.WouldBlock => return s.fail("Another Helicord installer is running.", .{}),
             else => return s.fail("Could not write to {s}: {t}", .{ s.paths.home, err }),
         };
         errdefer lock.close(s.io);
@@ -382,7 +382,7 @@ pub const Setup = struct {
     }
 
     fn refuseHome(s: *Setup) Error {
-        return s.fail("{s} is inside Discord's folder. Woycord never writes there.", .{s.paths.home});
+        return s.fail("{s} is inside Discord's folder. Helicord never writes there.", .{s.paths.home});
     }
 
     fn closeHome(s: *Setup, home: Home) void {
@@ -527,7 +527,7 @@ pub const Setup = struct {
             // Our own exe is in use by us; Windows lets it be renamed.
             if (std.ascii.eqlIgnoreCase(path, self)) continue;
             if (os.inUse(s.gpa, path) catch false) return s.fail(
-                "{s} is in use. Quit Discord (also from the tray), close any Woycord message and try again. Nothing was changed.",
+                "{s} is in use. Quit Discord (also from the tray), close any Helicord message and try again. Nothing was changed.",
                 .{step.path},
             );
         }
@@ -535,7 +535,7 @@ pub const Setup = struct {
 
     pub fn install(s: *Setup) Error!void {
         const payload = try s.loadPayload(s.paths.payload, true) orelse return s.fail(
-            "No Woycord files next to the installer. Extract the whole archive and run it from there.",
+            "No Helicord files next to the installer. Extract the whole archive and run it from there.",
             .{},
         );
         const home = (try s.openHome(true)).?;
@@ -588,7 +588,7 @@ pub const Setup = struct {
         try s.checkNotInUse(steps.items);
         try s.commit(home, work, steps.items);
 
-        s.message = try std.fmt.allocPrint(s.gpa, "Woycord {s} is installed.", .{m.version});
+        s.message = try std.fmt.allocPrint(s.gpa, "Helicord {s} is installed.", .{m.version});
         s.saveDiscord(home);
         s.writeShortcut() catch {
             s.message = try std.fmt.allocPrint(s.gpa, "{s} The {s} could not be made; start {s}.", .{ s.message, os.menu_text, try s.homePath(os.launcher_name) });
@@ -613,28 +613,28 @@ pub const Setup = struct {
             try join(s.gpa, &.{ try absolute(s.gpa, s.io, menu), os.shortcut_name }),
             try join(s.gpa, &.{ home, os.launcher_name }),
             home,
-            "Discord with Woycord",
+            "Discord with Helicord",
         );
     }
 
     /// Removes what the record lists. `purge` also removes settings, logs and plugins.
     pub fn uninstall(s: *Setup, purge: bool) Error!void {
-        const home = try s.openHome(false) orelse return s.fail("Woycord isn't installed.", .{});
+        const home = try s.openHome(false) orelse return s.fail("Helicord isn't installed.", .{});
         {
             defer s.closeHome(home);
             try s.uninstallFrom(home.dir);
-            // By name, not the whole folder: WOYCORD_HOME could be anything.
-            if (purge) for ([_][]const u8{ "plugins", settings_name, dont_warn_name, finder.saved_name, "woycord.log", "launcher.log" }) |name|
+            // By name, not the whole folder: HELICORD_HOME could be anything.
+            if (purge) for ([_][]const u8{ "plugins", settings_name, dont_warn_name, finder.saved_name, "helicord.log", "launcher.log" }) |name|
                 home.dir.deleteTree(s.io, name) catch {};
         }
         if (s.paths.start_menu) |menu|
             Dir.cwd().deleteFile(s.io, try join(s.gpa, &.{ menu, os.shortcut_name })) catch {};
         // Only goes when nothing is left in it.
         Dir.cwd().deleteDir(s.io, s.paths.home) catch {
-            s.message = try std.fmt.allocPrint(s.gpa, "Woycord was removed. Other files are still in {s}.", .{s.paths.home});
+            s.message = try std.fmt.allocPrint(s.gpa, "Helicord was removed. Other files are still in {s}.", .{s.paths.home});
             return;
         };
-        s.message = "Woycord was removed.";
+        s.message = "Helicord was removed.";
     }
 
     fn uninstallFrom(s: *Setup, home: Dir) Error!void {
@@ -647,7 +647,7 @@ pub const Setup = struct {
             // Installed before there was a record.
             for ([_][]const u8{ os.core_name, os.launcher_name }) |name| if (exists(s.io, home, name))
                 try steps.append(s.gpa, .{ .path = name, .replaces = true, .adds = false });
-            if (steps.items.len == 0) return s.fail("Woycord isn't installed.", .{});
+            if (steps.items.len == 0) return s.fail("Helicord isn't installed.", .{});
             if (home.openDir(s.io, "builds", .{ .iterate = true })) |builds| {
                 defer builds.close(s.io);
                 var it = builds.iterate();
@@ -674,7 +674,7 @@ pub const Setup = struct {
     /// What the update source offers.
     pub fn check(s: *Setup) Error!Available {
         const source = s.paths.update_source orelse return s.fail("No update location is set.", .{});
-        const installed = (try s.status()).installed orelse return s.fail("Woycord isn't installed.", .{});
+        const installed = (try s.status()).installed orelse return s.fail("Helicord isn't installed.", .{});
         const m = try s.parseManifest(try s.fetch(source, max_manifest), source);
         const archive = m.archive orelse return s.fail("{s} doesn't name an archive.", .{source});
         if (!validPath(archive.name) or std.mem.indexOfScalar(u8, archive.name, '/') != null or
@@ -685,9 +685,9 @@ pub const Setup = struct {
         else |_|
             true;
         s.message = if (newer)
-            try std.fmt.allocPrint(s.gpa, "Woycord {s} is available.", .{m.version})
+            try std.fmt.allocPrint(s.gpa, "Helicord {s} is available.", .{m.version})
         else
-            "Woycord is up to date.";
+            "Helicord is up to date.";
         return .{ .manifest = m, .newer = newer };
     }
 
@@ -705,14 +705,14 @@ pub const Setup = struct {
         if (bytes.len != archive.size or !std.mem.eql(u8, &std.fmt.bytesToHex(digest, .lower), archive.sha256))
             return s.fail("The download is damaged (its hash doesn't match). Nothing was changed.", .{});
 
-        const home = try s.openHome(false) orelse return s.fail("Woycord isn't installed.", .{});
+        const home = try s.openHome(false) orelse return s.fail("Helicord isn't installed.", .{});
         defer s.closeHome(home);
         const work = try s.openWork(home.dir);
         defer s.closeWork(home.dir, work);
         os.unpack(s.io, work.dir, bytes) catch |err| return s.fail("Could not unpack {s}: {t}", .{ archive.name, err });
         const folder = archive.name[0 .. archive.name.len - os.archive_ext.len];
         const payload = try s.loadPayload(try join(s.gpa, &.{ s.paths.home, work.name, folder }), true) orelse
-            return s.fail("{s} has no Woycord files in it.", .{archive.name});
+            return s.fail("{s} has no Helicord files in it.", .{archive.name});
         if (!std.mem.eql(u8, payload.manifest.version, available.manifest.version))
             return s.fail("{s} holds version {s}, not {s}.", .{ archive.name, payload.manifest.version, available.manifest.version });
         try s.installFrom(home.dir, payload);
@@ -732,7 +732,7 @@ pub const Setup = struct {
 
     pub fn launch(s: *Setup) Error!void {
         const exe = try s.homePath(os.launcher_name);
-        Dir.cwd().access(s.io, exe, .{}) catch return s.fail("Woycord isn't installed.", .{});
+        Dir.cwd().access(s.io, exe, .{}) catch return s.fail("Helicord isn't installed.", .{});
         os.start(s.gpa, s.io, exe, s.paths.home) catch return s.fail("Could not start {s}.", .{exe});
         s.message = "Starting Discord.";
     }
@@ -814,13 +814,13 @@ test {
 }
 
 test "validPath" {
-    for ([_][]const u8{ "woycord.dll", "builds/2.0.101321.toml", "licenses/frida-gum.txt" }) |p| try std.testing.expect(validPath(p));
-    for ([_][]const u8{ "", "/x", "../x", "a/../b", "a//b", "C:/x", "a\\b", "plugins/x.dll", "Plugins/x.dll", "woycord.log", "installed.json", "settings.json", "dont-warn.txt", ".update-0/x", "x." }) |p|
+    for ([_][]const u8{ "helicord.dll", "builds/2.0.101321.toml", "licenses/frida-gum.txt" }) |p| try std.testing.expect(validPath(p));
+    for ([_][]const u8{ "", "/x", "../x", "a/../b", "a//b", "C:/x", "a\\b", "plugins/x.dll", "Plugins/x.dll", "helicord.log", "installed.json", "settings.json", "dont-warn.txt", ".update-0/x", "x." }) |p|
         try std.testing.expect(!validPath(p));
 }
 
 test "inside" {
-    try std.testing.expect(inside("C:\\a\\Discord\\woycord", "c:/a/discord"));
+    try std.testing.expect(inside("C:\\a\\Discord\\helicord", "c:/a/discord"));
     try std.testing.expect(inside("C:\\a\\Discord", "C:\\a\\Discord\\"));
     try std.testing.expect(!inside("C:\\a\\Discord2", "C:\\a\\Discord"));
     try std.testing.expect(!inside("C:\\a", "C:\\a\\Discord"));

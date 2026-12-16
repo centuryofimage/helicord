@@ -551,15 +551,15 @@ pub fn preload(comptime begin: fn () void) void {
         fn run() callconv(.c) void {
             // Set by the launcher. Without it, this is a core that a running
             // one loaded.
-            const before = c.getenv("WOYCORD_LD_PRELOAD") orelse return;
+            const before = c.getenv("HELICORD_LD_PRELOAD") orelse return;
             // Put LD_PRELOAD back, or everything Discord starts gets us too.
             if (before[0] == 0) setEnv("LD_PRELOAD", null) else setEnv("LD_PRELOAD", std.mem.span(before));
-            setEnv("WOYCORD_LD_PRELOAD", null);
+            setEnv("HELICORD_LD_PRELOAD", null);
             begin();
         }
         const pointer: *const fn () callconv(.c) void = &run;
     };
-    @export(&Constructor.pointer, .{ .name = "woycord_constructor", .section = ".init_array" });
+    @export(&Constructor.pointer, .{ .name = "helicord_constructor", .section = ".init_array" });
 }
 
 test "a line of /proc/self/maps" {

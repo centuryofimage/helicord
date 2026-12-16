@@ -1,6 +1,6 @@
 # When Discord ships a new build
 
-The launcher starts an unknown build without Woycord, so until there's a build file nothing works
+The launcher starts an unknown build without Helicord, so until there's a build file nothing works
 but nothing breaks either.
 
     uv run tools/distro/port.py
@@ -20,14 +20,14 @@ It prints what it couldn't settle, under "To do". For each kind:
 - **An element id or a setting number that's gone.** Look at the new one with
   `tools/live/inspect.sh`, or at the cases of `user_settings.get_bool`.
 
-Then try it live: `tools/live/dev-run.sh` on that build, then the Woycord page, a plugin with a
+Then try it live: `tools/live/dev-run.sh` on that build, then the Helicord page, a plugin with a
 button, one in a list, a tooltip, sending a message. The core checks struct offsets as it uses them
 (`core/offsets.zig`): look for `offsets:` lines. Each entry it checks says `ok` once it's been used,
 or `wrong for this build` and what doesn't work because of it.
 
 Nothing checks `settings.claimed_page`, `user_settings.settings_field`, the
 `gpui.input_*` tags other than the mouse move, or where a slot puts things. Those take a look at the
-screen: click and type on the Woycord page, and see that the activity button shows the real setting.
+screen: click and type on the Helicord page, and see that the activity button shows the real setting.
 
 ## How it went: 2.0.101321 to 2.0.101652
 
@@ -36,7 +36,7 @@ settings page: Discord recompiled that crate differently, with more inlined. The
 now, and `port.py` writes the same file by itself. One offset had moved (`user_settings.own_user`),
 which is the one thing it still asks about.
 
-Run live on 2026-12-15, and every address worked: the Woycord page and its switches, the version
+Run live on 2026-12-15, and every address worked: the Helicord page and its switches, the version
 line, buttons and tooltips, the member list, typing dots, deleted and edited messages, hiding
 typing, changing a sent message, and the activity setting. The one thing that
 looked broken, typing dots missing on a channel, was an old bug of ours (`ownKey` in

@@ -7,6 +7,6 @@
 cd "$(dirname "$0")/../.." || exit 1
 . tools/live/lib.sh
 mark_log
-printf '%s\n' "$@" > "$APPDATA/woycord/inspect.txt"
+printf '%s\n' "$@" > "$APPDATA/helicord/inspect.txt"
 sleep 2
-log_since_mark | grep -a 'inspect:' | sed 's/^woycord [0-9:.]* inspect: //'
+log_since_mark | grep -a 'inspect:' | sed 's/^helicord [0-9:.]* inspect: //'

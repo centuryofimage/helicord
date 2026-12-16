@@ -4,7 +4,7 @@
 //
 //     uv run --project tools/live tools/live/run.py tools/live/probes/dom-watch.js --param dump=settings-footer-version
 //         print the Div subtree under that id once (ids, depth, child counts)
-//     uv run --project tools/live tools/live/run.py tools/live/probes/dom-watch.js --param "append=#settings-footer-version > 0" --param "text=Woycord 0.0.0"
+//     uv run --project tools/live tools/live/run.py tools/live/probes/dom-watch.js --param "append=#settings-footer-version > 0" --param "text=Helicord 0.0.0"
 //         add a text child to every Div the selector matches, every frame
 //
 // Selectors: `#id` is the Div with that author_id; `#id > N` is its Nth Div
@@ -163,7 +163,7 @@ rpc.exports = {
     } else if (params.append) {
       mode = "append";
       selector = parseSelector(params.append);
-      setLabel(params.text ?? "Woycord 0.0.0");
+      setLabel(params.text ?? "Helicord 0.0.0");
       send(`dom-watch: appending to ${params.append}`);
     } else {
       send("dom-watch: pass --param dump=<id> or --param append=<selector>");

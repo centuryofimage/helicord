@@ -105,7 +105,7 @@ test "install, update, uninstall" {
 
     try w.tmp.dir.createDirPath(io, "home/plugins");
     try w.tmp.dir.writeFile(io, .{ .sub_path = "home/plugins/mine.dll", .data = "x" });
-    try w.tmp.dir.writeFile(io, .{ .sub_path = "home/woycord.log", .data = "x" });
+    try w.tmp.dir.writeFile(io, .{ .sub_path = "home/helicord.log", .data = "x" });
     try w.tmp.dir.writeFile(io, .{ .sub_path = "home/settings.json", .data = "{}" });
     try w.tmp.dir.writeFile(io, .{ .sub_path = "home/dont-warn.txt", .data = "2.0.1" });
     var s2 = try w.at("r2");
@@ -117,7 +117,7 @@ test "install, update, uninstall" {
 
     try s2.uninstall(false);
     try expect(!w.has("home/" ++ os.core_name) and !w.has("home/builds") and !w.has("home/installed.json") and !w.has("menu/" ++ os.shortcut_name));
-    try expect(w.has("home/plugins/mine.dll") and w.has("home/woycord.log") and w.has("home/settings.json"));
+    try expect(w.has("home/plugins/mine.dll") and w.has("home/helicord.log") and w.has("home/settings.json"));
     try std.testing.expectError(error.Failed, s2.uninstall(false));
 
     try s2.install();
@@ -195,9 +195,9 @@ test "refuses a damaged release, and Discord's folder" {
     try expect(!w.has("home"));
 
     s = try w.at("r1");
-    s.paths.home = try w.path("Discord/woycord");
+    s.paths.home = try w.path("Discord/helicord");
     try std.testing.expectError(error.Failed, s.install());
-    s.paths.home = try w.path("x/../Discord/woycord");
+    s.paths.home = try w.path("x/../Discord/helicord");
     try std.testing.expectError(error.Failed, s.install());
     try expect(!w.has("Discord"));
 }

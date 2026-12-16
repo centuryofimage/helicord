@@ -1,11 +1,11 @@
-//! woycord.log, next to our library. One line per call, written straight
+//! helicord.log, next to our library. One line per call, written straight
 //! through, so a crash right after a log call still leaves the line on disk.
 
 const std = @import("std");
 const os = @import("os");
 
 var file: ?os.Output = null;
-/// With WOYCORD_DEV set, lines also go to stderr, which `woycord-launcher`
+/// With HELICORD_DEV set, lines also go to stderr, which `helicord-launcher`
 /// in dev mode shares with its terminal.
 var mirror: ?os.Output = null;
 var lock: std.atomic.Value(bool) = .init(false);
@@ -13,11 +13,11 @@ var lock: std.atomic.Value(bool) = .init(false);
 /// Open the log. Starts it over once it passes 1 MB.
 pub fn open() void {
     var path: os.PathBuffer = undefined;
-    file = os.Output.append(os.beside(&path, "woycord.log") orelse return, 1 << 20) orelse return;
-    if (os.hasEnv("WOYCORD_DEV")) mirror = os.Output.stderr();
+    file = os.Output.append(os.beside(&path, "helicord.log") orelse return, 1 << 20) orelse return;
+    if (os.hasEnv("HELICORD_DEV")) mirror = os.Output.stderr();
 }
 
-/// WOYCORD_DEV is set: dev-only features (inspect.zig) turn on.
+/// HELICORD_DEV is set: dev-only features (inspect.zig) turn on.
 pub fn dev() bool {
     return mirror != null;
 }
@@ -36,7 +36,7 @@ pub fn info(comptime fmt: []const u8, args: anytype) void {
     defer lock.store(false, .release);
     f.write(line);
     if (mirror) |m| {
-        m.write("woycord ");
+        m.write("helicord ");
         m.write(line);
     }
 }

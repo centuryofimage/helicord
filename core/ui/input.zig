@@ -124,7 +124,7 @@ const behavior_normal = 0;
 var insert_hitbox_fn: *const fn (out: *Hitbox, window: *anyopaque, bounds: *const [4]f32, behavior: u8) callconv(.c) *Hitbox = undefined;
 var hit_test_off: usize = 0;
 var hit_test: offsets.Check = .{ .entry = "gpui.mouse_hit_test", .without = "nothing of ours reacts to the mouse" };
-var tags: offsets.Check = .{ .entry = "gpui.input_mouse_move", .without = "the Woycord page won't respond", .misses = 500 };
+var tags: offsets.Check = .{ .entry = "gpui.input_mouse_move", .without = "the Helicord page won't respond", .misses = 500 };
 var window: usize = 0;
 
 /// Redraw the window. Not while GPUI draws. Timers and gateway events call

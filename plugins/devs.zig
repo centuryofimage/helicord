@@ -2,7 +2,7 @@
 //! a Discord user id. Add yourself once and use the entry in `authors`.
 //! Ids of Equicord and Vencord authors are copied from there.
 
-const Author = @import("woycord").Author;
+const Author = @import("helicord").Author;
 
 pub const bep: Author = .{ .name = "bep", .discord_id = 0 };
 pub const Nuckyz: Author = .{ .name = "Nuckyz", .discord_id = 235834946571337729 };

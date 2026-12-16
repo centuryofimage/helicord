@@ -1,4 +1,4 @@
-# Woycord
+# Helicord
 
 A client mod for Discord Phoenix, the native desktop client (Rust + a vendored fork of GPUI).
 Read this file before doing anything in the repo. It has the rules and says where the rest is.
@@ -10,7 +10,7 @@ Read this file before doing anything in the repo. It has the rules and says wher
    addresses, a string, a short disassembly or decompiled excerpt, with the build and address it
    came from. What we ship is tooling, patch specs and per-build address data that the user's
    machine regenerates or checks against their own install.
-2. **We never distribute a Discord executable, patched or not.** Woycord loads into the user's own
+2. **We never distribute a Discord executable, patched or not.** Helicord loads into the user's own
    install at runtime. Nothing on disk under `%LOCALAPPDATA%\Discord` gets modified.
 3. **License: GPL-3.0-or-later**, to match Equicord and Vencord. When a plugin is ported from them,
    keep the original authors in the file header and link the source plugin. See "Porting" below.
@@ -58,13 +58,13 @@ No plugin has needed a `patches.toml` so far, and nothing reads one yet.
 ## Repo layout
 
 ```
-api/             woycord.h, the C API plugins build against, and woycord.zig, its Zig binding
+api/             helicord.h, the C API plugins build against, and helicord.zig, its Zig binding
 core/            the injected library; core/ui/ is our UI (elements, microui, text, input, the
-                 Woycord page, the inspector); entries.toml says how to find each address
+                 Helicord page, the inspector); entries.toml says how to find each address
 plugins/<id>/    plugin.zig and README.md; build.zig builds every folder into the core
-launcher/        woycord-launcher: starts Discord and loads the core into supported builds
+launcher/        helicord-launcher: starts Discord and loads the core into supported builds
 os/              native calls behind one interface (os.zig), a file per system (Windows, Linux)
-install/         woycord-install (command line), woycord-setup (gui/, wxWidgets), licenses/; what
+install/         helicord-install (command line), helicord-setup (gui/, wxWidgets), licenses/; what
                  differs per system is in windows.zig and linux.zig
 builds/          <version>.toml: addresses for one Discord build; linux-x64/ has the Linux ones
 lab/             Rust built with Phoenix's exact compiler, for type layouts
@@ -102,8 +102,8 @@ The test bot's token and server id are in `.env` (see `.env.example`); don't pri
 ## Language
 
 **Zig** for the loader and core, with the compiler version pinned. Plugins are native and talk to
-the core only through the C header `api/woycord.h`. Ours are Zig (decided 2026-12-14), through
-`api/woycord.zig`; DLL plugins can be any language that can export a C function. A scripting
+the core only through the C header `api/helicord.h`. Ours are Zig (decided 2026-12-14), through
+`api/helicord.zig`; DLL plugins can be any language that can export a C function. A scripting
 language (Lua, Dyon or Gluon) may be embedded later for fast iteration, so don't design anything
 that a script binding couldn't wrap. Rust was ruled out: the work is mostly raw pointers into
 someone else's Rust binary.

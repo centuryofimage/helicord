@@ -1,11 +1,11 @@
-//! The Woycord settings page: claims a page that exists but stays hidden
+//! The Helicord settings page: claims a page that exists but stays hidden
 //! (docs/settings.md, "The enum problem, and the plan"), shows it in the
 //! sidebar after Phoenix, names it, and draws its body with our own element.
 //!
 //! - Placement: the Experience section's page slice is pointed at a copy with
 //!   the claimed page last. A data patch.
 //! - Visibility: the per-page check returns true for the claimed page.
-//! - Label: the page -> label function returns "Woycord" for it.
+//! - Label: the page -> label function returns "Helicord" for it.
 //! - Body: the claimed page's renderer is replaced; it hands back our panel.
 
 const std = @import("std");
@@ -27,7 +27,7 @@ var pages: [64]u8 = undefined;
 var slice_at: usize = 0;
 var slice_was: [2]usize = undefined;
 var label_original: *const fn (out: *rust.SharedString, page: u8) callconv(.c) *rust.SharedString = undefined;
-const label_text = "Woycord";
+const label_text = "Helicord";
 
 pub fn init(b: *const builds.Build, at: *const fn (u64) usize) !void {
     claimed = @intCast(b.settings.claimed_page.value);
@@ -91,7 +91,7 @@ fn render(out: *element.AnyElement, _: usize, _: usize, _: usize) callconv(.c) *
     out.* = element.any(panel.Panel, &panel.panel);
     if (!rendered) {
         rendered = true;
-        log.info("settings: drawing the Woycord page", .{});
+        log.info("settings: drawing the Helicord page", .{});
     }
     return out;
 }

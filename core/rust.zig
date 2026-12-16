@@ -38,7 +38,7 @@ pub const Location = extern struct {
 };
 
 /// Ours, for every such call. They want a `&'static`, so it's a global.
-pub const location: Location = .{ .file = "woycord", .file_len = "woycord".len };
+pub const location: Location = .{ .file = "helicord", .file_len = "helicord".len };
 
 /// GPUI's `SharedString` (a SmolStr). Byte 0 is the kind: 0..=23 inline text
 /// of that length (from byte 1), 24 a `&'static str` at +8, 25 an `Arc<str>`

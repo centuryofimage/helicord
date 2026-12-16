@@ -5,7 +5,7 @@
 //
 // Copyright (c) 2022 Vendicated and contributors
 // Original authors: adryd, thororen
-// Woycord port: bep
+// Helicord port: bep
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -22,15 +22,15 @@
 // ours and shorter.
 
 const std = @import("std");
-const woy = @import("woycord");
+const heli = @import("helicord");
 const devs = @import("devs");
 
-pub const plugin: woy.Plugin = .{
-    .api_version = woy.api_version,
+pub const plugin: heli.Plugin = .{
+    .api_version = heli.api_version,
     .name = "ClearURLs",
     .description = "Automatically removes tracking elements from URLs you send",
-    .authors = woy.authors(&.{ devs.adryd, devs.thororen, devs.bep }),
-    .tags = woy.tags(&.{ "Privacy", "Utility" }),
+    .authors = heli.authors(&.{ devs.adryd, devs.thororen, devs.bep }),
+    .tags = heli.tags(&.{ "Privacy", "Utility" }),
     .edit_message = &editMessage,
 };
 

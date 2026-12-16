@@ -32,7 +32,7 @@ How we read it:
   update seen so far carried the whole tree (246 nodes in a chat view), so
   `prune` exists for the case where it doesn't. The core doesn't install this
   hook itself yet: `tools/live/probes/a11y-tree.js` does, with a copy of
-  `woycord.dll`, and prints the tree.
+  `helicord.dll`, and prints the tree.
 - **From outside:** Windows UI Automation shows the same tree, since AccessKit
   serves it. `tools/live/probes/uia-dump.py` dumps it with nothing injected. It's
   slower and reads only what the adapter exposes, but it's useful for exploring
@@ -101,7 +101,7 @@ What it doesn't cover yet:
 - Running the scripts, and what to watch out for: `docs/reverse-engineering.md`,
   "Live experiments".
 - Discord keeps every loaded DLL file open. `a11y-tree.js` loads a renamed copy
-  (`woycord-live-<time>.dll`) so `zig build` can still replace `woycord.dll`.
+  (`helicord-live-<time>.dll`) so `zig build` can still replace `helicord.dll`.
   Delete the copies after Discord exits.
 - Payloads and labels contain other people's messages and names. Don't paste
   them into anything that leaves the machine.

@@ -22,21 +22,21 @@ Output, in `local/dist/` (gitignored):
 
 | File | For |
 |------|-----|
-| `woycord-<version>-windows-x64.zip` | what users download |
-| `woycord-windows-x64.json` | what the updater reads: the manifest plus the zip's name, size and hash |
-| `woycord-<version>-windows-x64/` | the zip's contents, unpacked |
-| `woycord-<version>-windows-x64-symbols/` | PDBs of this exact build, for crash dumps. Keep them, don't ship them |
+| `helicord-<version>-windows-x64.zip` | what users download |
+| `helicord-windows-x64.json` | what the updater reads: the manifest plus the zip's name, size and hash |
+| `helicord-<version>-windows-x64/` | the zip's contents, unpacked |
+| `helicord-<version>-windows-x64-symbols/` | PDBs of this exact build, for crash dumps. Keep them, don't ship them |
 
-Inside the zip: `woycord-setup.exe` (the window), `woycord-install.exe` (the same from a command
-line), `woycord-launcher.exe`, `woycord.dll`, `builds/*.toml`, `README.txt`, `LICENSE.txt`,
+Inside the zip: `helicord-setup.exe` (the window), `helicord-install.exe` (the same from a command
+line), `helicord-launcher.exe`, `helicord.dll`, `builds/*.toml`, `README.txt`, `LICENSE.txt`,
 `licenses/` and `manifest.json` (version, commit, supported Discord builds, and the size and sha256
 of every file).
 
 ### On Linux
 
-The same script gives `woycord-<version>-linux-x64.tar.gz` (tar, because it keeps which files can be
-run), `woycord-linux-x64.json`, and a `-symbols/` folder with the debug information stripped from
-what ships. The files are `woycord-setup`, `woycord-install`, `woycord-launcher` and `libwoycord.so`.
+The same script gives `helicord-<version>-linux-x64.tar.gz` (tar, because it keeps which files can be
+run), `helicord-linux-x64.json`, and a `-symbols/` folder with the debug information stripped from
+what ships. The files are `helicord-setup`, `helicord-install`, `helicord-launcher` and `libhelicord.so`.
 
 It has to run on Linux, because the window needs GTK 3's headers and libraries:
 
@@ -44,7 +44,7 @@ It has to run on Linux, because the window needs GTK 3's headers and libraries:
 - Ubuntu: `apt install libgtk-3-dev cmake ninja-build binutils python3`
 
 `linux.sh release` sends HEAD to the machine in `LINUX_HOST`, runs the script there in
-`~/woycord-src`, and copies the result to `local/dist/`.
+`~/helicord-src`, and copies the result to `local/dist/`.
 
 The launcher and the command line are static (musl) and need nothing. The window needs GTK 3, and
 like the core it's built for glibc 2.31: Zig compiles wxWidgets too, so the machine it's
@@ -67,8 +67,8 @@ keeps the archives and symbols with the run. Pushing a tag `v<version>`, which h
 
 ### Repeatability
 
-Rebuilding the same commit gives the same files except for a build id in `woycord.dll` and
-`woycord-setup.exe`: 20 bytes that the linker derives from the PDB, which isn't stable. The zip
+Rebuilding the same commit gives the same files except for a build id in `helicord.dll` and
+`helicord-setup.exe`: 20 bytes that the linker derives from the PDB, which isn't stable. The zip
 is sorted and uses the commit's time, so it adds no differences of its own. Building without symbols
 would probably fix the rest, but then crash dumps couldn't be read.
 
@@ -89,8 +89,8 @@ When either version changes, update `install/licenses/README.txt` and `README-li
 `install/setup.zig` does the work. `install/main.zig` is the command line and `install/capi.zig`
 with `install/gui/` the window (wxWidgets, C++), both thin.
 
-Everything goes in `%APPDATA%\woycord`, plus a "Woycord" shortcut to the launcher in the Start menu.
-On Linux that's `~/.local/share/woycord` and `~/.local/share/applications/woycord.desktop`
+Everything goes in `%APPDATA%\helicord`, plus a "Helicord" shortcut to the launcher in the Start menu.
+On Linux that's `~/.local/share/helicord` and `~/.local/share/applications/helicord.desktop`
 (`XDG_DATA_HOME` counts). `install/windows.zig` and `install/linux.zig` hold what differs.
 `installed.json` there is the release's manifest: it says which files are ours. Uninstalling removes
 those and leaves `settings.json`, `dont-warn.txt`, logs and `plugins\`, unless asked (`--purge`, or the box in the window). Files the
@@ -103,7 +103,7 @@ through a junction.
 ### Finding Discord on Linux
 
 Packages put it in different places. `launcher/find_linux.zig`, which the launcher uses too, tries
-`WOYCORD_DISCORD`, then `discord.txt` in our folder, the `PATH`, and the folders and names that Equilotl
+`HELICORD_DISCORD`, then `discord.txt` in our folder, the `PATH`, and the folders and names that Equilotl
 (Equicord's installer) looks through. It knows Discord by `bin/discord-phoenix`, or the newest
 `phoenix-<version>` folder that has one. If that finds nothing, `--discord` or "Find Discord..." in the
 window says where it is, and installing writes that to `discord.txt`.
@@ -115,7 +115,7 @@ list is from the old client. Flatpak and Snap are left out: Discord runs in a sa
 
 1. Every file of the release is checked against the manifest.
 2. Files that differ from what's installed are copied to `.update-<n>\new` and hashed again.
-   Unchanged ones are skipped. Build files are compiled into `woycord.dll`, so a release that only
+   Unchanged ones are skipped. Build files are compiled into `helicord.dll`, so a release that only
    adds one still replaces the DLL.
 3. If a file to be replaced is in use, it stops here: "Quit Discord". Linux has no such limit: a running
    Discord keeps the old file until it's restarted.
@@ -126,30 +126,30 @@ list is from the old client. Flatpak and Snap are left out: Discord runs in a sa
 If a step fails, everything moves back. If the process is killed, the next install, update or
 uninstall finds the journal and moves everything back first.
 
-Replacing or removing the installed `woycord-setup.exe` while it's the one running works (Windows
+Replacing or removing the installed `helicord-setup.exe` while it's the one running works (Windows
 lets a running exe be renamed), but the old copy stays in `.update-<n>` until the next run. After an
 uninstall started that way, that folder is left for the user to delete.
 
 ### Trying it without touching the real install
 
-    woycord-install install --home T\home --start-menu T\menu
+    helicord-install install --home T\home --start-menu T\menu
 
-`--discord` and `--payload` work the same way, and each has a variable (`WOYCORD_HOME`,
-`WOYCORD_START_MENU`, `WOYCORD_DISCORD`, `WOYCORD_PAYLOAD`), which is how to redirect the window. With
+`--discord` and `--payload` work the same way, and each has a variable (`HELICORD_HOME`,
+`HELICORD_START_MENU`, `HELICORD_DISCORD`, `HELICORD_PAYLOAD`), which is how to redirect the window. With
 another home and no Start menu folder given, no shortcut is made or removed.
 
 ## Updates
 
-`woycord-install check` and `update`, and the window's "Check for updates", read the `.json` file from
+`helicord-install check` and `update`, and the window's "Check for updates", read the `.json` file from
 a URL or path, compare versions, download the zip named in it from the same place, check its size
 and sha256, unpack it, check every file in it, and install as above. Nothing checks by itself.
 
 The location is `default_update_source` in `install/setup.zig`. It's unset, so the window hides the
-button. `--from` and `WOYCORD_UPDATE_URL` override it. To try it:
+button. `--from` and `HELICORD_UPDATE_URL` override it. To try it:
 
-    woycord-install update --from local\dist\woycord-windows-x64.json --home T\home
+    helicord-install update --from local\dist\helicord-windows-x64.json --home T\home
 
-Only https is accepted (plain http only for localhost). The request carries `woycord-update/<version>`
+Only https is accepted (plain http only for localhost). The request carries `helicord-update/<version>`
 as its User-Agent and nothing else about the user.
 
 ### To go live
@@ -158,7 +158,7 @@ as its User-Agent and nothing else about the user.
 2. Upload the zip and the `.json` as assets of a GitHub release. The repository has to be public, or
    the files need another public place.
 3. Set `default_update_source` to
-   `https://github.com/centuryofimage/woycord/releases/latest/download/woycord-windows-x64.json`
+   `https://github.com/centuryofimage/helicord/releases/latest/download/helicord-windows-x64.json`
    before building that release; installed copies only know the location they were built with. The
    zip's name resolves next to it.
 4. Decide on signing. The sha256 comes from the same place as the zip, so it protects against a

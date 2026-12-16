@@ -1,9 +1,9 @@
-Woycord is licensed under the GNU GPL, version 3 or later: see LICENSE.txt.
-Its source is at https://github.com/centuryofimage/woycord.
+Helicord is licensed under the GNU GPL, version 3 or later: see LICENSE.txt.
+Its source is at https://github.com/centuryofimage/helicord.
 
 It includes these libraries. Each is under its own license, in the file named.
 
-In libwoycord.so:
+In libhelicord.so:
   frida-gum 17.31.1     frida-gum.txt      https://github.com/frida/frida-gum
   and what its library file bundles, as built by Frida
   (sources: https://github.com/frida, the repository of each name):
@@ -19,11 +19,11 @@ In libwoycord.so:
   microui               microui.txt        https://github.com/rxi/microui
   ProFont               profont.txt
 
-In woycord-setup:
+In helicord-setup:
   wxWidgets 3.4.0       wxwidgets.txt      https://www.wxwidgets.org
   LLVM libc++ and others llvm.txt          https://libcxx.llvm.org
 
-In woycord-launcher and woycord-install:
+In helicord-launcher and helicord-install:
   musl                  musl.txt           https://musl.libc.org
 
 In all of them:

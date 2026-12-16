@@ -6,7 +6,7 @@
 //
 // Copyright (c) 2022 Vendicated and contributors
 // Original authors: kemo, sunnie, Nuckyz, V
-// Woycord port: bep
+// Helicord port: bep
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -19,23 +19,23 @@
 // GNU General Public License for more details.
 //
 // Not ported yet: badges in profiles, icons in messages, your own sessions, and
-// colorMobileIndicator. The DM list is a Woycord addition.
+// colorMobileIndicator. The DM list is a Helicord addition.
 
 const std = @import("std");
-const woy = @import("woycord");
+const heli = @import("helicord");
 const devs = @import("devs");
 
-pub const plugin: woy.Plugin = .{
-    .api_version = woy.api_version,
+pub const plugin: heli.Plugin = .{
+    .api_version = heli.api_version,
     .name = "PlatformIndicators",
     .description = "Adds platform indicators (Desktop, Mobile, Web...) to users.",
-    .authors = woy.authors(&.{ devs.kemo, devs.TheSun, devs.Nuckyz, devs.Ven, devs.bep }),
-    .tags = woy.tags(&.{"Appearance"}),
-    .options = woy.options(&.{
-        woy.boolOption("list", "Show indicators in the member list", true),
-        woy.boolOption("dms", "Show indicators in the DM list", true),
+    .authors = heli.authors(&.{ devs.kemo, devs.TheSun, devs.Nuckyz, devs.Ven, devs.bep }),
+    .tags = heli.tags(&.{"Appearance"}),
+    .options = heli.options(&.{
+        heli.boolOption("list", "Show indicators in the member list", true),
+        heli.boolOption("dms", "Show indicators in the DM list", true),
     }),
-    .events = woy.events(&.{ "READY_SUPPLEMENTAL", "PRESENCE_UPDATE", "GUILD_MEMBER_LIST_UPDATE" }),
+    .events = heli.events(&.{ "READY_SUPPLEMENTAL", "PRESENCE_UPDATE", "GUILD_MEMBER_LIST_UPDATE" }),
     .event = &event,
     // Friends' presences only come in full once, at login.
     .events_when_off = 1,
@@ -75,26 +75,26 @@ fn set(user: u64, c: ClientStatus) !bool {
     return !same;
 }
 
-fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
+fn event(raw: heli.ApiPtr, e: [*c]const heli.Event) callconv(.c) void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     const changed = handle(arena.allocator(), e) catch return;
-    if (changed) woy.Api.of(raw).redraw();
+    if (changed) heli.Api.of(raw).redraw();
 }
 
 const Presence = struct { client_status: ClientStatus = .{}, user: struct { id: []const u8, bot: bool = false } };
 const Member = struct { member: ?struct { user: struct { id: []const u8, bot: bool = false }, presence: ?struct { client_status: ClientStatus = .{} } = null } = null };
 
-fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
+fn handle(arena: std.mem.Allocator, e: [*c]const heli.Event) !bool {
     var changed = false;
-    if (woy.isEvent(e, "PRESENCE_UPDATE")) {
-        const p = woy.payload(Presence, arena, e) orelse return false;
+    if (heli.isEvent(e, "PRESENCE_UPDATE")) {
+        const p = heli.payload(Presence, arena, e) orelse return false;
         if (p.user.bot) return false;
-        return set(woy.id(p.user.id), p.client_status);
+        return set(heli.id(p.user.id), p.client_status);
     }
-    if (woy.isEvent(e, "GUILD_MEMBER_LIST_UPDATE")) {
+    if (heli.isEvent(e, "GUILD_MEMBER_LIST_UPDATE")) {
         const Op = struct { items: []const Member = &.{}, item: ?Member = null };
-        const l = woy.payload(struct { ops: []const Op }, arena, e) orelse return false;
+        const l = heli.payload(struct { ops: []const Op }, arena, e) orelse return false;
         for (l.ops) |op| {
             for (op.items) |m| changed = try setMember(m) or changed;
             if (op.item) |m| changed = try setMember(m) or changed;
@@ -103,10 +103,10 @@ fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
     }
     const Seen = struct { user_id: []const u8, client_status: ClientStatus = .{} };
     const Ready = struct { merged_presences: struct { friends: []const Seen = &.{}, guilds: []const []const Seen = &.{} } };
-    const r = woy.payload(Ready, arena, e) orelse return false;
-    for (r.merged_presences.friends) |s| changed = try set(woy.id(s.user_id), s.client_status) or changed;
+    const r = heli.payload(Ready, arena, e) orelse return false;
+    for (r.merged_presences.friends) |s| changed = try set(heli.id(s.user_id), s.client_status) or changed;
     for (r.merged_presences.guilds) |g| for (g) |s| {
-        changed = try set(woy.id(s.user_id), s.client_status) or changed;
+        changed = try set(heli.id(s.user_id), s.client_status) or changed;
     };
     return changed;
 }
@@ -114,7 +114,7 @@ fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
 fn setMember(m: Member) !bool {
     const x = m.member orelse return false;
     if (x.user.bot) return false;
-    return set(woy.id(x.user.id), if (x.presence) |p| p.client_status else .{});
+    return set(heli.id(x.user.id), if (x.presence) |p| p.client_status else .{});
 }
 
 const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"";
@@ -131,17 +131,17 @@ fn iconOf(p: Platform) [*:0]const u8 {
 }
 
 /// The status of the user an element is for, given its place's option.
-fn lookup(api: woy.Api, option: [*:0]const u8, key: u64) ?Where {
+fn lookup(api: heli.Api, option: [*:0]const u8, key: u64) ?Where {
     return users.get(if (option[0] == 'd') api.dmUser(key) orelse return null else key);
 }
 
 const size = 14;
 const gap = 2;
 
-fn measure(user: ?*anyopaque, raw: woy.ApiPtr, key: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
+fn measure(user: ?*anyopaque, raw: heli.ApiPtr, key: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
     const option: [*:0]const u8 = @ptrCast(user.?);
-    if (!woy.Api.of(raw).optionBool(option)) return 0;
-    const where = lookup(woy.Api.of(raw), option, key) orelse return 0;
+    if (!heli.Api.of(raw).optionBool(option)) return 0;
+    const where = lookup(heli.Api.of(raw), option, key) orelse return 0;
     var n: f32 = 0;
     for (where.values) |s| n += @floatFromInt(@intFromBool(s != .none));
     if (n == 0) return 0;
@@ -150,8 +150,8 @@ fn measure(user: ?*anyopaque, raw: woy.ApiPtr, key: u64, w: [*c]f32, h: [*c]f32)
     return 1;
 }
 
-fn draw(user: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn draw(user: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
+    const api = heli.Api.of(raw);
     const where = lookup(api, @ptrCast(user.?), api.elementKey(self)) orelse return;
     var x: f32 = 4;
     for (platforms) |p| {
@@ -166,8 +166,8 @@ fn draw(user: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) 
     }
 }
 
-fn tooltip(user: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, tip: [*c]woy.Tooltip) callconv(.c) c_int {
-    const api = woy.Api.of(raw);
+fn tooltip(user: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, tip: [*c]heli.Tooltip) callconv(.c) c_int {
+    const api = heli.Api.of(raw);
     const where = lookup(api, @ptrCast(user.?), api.elementKey(self)) orelse return 0;
     var x: f32 = 4;
     for (platforms) |p| {
@@ -175,7 +175,7 @@ fn tooltip(user: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, tip: [*c]woy
         if (tip[0].x < x + size + gap) {
             tip[0].about_x = x;
             tip[0].about_w = size;
-            woy.setTooltip(tip, "{s}", .{switch (p) {
+            heli.setTooltip(tip, "{s}", .{switch (p) {
                 .desktop => "Desktop",
                 .web => "Web",
                 .mobile => "Mobile",
@@ -189,12 +189,12 @@ fn tooltip(user: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, tip: [*c]woy
     return 0;
 }
 
-fn start(raw: woy.ApiPtr) callconv(.c) c_int {
-    const api = woy.Api.of(raw);
+fn start(raw: heli.ApiPtr) callconv(.c) c_int {
+    const api = heli.Api.of(raw);
     var failed: c_int = 0;
     // The option that turns each place off is its `user`.
     for ([_][2][*:0]const u8{ .{ "member_name", "list" }, .{ "dm_name", "dms" } }) |place| {
-        const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip, .user = @ptrCast(@constCast(place[1])) };
+        const desc: heli.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip, .user = @ptrCast(@constCast(place[1])) };
         if (api.addElement(place[0], &desc) == null) failed += 1;
     }
     return if (failed == 2) 1 else 0;
@@ -204,7 +204,7 @@ test "platforms from presences" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const T = struct {
-        fn ev(name: [*:0]const u8, json: [:0]const u8) woy.Event {
+        fn ev(name: [*:0]const u8, json: [:0]const u8) heli.Event {
             return .{ .name = name, .json = json.ptr, .json_len = json.len, .sequence = 1 };
         }
     };

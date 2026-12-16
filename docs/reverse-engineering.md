@@ -140,11 +140,11 @@ is the fallback for what the tree can't express.
 
 ## Dev runs, logs and crashes
 
-- `tools/live/dev-run.sh` builds, installs and restarts Discord with `WOYCORD_DEV=1`. Discord then
+- `tools/live/dev-run.sh` builds, installs and restarts Discord with `HELICORD_DEV=1`. Discord then
   shares the launcher's output, in `local/dumps/dev-run.log`: its own logs (`DISCORD_DESKTOP_LOG`
-  filters them, like `RUST_LOG`), Rust panics, the core's lines (prefixed `woycord`), and the
+  filters them, like `RUST_LOG`), Rust panics, the core's lines (prefixed `helicord`), and the
   launcher's, ending with Discord's exit code. After that use `tools/live/reload.sh`.
-- The core also logs to `woycord.log` next to `woycord.dll` (`%APPDATA%\woycord` when installed).
+- The core also logs to `helicord.log` next to `helicord.dll` (`%APPDATA%\helicord` when installed).
 - A native fault leaves no panic line. Look for a dump in `%LOCALAPPDATA%\Discord\phoenix\crashes`
   and open it with `cdb -z <dump>`. `cdb` is in the WinDbg Store package's `amd64` folder; in
   PowerShell, `(Get-AppxPackage Microsoft.WinDbg).InstallLocation` finds the package.

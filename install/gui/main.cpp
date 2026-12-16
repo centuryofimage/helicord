@@ -1,4 +1,4 @@
-// woycord-setup: the installer window. It only shows things; the work is in
+// helicord-setup: the installer window. It only shows things; the work is in
 // install/setup.zig, called through setup.h.
 
 #include <wx/dirdlg.h>
@@ -13,7 +13,7 @@
 class SetupFrame : public wxFrame {
 public:
     SetupFrame()
-        : wxFrame(nullptr, wxID_ANY, "Woycord Setup", wxDefaultPosition, wxDefaultSize,
+        : wxFrame(nullptr, wxID_ANY, "Helicord Setup", wxDefaultPosition, wxDefaultSize,
                   wxDEFAULT_FRAME_STYLE & ~(wxRESIZE_BORDER | wxMAXIMIZE_BOX)) {
         auto *panel = new wxPanel(this);
         auto *grid = new wxFlexGridSizer(2, FromDIP(wxSize(16, 8)));
@@ -42,13 +42,13 @@ public:
         panel->SetSizer(outer);
         outer->SetSizeHints(this);
 
-        install_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { run(WOY_INSTALL, "Installing..."); });
+        install_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { run(HELI_INSTALL, "Installing..."); });
         uninstall_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { uninstall(); });
-        launch_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { run(WOY_LAUNCH, "Starting Discord..."); });
+        launch_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { run(HELI_LAUNCH, "Starting Discord..."); });
         find_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { findDiscord(); });
         check_->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
-            if (update_found_) run(WOY_UPDATE, "Updating...");
-            else run(WOY_CHECK, "Checking...");
+            if (update_found_) run(HELI_UPDATE, "Updating...");
+            else run(HELI_CHECK, "Checking...");
         });
         // Closing in the middle would leave the change to be undone by the
         // next run; it only takes a moment, so wait.
@@ -81,7 +81,7 @@ private:
 
     void refresh(bool show_message) {
         char message[512];
-        const bool ok = woy_get_state(&state_, message) != 0;
+        const bool ok = heli_get_state(&state_, message) != 0;
         if (show_message || !ok) say(wxString::FromUTF8(message));
 
         const wxString discord = wxString::FromUTF8(state_.discord);
@@ -119,39 +119,39 @@ private:
     void findDiscord() {
         wxDirDialog ask(this, "The folder Discord is in", "", wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST);
         if (ask.ShowModal() != wxID_OK) return;
-        wxSetEnv("WOYCORD_DISCORD", ask.GetPath());
+        wxSetEnv("HELICORD_DISCORD", ask.GetPath());
         refresh(true);
         if (!state_.discord[0]) {
-            wxUnsetEnv("WOYCORD_DISCORD");
+            wxUnsetEnv("HELICORD_DISCORD");
             say("There's no Discord Phoenix in that folder.");
-        } else if (state_.is_installed) run(WOY_INSTALL, "Saving...");
+        } else if (state_.is_installed) run(HELI_INSTALL, "Saving...");
     }
 
     void uninstall() {
-        wxRichMessageDialog ask(this, "Remove Woycord?", "Woycord Setup", wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
+        wxRichMessageDialog ask(this, "Remove Helicord?", "Helicord Setup", wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
         ask.SetYesNoLabels("Uninstall", "Cancel");
         ask.ShowCheckBox("Also remove settings, logs and plugins");
-        if (ask.ShowModal() == wxID_YES) run(ask.IsCheckBoxChecked() ? WOY_PURGE : WOY_UNINSTALL, "Uninstalling...");
+        if (ask.ShowModal() == wxID_YES) run(ask.IsCheckBoxChecked() ? HELI_PURGE : HELI_UNINSTALL, "Uninstalling...");
     }
 
-    void run(woy_action action, const char *doing) {
+    void run(heli_action action, const char *doing) {
         busy_ = true;
         say(doing);
         for (wxButton *b : {install_, uninstall_, check_, find_, launch_}) b->Disable();
         std::thread([this, action] {
             char message[512];
-            const int result = woy_run(action, message);
+            const int result = heli_run(action, message);
             // The frame can't close while busy_, so it's still there.
             CallAfter([this, action, result, text = std::string(message)] {
                 busy_ = false;
-                update_found_ = action == WOY_CHECK && result == 2;
+                update_found_ = action == HELI_CHECK && result == 2;
                 say(wxString::FromUTF8(text.c_str()));
                 refresh(false);
             });
         }).detach();
     }
 
-    woy_state state_{};
+    heli_state state_{};
     bool busy_ = false;
     bool update_found_ = false;
     wxStaticText *discord_, *installed_, *available_, *message_;

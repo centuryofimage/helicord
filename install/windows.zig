@@ -7,10 +7,10 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Map = std.process.Environ.Map;
 
-pub const core_name = "woycord.dll";
-pub const launcher_name = "woycord-launcher.exe";
-pub const installer_names = [_][]const u8{ "woycord-install.exe", "woycord-setup.exe" };
-pub const shortcut_name = "Woycord.lnk";
+pub const core_name = "helicord.dll";
+pub const launcher_name = "helicord-launcher.exe";
+pub const installer_names = [_][]const u8{ "helicord-install.exe", "helicord-setup.exe" };
+pub const shortcut_name = "Helicord.lnk";
 pub const archive_ext = ".zip";
 pub const built_core = core_name;
 pub const menu_text = "Start menu shortcut";
@@ -23,7 +23,7 @@ pub const Places = struct { home: []const u8, start_menu: []const u8 };
 pub fn places(gpa: Allocator, env: *const Map) !Places {
     const roaming = env.get("APPDATA") orelse return error.NoHome;
     return .{
-        .home = try std.fs.path.join(gpa, &.{ roaming, "woycord" }),
+        .home = try std.fs.path.join(gpa, &.{ roaming, "helicord" }),
         .start_menu = try std.fs.path.join(gpa, &.{ roaming, "Microsoft", "Windows", "Start Menu", "Programs" }),
     };
 }

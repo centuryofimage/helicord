@@ -45,7 +45,7 @@ EXES = {"win": "files/Discord.exe", "linux": "files/bin/discord-phoenix"}
 
 def get(url: str):
     # A generic name: nothing about who is asking.
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "woycord-distro/0"}), timeout=60)
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "helicord-distro/0"}), timeout=60)
 
 
 def latest(target: str) -> dict:

@@ -5,7 +5,7 @@
 //
 // Copyright (c) 2024 Vendicated and contributors
 // Original author: arHSM
-// Woycord port: bep
+// Helicord port: bep
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -22,22 +22,22 @@
 // Discord runs have a nonce.
 
 const std = @import("std");
-const woy = @import("woycord");
+const heli = @import("helicord");
 const devs = @import("devs");
 
-pub const plugin: woy.Plugin = .{
-    .api_version = woy.api_version,
+pub const plugin: heli.Plugin = .{
+    .api_version = heli.api_version,
     .name = "MessageLatency",
     .description = "Displays an indicator for messages that took ≥n seconds to send.",
-    .authors = woy.authors(&.{ devs.arHSM, devs.bep }),
-    .tags = woy.tags(&.{ "Chat", "Utility" }),
-    .options = woy.options(&.{
-        woy.intOption("latency", "Threshold in seconds for latency indicator", 2, 0, 60),
-        woy.boolOption("detectDiscordKotlin", "Detect old Discord Android clients", true),
-        woy.boolOption("showMillis", "Show milliseconds", false),
-        woy.boolOption("ignoreSelf", "Don't add indicator to your own messages", false),
+    .authors = heli.authors(&.{ devs.arHSM, devs.bep }),
+    .tags = heli.tags(&.{ "Chat", "Utility" }),
+    .options = heli.options(&.{
+        heli.intOption("latency", "Threshold in seconds for latency indicator", 2, 0, 60),
+        heli.boolOption("detectDiscordKotlin", "Detect old Discord Android clients", true),
+        heli.boolOption("showMillis", "Show milliseconds", false),
+        heli.boolOption("ignoreSelf", "Don't add indicator to your own messages", false),
     }),
-    .events = woy.events(&.{"MESSAGE_CREATE"}),
+    .events = heli.events(&.{"MESSAGE_CREATE"}),
     .event = &event,
     .start = &start,
 };
@@ -53,15 +53,15 @@ var deltas: std.AutoHashMapUnmanaged(u64, Sent) = .empty;
 var order: [4096]u64 = @splat(0);
 var next: usize = 0;
 
-fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
+fn event(raw: heli.ApiPtr, e: [*c]const heli.Event) callconv(.c) void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
-    if (handle(arena.allocator(), e) catch false) woy.Api.of(raw).redraw();
+    if (handle(arena.allocator(), e) catch false) heli.Api.of(raw).redraw();
 }
 
-fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
+fn handle(arena: std.mem.Allocator, e: [*c]const heli.Event) !bool {
     const M = struct { id: []const u8, nonce: std.json.Value = .null, flags: u64 = 0, author: struct { id: []const u8, bot: bool = false } };
-    const m = woy.payload(M, arena, e) orelse return false;
+    const m = heli.payload(M, arena, e) orelse return false;
     // Bots' nonces are rarely snowflakes.
     if (m.author.bot) return false;
     const nonce: u64 = switch (m.nonce) {
@@ -69,13 +69,13 @@ fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
         .integer => |n| std.math.cast(u64, n) orelse return false,
         else => return false,
     };
-    const id = woy.id(m.id);
+    const id = heli.id(m.id);
     // Other clients may send anything that's unique.
     if (id == 0 or nonce < 1 << 50) return false;
     if (order[next] != 0) _ = deltas.remove(order[next]);
     order[next] = id;
     next = (next + 1) % order.len;
-    try deltas.put(gpa, id, .{ .ms = timestamp(id) - timestamp(nonce), .author = woy.id(m.author.id), .silent = m.flags & suppress_notifications != 0 });
+    try deltas.put(gpa, id, .{ .ms = timestamp(id) - timestamp(nonce), .author = heli.id(m.author.id), .silent = m.flags & suppress_notifications != 0 });
     return true;
 }
 
@@ -98,7 +98,7 @@ const Options = struct {
     kotlin: bool,
     millis: bool,
 
-    fn of(api: woy.Api) Options {
+    fn of(api: heli.Api) Options {
         return .{ .latency = @as(i64, api.optionInt("latency")) * 1000, .kotlin = api.optionBool("detectDiscordKotlin"), .millis = api.optionBool("showMillis") };
     }
 };
@@ -170,21 +170,21 @@ const bar_1 = "<path d=\"M4.8 12C4.8 11.56 4.51 11.2 4.16 11.2H2.24C1.89 11.2 1.
 const bar_2 = "<path d=\"M9.6 7.13C9.6 6.73 9.31 6.4 8.96 6.4H7.04C6.69 6.4 6.4 6.73 6.4 7.13V13.67C6.4 14.07 6.69 14.4 7.04 14.4H8.96C9.31 14.4 9.6 14.07 9.6 13.67Z\"/>";
 const bar_3 = "<path d=\"M14.4 2.31C14.4 1.92 14.11 1.6 13.76 1.6H11.84C11.49 1.6 11.2 1.92 11.2 2.31V13.69C11.2 14.08 11.49 14.4 11.84 14.4H13.76C14.11 14.4 14.4 14.08 14.4 13.69Z\"/>";
 
-fn verdict(api: woy.Api, message: u64) ?Verdict {
+fn verdict(api: heli.Api, message: u64) ?Verdict {
     const d = deltas.get(message) orelse return null;
     if (api.optionBool("ignoreSelf") and d.author == api.currentUser()) return null;
     return judge(d.ms, .of(api));
 }
 
-fn measure(_: ?*anyopaque, raw: woy.ApiPtr, message: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
+fn measure(_: ?*anyopaque, raw: heli.ApiPtr, message: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
     if (verdict(.of(raw), message) == null) return 0;
     w.* = iconX(message) + icon_size;
     h.* = icon_size;
     return 1;
 }
 
-fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn draw(_: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
+    const api = heli.Api.of(raw);
     const v = verdict(api, api.elementKey(self)) orelse return;
     const x = iconX(api.elementKey(self));
     const y = (api.elementSize(self)[1] - icon_size) / 2;
@@ -198,22 +198,22 @@ fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) cal
     }
 }
 
-fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, tip: [*c]woy.Tooltip) callconv(.c) c_int {
+fn tooltip(_: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, tip: [*c]heli.Tooltip) callconv(.c) c_int {
     const t = &tip[0];
-    const api = woy.Api.of(raw);
+    const api = heli.Api.of(raw);
     const v = verdict(api, api.elementKey(self)) orelse return 0;
     var buf: [256]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buf);
     explain(&w, v, api.optionBool("showMillis")) catch return 0;
-    woy.setTooltip(tip, "{s}", .{w.buffered()});
+    heli.setTooltip(tip, "{s}", .{w.buffered()});
     t.about_x = iconX(api.elementKey(self));
     t.about_w = icon_size;
     return 1;
 }
 
-fn start(raw: woy.ApiPtr) callconv(.c) c_int {
-    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip };
-    return if (woy.Api.of(raw).addElement("message_name", &desc) != null) 0 else 1;
+fn start(raw: heli.ApiPtr) callconv(.c) c_int {
+    const desc: heli.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip };
+    return if (heli.Api.of(raw).addElement("message_name", &desc) != null) 0 else 1;
 }
 
 test "latency" {
@@ -240,7 +240,7 @@ test "only snowflake nonces from people count" {
     defer arena.deinit();
     const T = struct {
         fn take(a: std.mem.Allocator, json: [:0]const u8) !bool {
-            return handle(a, &woy.Event{ .name = "MESSAGE_CREATE", .json = json.ptr, .json_len = json.len, .sequence = 1 });
+            return handle(a, &heli.Event{ .name = "MESSAGE_CREATE", .json = json.ptr, .json_len = json.len, .sequence = 1 });
         }
     };
     const a = arena.allocator();

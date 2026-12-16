@@ -4,14 +4,14 @@
 
 ```
 plugins/<id>/
-  plugin.zig   the plugin: `pub const plugin: woy.Plugin`, its callbacks, the license header
+  plugin.zig   the plugin: `pub const plugin: heli.Plugin`, its callbacks, the license header
   README.md    what it does, what it uses (slots, settings), what isn't ported
 plugins/devs.zig  authors with their Discord ids, like Equicord's Devs
 ```
 
 build.zig builds every folder in `plugins/` into the core, so adding a plugin means adding a
-folder. A plugin module can import `woycord` (`api/woycord.zig`, the Zig side of
-`api/woycord.h`) and `devs`. It has no access to the core's files, so the header stays the only
+folder. A plugin module can import `helicord` (`api/helicord.zig`, the Zig side of
+`api/helicord.h`) and `devs`. It has no access to the core's files, so the header stays the only
 boundary, for our Zig plugins and for DLL plugins in other languages alike.
 
 Metadata is in `plugin`, like Equicord's `definePlugin`: `name`, `description`, `authors` (from
@@ -47,7 +47,7 @@ file: a watcher selector and whether ours go first or last. A plugin can pass a 
 lives in the build file, where an update gets fixed in one place.
 
 To add a slot: add its field to `slots` in `Build` (`core/builds.zig`), a `[slots.<name>]` entry
-to every build file, a `how` in `core/entries.toml`, and its name to the list in `api/woycord.h`.
+to every build file, a `how` in `core/entries.toml`, and its name to the list in `api/helicord.h`.
 
 ## User settings by name
 
@@ -59,7 +59,7 @@ writing user settings by kind") and add a line.
 ## Events
 
 `events` lists gateway event names and `event` gets them, on the UI thread, with the payload as
-JSON (`woy.payload(T, arena, e)` parses the fields you name). READY never comes: its payload isn't
+JSON (`heli.payload(T, arena, e)` parses the fields you name). READY never comes: its payload isn't
 JSON. `edit_event` can change a payload in place before Discord sees it (MessageLogger does).
 READY_SUPPLEMENTAL, right after it, has friends' presences and voice states. That only comes once per login, so a plugin that keeps a cache sets
 `events_when_off`, or it would be empty when someone turns the plugin on later.
@@ -75,7 +75,7 @@ in place. It can only get shorter. It runs on a worker thread, with the same lim
 ## Elements in lists
 
 A slot such as `member_name` matches once per row. `measure` is called for each with the row's key
-(a user, channel or server id, as the slot's comment in `woycord.h` says); return 0 to add nothing
+(a user, channel or server id, as the slot's comment in `helicord.h` says); return 0 to add nothing
 there. `draw` gets the same key from `api.elementKey(self)`.
 
 Key pitfalls, both seen live:
@@ -88,15 +88,15 @@ Key pitfalls, both seen live:
 
 ## Tooltips
 
-Set `tooltip` on an element and fill in the text with `woy.setTooltip`; return 0 for none. It gets
+Set `tooltip` on an element and fill in the text with `heli.setTooltip`; return 0 for none. It gets
 the cursor's place in the element, and `about_*` narrows the tooltip to a part, as MemberCount does
 for each count. The core draws it over the whole window (`core/ui/tooltip.zig`).
 
 ## Options
 
 `options` takes `boolOption`, `intOption`, `selectOption` and `stringOption`. The plugin's page on
-the Woycord page shows a control for each, `api.optionBool(key)` and friends read them, and the core
-saves them in `%APPDATA%\woycord\settings.json` next to whether the plugin is on.
+the Helicord page shows a control for each, `api.optionBool(key)` and friends read them, and the core
+saves them in `%APPDATA%\helicord\settings.json` next to whether the plugin is on.
 
 ## Trying things out
 
@@ -113,4 +113,4 @@ saves them in `%APPDATA%\woycord\settings.json` next to whether the plugin is on
   what others see of you. `tools/live/shot.ps1` takes screenshots without the server list.
 - `tools/live/inspect.sh member '^home' 'ch-wrap*'` prints the Div tree under an id with bounds:
   the first with that id, the parent of it (`^`), or the first 8 (`*`). Ids and positions only.
-- `zig build preview -- out.html [plugin name | about]` draws the Woycord page without Discord.
+- `zig build preview -- out.html [plugin name | about]` draws the Helicord page without Discord.

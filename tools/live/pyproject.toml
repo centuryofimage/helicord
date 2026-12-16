@@ -1,5 +1,5 @@
 [project]
-name = "woycord-live"
+name = "helicord-live"
 version = "0.0.0"
 description = "Frida scripts for exploring a running Phoenix during development"
 requires-python = ">=3.12"

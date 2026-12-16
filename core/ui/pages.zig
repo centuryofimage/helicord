@@ -1,9 +1,9 @@
-//! What the Woycord page shows: the plugin list with search and filters, a
+//! What the Helicord page shows: the plugin list with search and filters, a
 //! page per plugin with its options, and the client's own page. Laid out like
 //! Vencord's plugin settings.
 
 const std = @import("std");
-const h = @import("woycord_h");
+const h = @import("helicord_h");
 const text = @import("text.zig");
 const ui = @import("mu.zig");
 const w = @import("widgets.zig");
@@ -34,7 +34,7 @@ var fields: [16]w.Field = @splat(.{});
 pub fn build(on_ui: Ui, c: Ctx) void {
     if (open) |i| return plugin(on_ui, c, i);
     const r = w.row(c, 32);
-    ui.text(c, "Woycord", &text.title, r.x, r.y + 3, colors.text_);
+    ui.text(c, "Helicord", &text.title, r.x, r.y + 3, colors.text_);
     const labels = [_][]const u8{ "Plugins", "About" };
     const widths = w.buttonWidth(labels[0]) + w.buttonWidth(labels[1]) + 8;
     if (w.segments(c, "tab", r.x + r.w - widths, r.y, &labels, @backingInt(tab))) |t| tab = @fromBackingInt(@intCast(t));
@@ -51,7 +51,7 @@ pub fn edited(on_ui: Ui) void {
     const p = plugins.all()[i];
     for (0..@min(p.optionCount(), fields.len)) |k| {
         const o = p.options[k];
-        if (o.kind != h.WOY_OPTION_STRING) continue;
+        if (o.kind != h.HELI_OPTION_STRING) continue;
         if (!std.mem.eql(u8, p.string(on_ui, o), fields[k].value())) p.setOption(on_ui, o, .{ .string = fields[k].value() });
     }
 }
@@ -61,7 +61,7 @@ fn show(on_ui: Ui, i: usize) void {
     w.focused = null;
     const p = plugins.all()[i];
     for (0..@min(p.optionCount(), fields.len)) |k| {
-        if (p.options[k].kind == h.WOY_OPTION_STRING) fields[k].set(p.string(on_ui, p.options[k]));
+        if (p.options[k].kind == h.HELI_OPTION_STRING) fields[k].set(p.string(on_ui, p.options[k]));
     }
 }
 
@@ -224,7 +224,7 @@ fn option(on_ui: Ui, c: Ctx, p: *const Plugin, k: usize) void {
     const o = p.options[k];
     const key = std.mem.span(o.key);
     const about_it = if (o.description) |d| std.mem.span(d) else key;
-    if (o.kind == h.WOY_OPTION_BOOL) {
+    if (o.kind == h.HELI_OPTION_BOOL) {
         const r = w.row(c, 32);
         const on = p.int(on_ui, o) != 0;
         _ = w.wrapped(c, about_it, &text.body, r.x, r.y + 7, r.w - 60, 1, colors.text_);
@@ -234,11 +234,11 @@ fn option(on_ui: Ui, c: Ctx, p: *const Plugin, k: usize) void {
     w.space(c, 4);
     paragraph(c, about_it, colors.text_);
     switch (o.kind) {
-        h.WOY_OPTION_INT => if (w.slider(c, key, p.int(on_ui, o), o.min, o.max)) |v| p.setOption(on_ui, o, .{ .integer = v }),
-        h.WOY_OPTION_SELECT => for (0..plugins.choiceCount(o)) |i| {
+        h.HELI_OPTION_INT => if (w.slider(c, key, p.int(on_ui, o), o.min, o.max)) |v| p.setOption(on_ui, o, .{ .integer = v }),
+        h.HELI_OPTION_SELECT => for (0..plugins.choiceCount(o)) |i| {
             if (w.radio(c, key, i, std.mem.span(o.choices[i]), p.int(on_ui, o) == i)) p.setOption(on_ui, o, .{ .integer = @intCast(i) });
         },
-        h.WOY_OPTION_STRING => w.field(c, &fields[k], w.row(c, 40), ""),
+        h.HELI_OPTION_STRING => w.field(c, &fields[k], w.row(c, 40), ""),
         else => {},
     }
 }
@@ -264,7 +264,7 @@ fn about(c: Ctx) void {
         }
     }
     heading(c, "Credits");
-    paragraph(c, "Plugins are ported from Vencord and Equicord, with their authors listed on each plugin's page. Woycord is free software under GPL-3.0-or-later.", colors.muted);
+    paragraph(c, "Plugins are ported from Vencord and Equicord, with their authors listed on each plugin's page. Helicord is free software under GPL-3.0-or-later.", colors.muted);
 }
 
 /// For the preview tool and tests.

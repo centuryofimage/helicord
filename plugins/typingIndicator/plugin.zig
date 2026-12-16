@@ -6,7 +6,7 @@
 //
 // Copyright (c) 2022 Vendicated and contributors
 // Original authors: Nuckyz, fawn, Sqaaakoi
-// Woycord port: bep
+// Helicord port: bep
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -21,19 +21,19 @@
 // Not ported yet: avatars of who is typing, and leaving out muted channels and blocked or ignored users.
 
 const std = @import("std");
-const woy = @import("woycord");
+const heli = @import("helicord");
 const devs = @import("devs");
 
-pub const plugin: woy.Plugin = .{
-    .api_version = woy.api_version,
+pub const plugin: heli.Plugin = .{
+    .api_version = heli.api_version,
     .name = "TypingIndicator",
     .description = "Adds an indicator if someone is typing on a channel.",
-    .authors = woy.authors(&.{ devs.Nuckyz, devs.fawn, devs.Sqaaakoi, devs.bep }),
-    .tags = woy.tags(&.{ "Notifications", "Appearance", "Servers" }),
-    .options = woy.options(&.{
-        woy.boolOption("includeCurrentChannel", "Show the typing indicator for the currently selected channel", true),
+    .authors = heli.authors(&.{ devs.Nuckyz, devs.fawn, devs.Sqaaakoi, devs.bep }),
+    .tags = heli.tags(&.{ "Notifications", "Appearance", "Servers" }),
+    .options = heli.options(&.{
+        heli.boolOption("includeCurrentChannel", "Show the typing indicator for the currently selected channel", true),
     }),
-    .events = woy.events(&.{ "TYPING_START", "MESSAGE_CREATE" }),
+    .events = heli.events(&.{ "TYPING_START", "MESSAGE_CREATE" }),
     .event = &event,
     .toggled = &toggled,
     .start = &start,
@@ -60,23 +60,23 @@ var typer_count: usize = 0;
 var frame: u32 = 0;
 var ticking = false;
 
-fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn event(raw: heli.ApiPtr, e: [*c]const heli.Event) callconv(.c) void {
+    const api = heli.Api.of(raw);
     var arena: std.heap.ArenaAllocator = .init(std.heap.smp_allocator);
     defer arena.deinit();
-    if (woy.isEvent(e, "TYPING_START")) {
+    if (heli.isEvent(e, "TYPING_START")) {
         const User = struct { username: []const u8 = "", global_name: ?[]const u8 = null };
         const T = struct { channel_id: []const u8, user_id: []const u8, member: ?struct { nick: ?[]const u8 = null, user: User = .{} } = null };
-        const t = woy.payload(T, arena.allocator(), e) orelse return;
+        const t = heli.payload(T, arena.allocator(), e) orelse return;
         // Discord sends back your own typing too.
-        if (woy.id(t.user_id) == api.currentUser()) return;
+        if (heli.id(t.user_id) == api.currentUser()) return;
         const name = if (t.member) |m| m.nick orelse m.user.global_name orelse m.user.username else "";
-        begin(woy.id(t.channel_id), woy.id(t.user_id), name);
+        begin(heli.id(t.channel_id), heli.id(t.user_id), name);
         if (!ticking) ticking = api.setTimer(frame_ms, &tick, null);
     } else {
         const M = struct { channel_id: []const u8, author: struct { id: []const u8 } };
-        const m = woy.payload(M, arena.allocator(), e) orelse return;
-        if (!finish(woy.id(m.channel_id), woy.id(m.author.id))) return;
+        const m = heli.payload(M, arena.allocator(), e) orelse return;
+        if (!finish(heli.id(m.channel_id), heli.id(m.author.id))) return;
     }
     api.redraw();
 }
@@ -126,8 +126,8 @@ fn typing(channel: u64) bool {
 var drawn = false;
 var had: usize = 0;
 
-fn tick(_: ?*anyopaque, raw: woy.ApiPtr) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn tick(_: ?*anyopaque, raw: heli.ApiPtr) callconv(.c) void {
+    const api = heli.Api.of(raw);
     had = typer_count;
     expire(frame_ms);
     frame +%= 1;
@@ -137,7 +137,7 @@ fn tick(_: ?*anyopaque, raw: woy.ApiPtr) callconv(.c) void {
 }
 
 /// The timer doesn't run while the plugin is off, so start over.
-fn toggled(_: woy.ApiPtr, _: c_int) callconv(.c) void {
+fn toggled(_: heli.ApiPtr, _: c_int) callconv(.c) void {
     typer_count = 0;
     ticking = false;
 }
@@ -145,8 +145,8 @@ fn toggled(_: woy.ApiPtr, _: c_int) callconv(.c) void {
 const dot: f32 = 5;
 const spacing: f32 = 3;
 
-fn measure(_: ?*anyopaque, raw: woy.ApiPtr, channel: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
-    const api = woy.Api.of(raw);
+fn measure(_: ?*anyopaque, raw: heli.ApiPtr, channel: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
+    const api = heli.Api.of(raw);
     if (!typing(channel)) return 0;
     if (channel == api.currentChannel() and !api.optionBool("includeCurrentChannel")) return 0;
     w.* = 3 * dot + 2 * spacing + 4;
@@ -154,8 +154,8 @@ fn measure(_: ?*anyopaque, raw: woy.ApiPtr, channel: u64, w: [*c]f32, h: [*c]f32
     return 1;
 }
 
-fn draw(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn draw(_: ?*anyopaque, raw: heli.ApiPtr, _: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
+    const api = heli.Api.of(raw);
     drawn = true;
     for (0..3) |i| {
         // Each dot brightens in turn, like Discord's own.
@@ -187,15 +187,15 @@ fn describe(buf: []u8, channel: u64) ?[]const u8 {
     };
 }
 
-fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, tip: [*c]woy.Tooltip) callconv(.c) c_int {
+fn tooltip(_: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, tip: [*c]heli.Tooltip) callconv(.c) c_int {
     var buf: [480]u8 = undefined;
-    woy.setTooltip(tip, "{s}", .{describe(&buf, woy.Api.of(raw).elementKey(self)) orelse return 0});
+    heli.setTooltip(tip, "{s}", .{describe(&buf, heli.Api.of(raw).elementKey(self)) orelse return 0});
     return 1;
 }
 
-fn start(raw: woy.ApiPtr) callconv(.c) c_int {
-    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip };
-    const api = woy.Api.of(raw);
+fn start(raw: heli.ApiPtr) callconv(.c) c_int {
+    const desc: heli.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip };
+    const api = heli.Api.of(raw);
     const voice = api.addElement("channel_row", &desc);
     const text = api.addElement("text_channel_row", &desc);
     return if (voice != null or text != null) 0 else 1;

@@ -1,16 +1,16 @@
 .{
-    .name = .woycord,
+    .name = .helicord,
     .version = "0.0.0",
-    .fingerprint = 0x840d642f54c5f68a,
+    .fingerprint = 0x6978b7fd6bc9e6c2,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        // The hook engine in woycord.dll. install/licenses/README.txt names the version too.
+        // The hook engine in helicord.dll. install/licenses/README.txt names the version too.
         .frida_gum = .{
             .url = "https://github.com/frida/frida/releases/download/17.31.1/frida-gum-devkit-17.31.1-windows-x86_64.tar.xz",
             .hash = "N-V-__8AAP6WyARcNt9VjkLahjHQ4YX4M0UKdTJfXPZ1eEf8",
             .lazy = true,
         },
-        // The same in libwoycord.so.
+        // The same in libhelicord.so.
         .frida_gum_linux = .{
             .url = "https://github.com/frida/frida/releases/download/17.31.1/frida-gum-devkit-17.31.1-linux-x86_64.tar.xz",
             .hash = "N-V-__8AAEZrWwVe35dE1nLbPS4zFRJusvyDaeu4Ia3OILkC",

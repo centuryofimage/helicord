@@ -1,8 +1,8 @@
 //! Dev-mode element inspector: Ctrl+Shift+click anywhere in Discord, move
 //! the mouse a little, and the log lists every Div under the cursor as a
-//! watcher selector (`#id > N > N`), innermost first. Only with WOYCORD_DEV.
+//! watcher selector (`#id > N > N`), innermost first. Only with HELICORD_DEV.
 //!
-//! Without the mouse: write ids to `inspect.txt` beside woycord.dll, one per
+//! Without the mouse: write ids to `inspect.txt` beside helicord.dll, one per
 //! line, and the log gets the tree under the first Div with each id (or
 //! the first 8, for `id*`, or its parent, for `^id`), with bounds (tools/live/inspect.sh). The file is removed once it's read.
 //!

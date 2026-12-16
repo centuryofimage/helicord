@@ -1,4 +1,4 @@
-//! Files beside our library (%APPDATA%\woycord when installed on Windows): the
+//! Files beside our library (%APPDATA%\helicord when installed on Windows): the
 //! only place the core reads or writes.
 
 const std = @import("std");

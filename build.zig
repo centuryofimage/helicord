@@ -81,15 +81,15 @@ pub fn build(b: *std.Build) void {
     });
     core_module.addImport("microui", microui.createModule());
     core_module.addCSourceFile(.{ .file = b.path("core/ui/microui/microui.c"), .flags = &.{ "-std=c99", "-fno-sanitize=alignment" } });
-    // The plugin API (api/woycord.h) and the plugins built into the core.
-    const woycord_h = b.addTranslateC(.{
-        .root_source_file = b.path("api/woycord.h"),
+    // The plugin API (api/helicord.h) and the plugins built into the core.
+    const helicord_h = b.addTranslateC(.{
+        .root_source_file = b.path("api/helicord.h"),
         .target = core_target,
         .optimize = optimize,
     }).createModule();
-    core_module.addImport("woycord_h", woycord_h);
+    core_module.addImport("helicord_h", helicord_h);
     const test_step = b.step("test", "Run core, plugin, launcher and installer tests");
-    addBundledPlugins(b, core_module, woycord_h, test_step);
+    addBundledPlugins(b, core_module, helicord_h, test_step);
     core_module.addObjectFile(frida_gum);
     // What frida-gum.h pulls in with #pragma comment(lib), plus Windows basics.
     const core_libs: []const []const u8 = if (linux)
@@ -99,7 +99,7 @@ pub fn build(b: *std.Build) void {
     for (core_libs) |lib|
         core_module.linkSystemLibrary(lib, .{});
     const core = b.addLibrary(.{
-        .name = "woycord",
+        .name = "helicord",
         .linkage = .dynamic,
         .root_module = core_module,
         // Zig's own x86 backend, the default in debug builds for Linux, doesn't
@@ -122,7 +122,7 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(core);
     b.step("core", "Build only the core, also for Linux: -Dtarget=x86_64-linux-musl").dependOn(&b.addInstallArtifact(core, .{}).step);
 
-    // Draws the Woycord page to HTML without Discord (core/preview.zig).
+    // Draws the Helicord page to HTML without Discord (core/preview.zig).
     const preview_module = b.createModule(.{
         .root_source_file = b.path("core/preview.zig"),
         .target = core_target,
@@ -134,9 +134,9 @@ pub fn build(b: *std.Build) void {
     preview_module.addObjectFile(frida_gum);
     for (core_libs) |lib| preview_module.linkSystemLibrary(lib, .{});
     if (!linux) preview_module.linkSystemLibrary("gdi32", .{});
-    const preview = b.addRunArtifact(b.addExecutable(.{ .name = "woycord-preview", .root_module = preview_module, .use_llvm = true }));
+    const preview = b.addRunArtifact(b.addExecutable(.{ .name = "helicord-preview", .root_module = preview_module, .use_llvm = true }));
     preview.addPassthruArgs();
-    b.step("preview", "Draw the Woycord page to an HTML file").dependOn(&preview.step);
+    b.step("preview", "Draw the Helicord page to an HTML file").dependOn(&preview.step);
 
     // Starts Discord with the core loaded (launcher/main.zig). A GUI-subsystem
     // exe, so a shortcut to it doesn't flash a console window.
@@ -153,7 +153,7 @@ pub fn build(b: *std.Build) void {
         },
     });
     const launcher = b.addExecutable(.{
-        .name = "woycord-launcher",
+        .name = "helicord-launcher",
         .root_module = launcher_module,
         .win32_manifest = b.path("os/windows.manifest"),
     });
@@ -167,7 +167,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "version", .module = version_module },
     };
     const installer = b.addExecutable(.{
-        .name = "woycord-install",
+        .name = "helicord-install",
         .root_module = b.createModule(.{
             .root_source_file = b.path("install/main.zig"),
             .target = target,
@@ -210,7 +210,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(setup_tests).step);
 }
 
-/// woycord-setup.exe, the installer window (install/gui), built by `zig build
+/// helicord-setup.exe, the installer window (install/gui), built by `zig build
 /// setup`. Not part of the default build: it needs wxWidgets, which
 /// tools/release/wx.py fetches and builds into local/deps/wxwidgets. The core's
 /// target, because that's how wxWidgets is built.
@@ -235,7 +235,7 @@ fn addSetupWindow(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std
         for ([_][]const u8{ "kernel32", "user32", "gdi32", "gdiplus", "msimg32", "comdlg32", "winspool", "winmm", "shell32", "shlwapi", "comctl32", "ole32", "oleaut32", "uuid", "rpcrt4", "advapi32", "version", "ws2_32", "wininet", "oleacc", "uxtheme", "winhttp" }) |lib|
             module.linkSystemLibrary(lib, .{});
     }
-    const exe = b.addExecutable(.{ .name = "woycord-setup", .root_module = module });
+    const exe = b.addExecutable(.{ .name = "helicord-setup", .root_module = module });
     // This machine's GTK wants a newer glibc than we do, and the user's comes
     // with its own.
     exe.linker_allow_shlib_undefined = true;
@@ -266,18 +266,18 @@ fn addWxGtk(b: *std.Build, module: *std.Build.Module) void {
 }
 
 /// Every plugins/<id>/plugin.zig is built into the core. A plugin module sees
-/// only "woycord" (api/woycord.zig, the header's binding) and "devs", never
+/// only "helicord" (api/helicord.zig, the header's binding) and "devs", never
 /// the core. The generated module "bundled_plugins" lists them for
 /// core/plugins.zig.
-fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, woycord_h: *std.Build.Module, test_step: *std.Build.Step) void {
+fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, helicord_h: *std.Build.Module, test_step: *std.Build.Step) void {
     const io = b.graph.io;
     const binding = b.createModule(.{
-        .root_source_file = b.path("api/woycord.zig"),
-        .imports = &.{.{ .name = "woycord_h", .module = woycord_h }},
+        .root_source_file = b.path("api/helicord.zig"),
+        .imports = &.{.{ .name = "helicord_h", .module = helicord_h }},
     });
     const devs = b.createModule(.{
         .root_source_file = b.path("plugins/devs.zig"),
-        .imports = &.{.{ .name = "woycord", .module = binding }},
+        .imports = &.{.{ .name = "helicord", .module = binding }},
     });
 
     // zig caches what this file set up; a new folder has to undo that.
@@ -298,15 +298,15 @@ fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, woycord_h: *std.Bui
 
     var src: std.ArrayList(u8) = .empty;
     src.appendSlice(b.allocator, "// Generated by build.zig from the folders in plugins/.\n" ++
-        "pub const list = [_]struct { id: []const u8, plugin: *const @import(\"woycord\").Plugin }{\n") catch @panic("OOM");
+        "pub const list = [_]struct { id: []const u8, plugin: *const @import(\"helicord\").Plugin }{\n") catch @panic("OOM");
     for (ids.items) |id| src.appendSlice(b.allocator, b.fmt("    .{{ .id = \"{s}\", .plugin = &@import(\"plugin:{s}\").plugin }},\n", .{ id, id })) catch @panic("OOM");
     src.appendSlice(b.allocator, "};\n") catch @panic("OOM");
     const files = b.addWriteFiles();
     const list = b.createModule(.{ .root_source_file = files.add("bundled_plugins.zig", src.items) });
-    list.addImport("woycord", binding);
+    list.addImport("helicord", binding);
     for (ids.items) |id| {
         const m = b.createModule(.{ .root_source_file = b.path(b.fmt("plugins/{s}/plugin.zig", .{id})) });
-        m.addImport("woycord", binding);
+        m.addImport("helicord", binding);
         m.addImport("devs", devs);
         list.addImport(b.fmt("plugin:{s}", .{id}), m);
 
@@ -317,7 +317,7 @@ fn addBundledPlugins(b: *std.Build, core: *std.Build.Module, woycord_h: *std.Bui
             .optimize = core.optimize,
             .link_libc = true,
         });
-        t.addImport("woycord", binding);
+        t.addImport("helicord", binding);
         t.addImport("devs", devs);
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = id, .root_module = t })).step);
     }

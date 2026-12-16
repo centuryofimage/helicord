@@ -1,6 +1,6 @@
 /* What the window calls: install/capi.zig. Strings are UTF-8. */
-#ifndef WOY_SETUP_H
-#define WOY_SETUP_H
+#ifndef HELI_SETUP_H
+#define HELI_SETUP_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -15,14 +15,14 @@ typedef struct {
     char available[64]; /* what this installer holds, "" for nothing */
     int compare; /* available against installed: -1 older, 0 same, 1 newer */
     int can_update; /* an update location is set */
-} woy_state;
+} heli_state;
 
-typedef enum { WOY_INSTALL, WOY_UNINSTALL, WOY_PURGE, WOY_CHECK, WOY_UPDATE, WOY_LAUNCH } woy_action;
+typedef enum { HELI_INSTALL, HELI_UNINSTALL, HELI_PURGE, HELI_CHECK, HELI_UPDATE, HELI_LAUNCH } heli_action;
 
 /* Both return 0 on failure. `message` is what to tell the user, if anything. */
-int woy_get_state(woy_state *out, char message[512]);
-/* WOY_CHECK returns 2 when there is a newer version. */
-int woy_run(woy_action action, char message[512]);
+int heli_get_state(heli_state *out, char message[512]);
+/* HELI_CHECK returns 2 when there is a newer version. */
+int heli_run(heli_action action, char message[512]);
 
 #ifdef __cplusplus
 }

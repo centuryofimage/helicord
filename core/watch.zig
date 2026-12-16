@@ -85,7 +85,7 @@ pub const Rule = struct {
         /// nothing there.
         keyed: struct { ctx: usize, make: *const fn (on_ui: thread.Ui, ctx: usize, key: u64) ?AnyElement },
     },
-    /// Off: the rule adds nothing (the Woycord page's toggles).
+    /// Off: the rule adds nothing (the Helicord page's toggles).
     enabled: bool = true,
     /// Put it first among the children instead of last.
     prepend: bool = false,

@@ -4,7 +4,7 @@
 //!
 //! Prints the identity fields builds/*.toml uses, DllCharacteristics,
 //! DependentLoadFlags and the imported DLLs. Rerun it on each new Phoenix
-//! build: a change in the load flags or imports changes how woycord can load.
+//! build: a change in the load flags or imports changes how helicord can load.
 
 const std = @import("std");
 const pe = @import("pe.zig");

@@ -6,7 +6,7 @@
 //
 // Copyright (c) 2022 Vendicated and contributors
 // Original authors: rushii, V, AutumnVN, Nickyux, Kyuuhachi, sadan, f3tch
-// Woycord port: bep
+// Helicord port: bep
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -31,22 +31,22 @@
 // edit.
 
 const std = @import("std");
-const woy = @import("woycord");
+const heli = @import("helicord");
 const devs = @import("devs");
 
-pub const plugin: woy.Plugin = .{
-    .api_version = woy.api_version,
+pub const plugin: heli.Plugin = .{
+    .api_version = heli.api_version,
     .name = "MessageLogger",
     .description = "Temporarily logs deleted and edited messages.",
-    .authors = woy.authors(&.{ devs.rushii, devs.Ven, devs.AutumnVN, devs.Nickyux, devs.Kyuuhachi, devs.sadan, devs.f3tch, devs.bep }),
-    .tags = woy.tags(&.{ "Chat", "Utility" }),
-    .options = woy.options(&.{
-        woy.boolOption("logDeletes", "Whether to log deleted messages", true),
-        woy.boolOption("logEdits", "Whether to log edited messages", true),
-        woy.boolOption("ignoreBots", "Whether to ignore messages by bots", true),
-        woy.boolOption("ignoreSelf", "Whether to ignore messages by yourself", false),
+    .authors = heli.authors(&.{ devs.rushii, devs.Ven, devs.AutumnVN, devs.Nickyux, devs.Kyuuhachi, devs.sadan, devs.f3tch, devs.bep }),
+    .tags = heli.tags(&.{ "Chat", "Utility" }),
+    .options = heli.options(&.{
+        heli.boolOption("logDeletes", "Whether to log deleted messages", true),
+        heli.boolOption("logEdits", "Whether to log edited messages", true),
+        heli.boolOption("ignoreBots", "Whether to ignore messages by bots", true),
+        heli.boolOption("ignoreSelf", "Whether to ignore messages by yourself", false),
     }),
-    .events = woy.events(&.{ "MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE", "MESSAGE_DELETE_BULK" }),
+    .events = heli.events(&.{ "MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE", "MESSAGE_DELETE_BULK" }),
     .event = &event,
     .edit_event = &edit,
     .start = &start,
@@ -86,8 +86,8 @@ fn keeps(message: u64) bool {
     return log_deletes.load(.monotonic) and !bots.covers(message) and !mine.covers(message);
 }
 
-fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn event(raw: heli.ApiPtr, e: [*c]const heli.Event) callconv(.c) void {
+    const api = heli.Api.of(raw);
     refresh(api);
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
@@ -96,30 +96,30 @@ fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
 
 /// `edit` can't ask for options. Changes apply from the next event on, as a
 /// deletion's own event comes here only after `edit`.
-fn refresh(api: woy.Api) void {
+fn refresh(api: heli.Api) void {
     bots.ignore.store(api.optionBool("ignoreBots"), .monotonic);
     mine.ignore.store(api.optionBool("ignoreSelf"), .monotonic);
     log_deletes.store(api.optionBool("logDeletes"), .monotonic);
     log_edits = api.optionBool("logEdits");
 }
 
-fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event, me: u64) !bool {
-    if (woy.isEvent(e, "MESSAGE_CREATE")) {
-        const m = woy.payload(Message, arena, e) orelse return false;
-        if (m.author.bot) bots.add(woy.id(m.id));
-        if (me != 0 and woy.id(m.author.id) == me) mine.add(woy.id(m.id));
-        _ = try history.saw(woy.id(m.id), try readable(arena, m), false);
+fn handle(arena: std.mem.Allocator, e: [*c]const heli.Event, me: u64) !bool {
+    if (heli.isEvent(e, "MESSAGE_CREATE")) {
+        const m = heli.payload(Message, arena, e) orelse return false;
+        if (m.author.bot) bots.add(heli.id(m.id));
+        if (me != 0 and heli.id(m.author.id) == me) mine.add(heli.id(m.id));
+        _ = try history.saw(heli.id(m.id), try readable(arena, m), false);
         return false;
     }
-    if (woy.isEvent(e, "MESSAGE_UPDATE")) {
+    if (heli.isEvent(e, "MESSAGE_UPDATE")) {
         // Also sent when a link's preview arrives, with the same text.
-        const m = woy.payload(Message, arena, e) orelse return false;
+        const m = heli.payload(Message, arena, e) orelse return false;
         const ignored = (m.author.bot and bots.ignore.load(.monotonic)) or
-            (me != 0 and woy.id(m.author.id) == me and mine.ignore.load(.monotonic));
-        return history.saw(woy.id(m.id), try readable(arena, m), log_edits and !ignored);
+            (me != 0 and heli.id(m.author.id) == me and mine.ignore.load(.monotonic));
+        return history.saw(heli.id(m.id), try readable(arena, m), log_edits and !ignored);
     }
     const D = struct { id: ?[]const u8 = null, ids: []const []const u8 = &.{} };
-    const d = woy.payload(D, arena, e) orelse return false;
+    const d = heli.payload(D, arena, e) orelse return false;
     const before = kept.count();
     if (d.id) |s| try keep(s);
     for (d.ids) |s| try keep(s);
@@ -140,9 +140,9 @@ fn readable(arena: std.mem.Allocator, m: Message) ![]const u8 {
         const end = std.mem.indexOfScalar(u8, rest, '>') orelse break;
         const tag = rest[1..end];
         if (std.mem.startsWith(u8, tag, "@") and tag.len > 1) {
-            const who = woy.id(std.mem.trimStart(u8, tag[1..], "!"));
+            const who = heli.id(std.mem.trimStart(u8, tag[1..], "!"));
             const name = for (m.mentions) |u| {
-                if (who != 0 and woy.id(u.id) == who) break u.global_name orelse u.username;
+                if (who != 0 and heli.id(u.id) == who) break u.global_name orelse u.username;
             } else null;
             if (name) |n| {
                 try out.append(arena, '@');
@@ -253,7 +253,7 @@ const text_size = 16; // as in the chat
 const line_height = 22;
 
 const Measurer = struct {
-    api: woy.Api,
+    api: heli.Api,
 
     fn measureText(self: Measurer, s: []const u8) f32 {
         var buf: [4096]u8 = undefined;
@@ -272,7 +272,7 @@ fn terminated(buf: []u8, s: []const u8) [:0]const u8 {
 /// there, so the first frame after that changes has the wrong height.
 var column: f32 = 600;
 
-fn measureEdits(_: ?*anyopaque, raw: woy.ApiPtr, message: u64, width: [*c]f32, height: [*c]f32) callconv(.c) c_int {
+fn measureEdits(_: ?*anyopaque, raw: heli.ApiPtr, message: u64, width: [*c]f32, height: [*c]f32) callconv(.c) c_int {
     const m = history.messages.getPtr(message) orelse return 0;
     if (m.before.items.len == 0) return 0;
     var lines: usize = 0;
@@ -288,8 +288,8 @@ fn measureEdits(_: ?*anyopaque, raw: woy.ApiPtr, message: u64, width: [*c]f32, h
     return 1;
 }
 
-fn drawEdits(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn drawEdits(_: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
+    const api = heli.Api.of(raw);
     const wide = api.elementSize(self)[0];
     if (wide > 50 and @abs(wide - column) > 1) {
         column = wide;
@@ -312,12 +312,12 @@ fn drawEdits(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw
 
 const edited = "(edited)";
 
-fn again(_: ?*anyopaque, raw: woy.ApiPtr) callconv(.c) void {
-    woy.Api.of(raw).redraw();
+fn again(_: ?*anyopaque, raw: heli.ApiPtr) callconv(.c) void {
+    heli.Api.of(raw).redraw();
 }
 
 fn keep(s: []const u8) !void {
-    if (keeps(woy.id(s))) try kept.put(gpa, woy.id(s), {});
+    if (keeps(heli.id(s))) try kept.put(gpa, heli.id(s), {});
 }
 
 fn edit(name: [*c]const u8, name_len: usize, json: [*c]u8, json_len: usize) callconv(.c) void {
@@ -348,28 +348,28 @@ fn after(json: []const u8, key: []const u8) ?usize {
 fn hideId(json: []u8) void {
     const n = std.mem.indexOfScalar(u8, json, '"') orelse return;
     for (json[0..n]) |c| if (!std.ascii.isDigit(c)) return;
-    if (n == 0 or !keeps(woy.id(json[0..n]))) return;
+    if (n == 0 or !keeps(heli.id(json[0..n]))) return;
     @memset(json[0..n], '0');
     json[0] = '1';
 }
 
-fn measure(_: ?*anyopaque, _: woy.ApiPtr, message: u64, _: [*c]f32, _: [*c]f32) callconv(.c) c_int {
+fn measure(_: ?*anyopaque, _: heli.ApiPtr, message: u64, _: [*c]f32, _: [*c]f32) callconv(.c) c_int {
     return @intFromBool(kept.contains(message));
 }
 
-fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn draw(_: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
+    const api = heli.Api.of(raw);
     const size = api.elementSize(self);
     const red = api.themeColor(.danger) & 0xffffff00;
     api.rect(d, 0, 0, size[0], size[1], red | 0x26, 0);
     api.rect(d, 0, 0, 3, size[1], red | 0xff, 0);
 }
 
-fn start(raw: woy.ApiPtr) callconv(.c) c_int {
+fn start(raw: heli.ApiPtr) callconv(.c) c_int {
     refresh(.of(raw));
-    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .overlay = 1 };
-    const edits: woy.ElementDesc = .{ .draw = &drawEdits, .measure = &measureEdits };
-    const api = woy.Api.of(raw);
+    const desc: heli.ElementDesc = .{ .draw = &draw, .measure = &measure, .overlay = 1 };
+    const edits: heli.ElementDesc = .{ .draw = &drawEdits, .measure = &measureEdits };
+    const api = heli.Api.of(raw);
     // Either works without the other.
     const deleted = api.addElement("message", &desc);
     return if (api.addElement("message_text", &edits) != null or deleted != null) 0 else 1;
@@ -392,7 +392,7 @@ test "bots are ignored" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const T = struct {
-        fn ev(name: [*:0]const u8, json: [:0]const u8) woy.Event {
+        fn ev(name: [*:0]const u8, json: [:0]const u8) heli.Event {
             return .{ .name = name, .json = json.ptr, .json_len = json.len, .sequence = 1 };
         }
     };
@@ -418,7 +418,7 @@ test "edits are logged" {
     defer arena.deinit();
     const a = arena.allocator();
     const T = struct {
-        fn ev(name: [*:0]const u8, json: [:0]const u8) woy.Event {
+        fn ev(name: [*:0]const u8, json: [:0]const u8) heli.Event {
             return .{ .name = name, .json = json.ptr, .json_len = json.len, .sequence = 1 };
         }
     };

@@ -1,40 +1,40 @@
-//! The plugin API for Zig plugins: api/woycord.h translated, with Zig names
+//! The plugin API for Zig plugins: api/helicord.h translated, with Zig names
 //! and thin wrappers. Same ABI as a C plugin, so the boundary between a
 //! plugin and the core stays the header. Plugins import only this (and
 //! "devs"), never the core's own files.
 
-const c = @import("woycord_h");
+const c = @import("helicord_h");
 
-pub const api_version = c.WOYCORD_API_VERSION;
-pub const Plugin = c.WoyPlugin;
-pub const Author = c.WoyAuthor;
-pub const ElementDesc = c.WoyElementDesc;
-pub const Element = c.WoyElement;
-pub const Draw = c.WoyDraw;
-pub const Color = c.WoyColor;
-pub const Event = c.WoyEvent;
-pub const Option = c.WoyOption;
-pub const RawApi = c.WoyApi;
+pub const api_version = c.HELICORD_API_VERSION;
+pub const Plugin = c.HeliPlugin;
+pub const Author = c.HeliAuthor;
+pub const ElementDesc = c.HeliElementDesc;
+pub const Element = c.HeliElement;
+pub const Draw = c.HeliDraw;
+pub const Color = c.HeliColor;
+pub const Event = c.HeliEvent;
+pub const Option = c.HeliOption;
+pub const RawApi = c.HeliApi;
 pub const ApiPtr = [*c]const RawApi;
 
 pub const ThemeColor = enum(c_int) {
-    icon = c.WOY_COLOR_ICON,
-    icon_hover = c.WOY_COLOR_ICON_HOVER,
-    danger = c.WOY_COLOR_DANGER,
-    hover_bg = c.WOY_COLOR_HOVER_BG,
-    text = c.WOY_COLOR_TEXT,
-    text_muted = c.WOY_COLOR_TEXT_MUTED,
-    online = c.WOY_COLOR_ONLINE,
-    idle = c.WOY_COLOR_IDLE,
-    dnd = c.WOY_COLOR_DND,
-    offline = c.WOY_COLOR_OFFLINE,
+    icon = c.HELI_COLOR_ICON,
+    icon_hover = c.HELI_COLOR_ICON_HOVER,
+    danger = c.HELI_COLOR_DANGER,
+    hover_bg = c.HELI_COLOR_HOVER_BG,
+    text = c.HELI_COLOR_TEXT,
+    text_muted = c.HELI_COLOR_TEXT_MUTED,
+    online = c.HELI_COLOR_ONLINE,
+    idle = c.HELI_COLOR_IDLE,
+    dnd = c.HELI_COLOR_DND,
+    offline = c.HELI_COLOR_OFFLINE,
 };
 
 /// Callback types, as the header declares them.
 pub const DrawFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element, d: ?*Draw) callconv(.c) void;
 pub const ClickFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element) callconv(.c) void;
 pub const MeasureFn = fn (user: ?*anyopaque, api: ApiPtr, key: u64, width: [*c]f32, height: [*c]f32) callconv(.c) c_int;
-pub const Tooltip = c.WoyTooltip;
+pub const Tooltip = c.HeliTooltip;
 pub const TooltipFn = fn (user: ?*anyopaque, api: ApiPtr, self: ?*Element, tip: [*c]Tooltip) callconv(.c) c_int;
 pub const EventFn = fn (api: ApiPtr, e: [*c]const Event) callconv(.c) void;
 pub const EditEventFn = fn (name: [*c]const u8, name_len: usize, json: [*c]u8, json_len: usize) callconv(.c) void;
@@ -95,7 +95,7 @@ pub fn boolOption(key: [*:0]const u8, description: [*:0]const u8, default: bool)
     var o = @import("std").mem.zeroes(Option);
     o.key = key;
     o.description = description;
-    o.kind = c.WOY_OPTION_BOOL;
+    o.kind = c.HELI_OPTION_BOOL;
     o.default_value = @intFromBool(default);
     return o;
 }
@@ -104,7 +104,7 @@ pub fn intOption(key: [*:0]const u8, description: [*:0]const u8, default: c_int,
     var o = @import("std").mem.zeroes(Option);
     o.key = key;
     o.description = description;
-    o.kind = c.WOY_OPTION_INT;
+    o.kind = c.HELI_OPTION_INT;
     o.default_value = default;
     o.min = min;
     o.max = max;
@@ -116,7 +116,7 @@ pub fn selectOption(comptime key: [*:0]const u8, comptime description: [*:0]cons
     var o = @import("std").mem.zeroes(Option);
     o.key = key;
     o.description = description;
-    o.kind = c.WOY_OPTION_SELECT;
+    o.kind = c.HELI_OPTION_SELECT;
     o.default_value = default;
     o.choices = tags(choices);
     return o;
@@ -126,7 +126,7 @@ pub fn stringOption(key: [*:0]const u8, description: [*:0]const u8, default: [*:
     var o = @import("std").mem.zeroes(Option);
     o.key = key;
     o.description = description;
-    o.kind = c.WOY_OPTION_STRING;
+    o.kind = c.HELI_OPTION_STRING;
     o.default_string = default;
     return o;
 }

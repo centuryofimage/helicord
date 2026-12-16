@@ -13,7 +13,7 @@ pub const _start = {};
 
 const Text = [512]u8;
 
-/// woy_state in gui/setup.h.
+/// heli_state in gui/setup.h.
 const State = extern struct {
     discord: [64]u8,
     discord_supported: c_int,
@@ -66,7 +66,7 @@ fn report(message: *Text, s: *const setup.Setup, err: anyerror) c_int {
     return 0;
 }
 
-export fn woy_get_state(out: *State, message: *Text) c_int {
+export fn heli_get_state(out: *State, message: *Text) c_int {
     var call: Call = undefined;
     call.init();
     defer call.deinit();
@@ -100,7 +100,7 @@ export fn woy_get_state(out: *State, message: *Text) c_int {
 }
 
 /// 1 when it worked; for `check`, 2 when there's a newer version.
-export fn woy_run(action: Action, message: *Text) c_int {
+export fn heli_run(action: Action, message: *Text) c_int {
     var call: Call = undefined;
     call.init();
     defer call.deinit();

@@ -465,7 +465,7 @@ pub const Loop = struct {
         };
         // Our DLL, not the exe: a reloaded core registers the class again, and
         // with the same instance it would get the old one's procedure.
-        const class: WndClass = .{ .proc = &Proc.proc, .instance = self(), .name = L("WoycordUiThread") };
+        const class: WndClass = .{ .proc = &Proc.proc, .instance = self(), .name = L("HelicordUiThread") };
         _ = RegisterClassW(&class);
         const h = CreateWindowExW(0, class.name, null, 0, 0, 0, 0, 0, HWND_MESSAGE, 0, class.instance, 0);
         return if (h == 0) null else .{ .window = h };

@@ -7,10 +7,10 @@ const Io = std.Io;
 const Dir = std.Io.Dir;
 const Map = std.process.Environ.Map;
 
-pub const core_name = "libwoycord.so";
-pub const launcher_name = "woycord-launcher";
-pub const installer_names = [_][]const u8{ "woycord-install", "woycord-setup" };
-pub const shortcut_name = "woycord.desktop";
+pub const core_name = "libhelicord.so";
+pub const launcher_name = "helicord-launcher";
+pub const installer_names = [_][]const u8{ "helicord-install", "helicord-setup" };
+pub const shortcut_name = "helicord.desktop";
 pub const archive_ext = ".tar.gz";
 /// Where zig build leaves the core, from zig-out/bin.
 pub const built_core = "../lib/" ++ core_name;
@@ -23,15 +23,15 @@ pub fn places(gpa: Allocator, env: *const Map) !Places {
     const data = env.get("XDG_DATA_HOME") orelse
         try std.fs.path.join(gpa, &.{ env.get("HOME") orelse return error.NoHome, ".local/share" });
     return .{
-        .home = try std.fs.path.join(gpa, &.{ data, "woycord" }),
+        .home = try std.fs.path.join(gpa, &.{ data, "helicord" }),
         .start_menu = try std.fs.path.join(gpa, &.{ data, "applications" }),
     };
 }
 
-/// Why Woycord can't be in `path`, if it can't. LD_PRELOAD separates paths
+/// Why Helicord can't be in `path`, if it can't. LD_PRELOAD separates paths
 /// with both of these, and has no way to escape them.
 pub fn badHome(path: []const u8) ?[]const u8 {
-    return if (std.mem.findAny(u8, path, " :") != null) "has a space or a colon in its path, and Linux can't load Woycord from there" else null;
+    return if (std.mem.findAny(u8, path, " :") != null) "has a space or a colon in its path, and Linux can't load Helicord from there" else null;
 }
 
 /// Replacing a file that's running or loaded is fine: whoever has it open
@@ -53,7 +53,7 @@ pub fn writeShortcut(gpa: Allocator, io: Io, link: []const u8, target: []const u
     const text = try std.fmt.allocPrint(gpa,
         \\[Desktop Entry]
         \\Type=Application
-        \\Name=Woycord
+        \\Name=Helicord
         \\Comment={s}
         \\Exec={s}
         \\Icon=discord

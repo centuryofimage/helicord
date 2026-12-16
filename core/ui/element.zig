@@ -229,18 +229,18 @@ pub const Painter = struct {
 
 var svg_failed_logged = false;
 
-/// "woy:" and 16 hex digits of the source's hash, inline (20 of 23 bytes).
+/// "heli:" and 16 hex digits of the source's hash, inline (21 of 23 bytes).
 fn svgKey(source: []const u8) SharedString {
     var key: SharedString = .{ .bytes = @splat(0) };
-    const name = std.fmt.bufPrint(key.bytes[1..], "woy:{x:0>16}", .{std.hash.Wyhash.hash(0, source)}) catch unreachable;
+    const name = std.fmt.bufPrint(key.bytes[1..], "heli:{x:0>16}", .{std.hash.Wyhash.hash(0, source)}) catch unreachable;
     key.bytes[0] = @intCast(name.len);
     return key;
 }
 
 test "svg keys are inline SharedStrings" {
     const k = svgKey("<svg/>");
-    try std.testing.expectEqual(@as(u8, 20), k.bytes[0]);
-    try std.testing.expectEqualStrings("woy:", k.bytes[1..5]);
+    try std.testing.expectEqual(@as(u8, 21), k.bytes[0]);
+    try std.testing.expectEqualStrings("heli:", k.bytes[1..6]);
 }
 
 /// A box of one color.

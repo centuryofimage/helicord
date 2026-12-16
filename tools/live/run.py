@@ -11,7 +11,7 @@ hands off to the running one and exits.
 Messages the script sends are printed one per line. The process is left as it
 was when we detach: frida removes its hooks.
 
-This is a development tool only. Woycord itself never ships frida scripts; the
+This is a development tool only. Helicord itself never ships frida scripts; the
 core does its hooking from the injected DLL.
 """
 

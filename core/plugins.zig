@@ -1,8 +1,8 @@
 //! Plugins: the ones built into the core (plugins/<id>/plugin.zig, found by
-//! build.zig) and DLLs in the plugins folder beside woycord.dll. Both are
-//! written against api/woycord.h and get the same `WoyApi` table.
+//! build.zig) and DLLs in the plugins folder beside helicord.dll. Both are
+//! written against api/helicord.h and get the same `HeliApi` table.
 //!
-//! What a plugin adds to the UI goes through the watcher, so the Woycord
+//! What a plugin adds to the UI goes through the watcher, so the Helicord
 //! page's toggle for a plugin turns its rules on and off. An element a plugin
 //! adds is a template: each place it shows gets an instance of its own, with
 //! its own bounds, key and hitbox.
@@ -11,7 +11,7 @@
 
 const std = @import("std");
 const os = @import("os");
-const h = @import("woycord_h");
+const h = @import("helicord_h");
 const watch = @import("watch.zig");
 const element = @import("ui/element.zig");
 const input = @import("ui/input.zig");
@@ -37,9 +37,9 @@ pub const Plugin = struct {
     first: usize,
     count: usize = 0,
     tags: [*c]const [*c]const u8 = null,
-    options: [*c]const h.WoyOption = null,
+    options: [*c]const h.HeliOption = null,
     /// What it exports; null for the core's own features.
-    raw: ?*const h.WoyPlugin = null,
+    raw: ?*const h.HeliPlugin = null,
     on: bool = true,
     /// Where its elements go, for `redraw`.
     seen: views.Seen = .{},
@@ -65,7 +65,7 @@ pub const Plugin = struct {
         for (self.rules()) |*r| r.enabled = self.on;
     }
 
-    /// Turn it on or off, and remember that. From the Woycord page.
+    /// Turn it on or off, and remember that. From the Helicord page.
     pub fn set(self: *Plugin, on_ui: Ui, on: bool) void {
         if (self.failed or self.on == on) return;
         self.apply(on);
@@ -78,30 +78,30 @@ pub const Plugin = struct {
         }
     }
 
-    pub fn int(self: Plugin, on_ui: Ui, o: h.WoyOption) c_int {
+    pub fn int(self: Plugin, on_ui: Ui, o: h.HeliOption) c_int {
         const key = std.mem.span(o.key);
         const v: i64 = switch (o.kind) {
-            h.WOY_OPTION_BOOL => @intFromBool(config.getBool(on_ui, self.name, key) orelse return o.default_value),
+            h.HELI_OPTION_BOOL => @intFromBool(config.getBool(on_ui, self.name, key) orelse return o.default_value),
             else => config.getInt(on_ui, self.name, key) orelse return o.default_value,
         };
         return switch (o.kind) {
-            h.WOY_OPTION_INT => @intCast(std.math.clamp(v, o.min, o.max)),
+            h.HELI_OPTION_INT => @intCast(std.math.clamp(v, o.min, o.max)),
             // A choice that a newer version dropped falls back to the default.
-            h.WOY_OPTION_SELECT => if (v >= 0 and v < choiceCount(o)) @intCast(v) else o.default_value,
+            h.HELI_OPTION_SELECT => if (v >= 0 and v < choiceCount(o)) @intCast(v) else o.default_value,
             else => @intCast(v),
         };
     }
 
-    pub fn string(self: Plugin, on_ui: Ui, o: h.WoyOption) []const u8 {
+    pub fn string(self: Plugin, on_ui: Ui, o: h.HeliOption) []const u8 {
         return config.getString(on_ui, self.name, std.mem.span(o.key)) orelse if (o.default_string) |d| std.mem.span(d) else "";
     }
 
-    pub fn setOption(self: Plugin, on_ui: Ui, o: h.WoyOption, value: std.json.Value) void {
+    pub fn setOption(self: Plugin, on_ui: Ui, o: h.HeliOption, value: std.json.Value) void {
         config.set(on_ui, self.name, std.mem.span(o.key), value);
     }
 };
 
-pub fn choiceCount(o: h.WoyOption) usize {
+pub fn choiceCount(o: h.HeliOption) usize {
     var n: usize = 0;
     if (o.choices != null) while (o.choices[n] != null) : (n += 1) {};
     return n;
@@ -139,10 +139,10 @@ var calling: ?usize = null;
 /// The same on a worker thread, for log lines.
 threadlocal var editing: ?usize = null;
 
-fn startPlugin(on_ui: Ui, p: *const h.WoyPlugin, from: []const u8) void {
+fn startPlugin(on_ui: Ui, p: *const h.HeliPlugin, from: []const u8) void {
     const name = std.mem.span(p.name orelse return);
-    if (p.api_version != h.WOYCORD_API_VERSION) {
-        log.info("plugins: {s} ({s}) is for API {d}, the core has {d}; not loaded", .{ name, from, p.api_version, h.WOYCORD_API_VERSION });
+    if (p.api_version != h.HELICORD_API_VERSION) {
+        log.info("plugins: {s} ({s}) is for API {d}, the core has {d}; not loaded", .{ name, from, p.api_version, h.HELICORD_API_VERSION });
         return;
     }
     const i = begin(name, if (p.description) |d| std.mem.span(d) else "") orelse return;
@@ -165,7 +165,7 @@ fn startPlugin(on_ui: Ui, p: *const h.WoyPlugin, from: []const u8) void {
 
 var author_text: [128][96]u8 = undefined;
 
-fn joinAuthors(i: usize, authors: [*c]const h.WoyAuthor) []const u8 {
+fn joinAuthors(i: usize, authors: [*c]const h.HeliAuthor) []const u8 {
     const buf = &author_text[i];
     var w: std.Io.Writer = .fixed(buf);
     if (authors != null) {
@@ -224,7 +224,7 @@ pub fn editEvent(name: []const u8, json: []u8) void {
 
 pub fn deliverEvent(on_ui: Ui, e: *const events.Event) void {
     if (std.mem.eql(u8, e.name, "READY_SUPPLEMENTAL")) user_settings.forgetOwnId(on_ui);
-    const ev: h.WoyEvent = .{ .name = e.name.ptr, .json = e.json.ptr, .json_len = e.json.len, .sequence = e.sequence };
+    const ev: h.HeliEvent = .{ .name = e.name.ptr, .json = e.json.ptr, .json_len = e.json.len, .sequence = e.sequence };
     for (list[0..count], 0..) |*p, i| {
         if (!takesEvents(p) or !asksFor(p, e.name)) continue;
         calling = i;
@@ -264,14 +264,14 @@ pub fn editMessage(text: []u8) usize {
 
 /// What plugins get. Every function in the header is in one of the two structs
 /// below; one that's in neither doesn't compile.
-const api: h.WoyApi = blk: {
-    var t: h.WoyApi = .{ .version = h.WOYCORD_API_VERSION, .size = @sizeOf(h.WoyApi) };
-    for (@typeInfo(h.WoyApi).@"struct".field_names) |name| {
+const api: h.HeliApi = blk: {
+    var t: h.HeliApi = .{ .version = h.HELICORD_API_VERSION, .size = @sizeOf(h.HeliApi) };
+    for (@typeInfo(h.HeliApi).@"struct".field_names) |name| {
         if (@hasDecl(on_ui_thread, name)) {
             @field(t, name) = checked(name);
         } else if (@hasDecl(on_any_thread, name)) {
             @field(t, name) = &@field(on_any_thread, name);
-        } else if (@typeInfo(@FieldType(h.WoyApi, name)) == .optional) {
+        } else if (@typeInfo(@FieldType(h.HeliApi, name)) == .optional) {
             @compileError("api->" ++ name ++ ": put it in on_ui_thread or on_any_thread");
         }
     }
@@ -319,9 +319,9 @@ const refusal = struct {
 
 /// The C function for `on_ui_thread.<name>`: from any other thread it logs
 /// that and does nothing.
-fn checked(comptime name: []const u8) @FieldType(h.WoyApi, name) {
+fn checked(comptime name: []const u8) @FieldType(h.HeliApi, name) {
     const f = @field(on_ui_thread, name);
-    const info = @typeInfo(@typeInfo(@typeInfo(@FieldType(h.WoyApi, name)).optional.child).pointer.child).@"fn";
+    const info = @typeInfo(@typeInfo(@typeInfo(@FieldType(h.HeliApi, name)).optional.child).pointer.child).@"fn";
     const R = info.return_type.?;
     const other: R = if (@hasDecl(refusal, name)) @field(refusal, name) else std.mem.zeroes(R);
     const P = info.param_types;
@@ -401,18 +401,18 @@ test "plugins can only use the API on the UI thread" {
     try std.testing.expect(api.now_ms.?() > 0);
 }
 
-fn elementKey(_: Ui, e: ?*h.WoyElement) u64 {
+fn elementKey(_: Ui, e: ?*h.HeliElement) u64 {
     const el: *Instance = @ptrCast(@alignCast(e orelse return 0));
     return el.key;
 }
 
-fn elementSize(_: Ui, e: ?*h.WoyElement, w: [*c]f32, hh: [*c]f32) void {
+fn elementSize(_: Ui, e: ?*h.HeliElement, w: [*c]f32, hh: [*c]f32) void {
     const el: *Instance = @ptrCast(@alignCast(e orelse return));
     w.* = el.base.bounds.w;
     hh.* = el.base.bounds.h;
 }
 
-fn textStyled(_: Ui, d: ?*h.WoyDraw, x: f32, y: f32, s: [*c]const u8, c: h.WoyColor, size: f32, weight: f32) void {
+fn textStyled(_: Ui, d: ?*h.HeliDraw, x: f32, y: f32, s: [*c]const u8, c: h.HeliColor, size: f32, weight: f32) void {
     ui_text.face(size, weight).draw(painter(d), x, y, std.mem.span(s), color(c));
 }
 
@@ -420,7 +420,7 @@ fn textWidth(_: Ui, s: [*c]const u8, size: f32, weight: f32) f32 {
     return ui_text.face(size, weight).width(std.mem.span(s));
 }
 
-fn findOption(key: [*c]const u8) ?struct { p: *Plugin, o: h.WoyOption } {
+fn findOption(key: [*c]const u8) ?struct { p: *Plugin, o: h.HeliOption } {
     const p = &list[calling orelse return null];
     for (0..p.optionCount()) |i| {
         const o = p.options[i];
@@ -437,8 +437,8 @@ fn optionInt(on_ui: Ui, key: [*c]const u8) c_int {
 fn setOptionInt(on_ui: Ui, key: [*c]const u8, value: c_int) void {
     const f = findOption(key) orelse return;
     switch (f.o.kind) {
-        h.WOY_OPTION_BOOL => f.p.setOption(on_ui, f.o, .{ .bool = value != 0 }),
-        h.WOY_OPTION_INT, h.WOY_OPTION_SELECT => f.p.setOption(on_ui, f.o, .{ .integer = value }),
+        h.HELI_OPTION_BOOL => f.p.setOption(on_ui, f.o, .{ .bool = value != 0 }),
+        h.HELI_OPTION_INT, h.HELI_OPTION_SELECT => f.p.setOption(on_ui, f.o, .{ .integer = value }),
         else => {},
     }
 }
@@ -459,7 +459,7 @@ fn optionString(on_ui: Ui, key: [*c]const u8) [*c]const u8 {
     return buf;
 }
 
-const TimerFn = *const fn (user: ?*anyopaque, a: [*c]const h.WoyApi) callconv(.c) void;
+const TimerFn = *const fn (user: ?*anyopaque, a: [*c]const h.HeliApi) callconv(.c) void;
 const Pending = struct { f: ?TimerFn = null, plugin: usize = 0 };
 var pending: [64]Pending = @splat(.{});
 
@@ -504,22 +504,22 @@ fn dmUser(on_ui: Ui, channel: u64) u64 {
     return watch.dmUser(on_ui, channel) orelse 0;
 }
 
-fn apiSvg(_: Ui, d: ?*h.WoyDraw, x: f32, y: f32, w: f32, hh: f32, source: [*c]const u8, c: h.WoyColor) void {
+fn apiSvg(_: Ui, d: ?*h.HeliDraw, x: f32, y: f32, w: f32, hh: f32, source: [*c]const u8, c: h.HeliColor) void {
     painter(d).svg(x, y, w, hh, std.mem.span(source), color(c));
 }
 
-fn themeColor(which: h.WoyThemeColor) callconv(.c) h.WoyColor {
+fn themeColor(which: h.HeliThemeColor) callconv(.c) h.HeliColor {
     return switch (which) {
-        h.WOY_COLOR_ICON => theme.icon,
-        h.WOY_COLOR_ICON_HOVER => theme.icon_hover,
-        h.WOY_COLOR_DANGER => theme.danger,
-        h.WOY_COLOR_HOVER_BG => theme.hover_bg,
-        h.WOY_COLOR_TEXT => theme.text,
-        h.WOY_COLOR_TEXT_MUTED => theme.text_muted,
-        h.WOY_COLOR_ONLINE => theme.online,
-        h.WOY_COLOR_IDLE => theme.idle,
-        h.WOY_COLOR_DND => theme.dnd,
-        h.WOY_COLOR_OFFLINE => theme.offline,
+        h.HELI_COLOR_ICON => theme.icon,
+        h.HELI_COLOR_ICON_HOVER => theme.icon_hover,
+        h.HELI_COLOR_DANGER => theme.danger,
+        h.HELI_COLOR_HOVER_BG => theme.hover_bg,
+        h.HELI_COLOR_TEXT => theme.text,
+        h.HELI_COLOR_TEXT_MUTED => theme.text_muted,
+        h.HELI_COLOR_ONLINE => theme.online,
+        h.HELI_COLOR_IDLE => theme.idle,
+        h.HELI_COLOR_DND => theme.dnd,
+        h.HELI_COLOR_OFFLINE => theme.offline,
         else => 0xff00ffff,
     };
 }
@@ -530,19 +530,19 @@ fn apiLog(message: [*c]const u8) callconv(.c) void {
     log.info("{s}: {s}", .{ who, std.mem.span(message) });
 }
 
-fn color(c: h.WoyColor) element.Hsla {
+fn color(c: h.HeliColor) element.Hsla {
     return theme.hsla(c);
 }
 
-fn painter(d: ?*h.WoyDraw) *element.Painter {
+fn painter(d: ?*h.HeliDraw) *element.Painter {
     return @ptrCast(@alignCast(d.?));
 }
 
-fn apiRect(_: Ui, d: ?*h.WoyDraw, x: f32, y: f32, w: f32, hh: f32, c: h.WoyColor, radius: f32) void {
+fn apiRect(_: Ui, d: ?*h.HeliDraw, x: f32, y: f32, w: f32, hh: f32, c: h.HeliColor, radius: f32) void {
     painter(d).rect(x, y, w, hh, color(c), radius);
 }
 
-fn apiText(_: Ui, d: ?*h.WoyDraw, x: f32, y: f32, s: [*c]const u8, c: h.WoyColor) void {
+fn apiText(_: Ui, d: ?*h.HeliDraw, x: f32, y: f32, s: [*c]const u8, c: h.HeliColor) void {
     ui_text.body.draw(painter(d), x, y, std.mem.span(s), color(c));
 }
 
@@ -565,7 +565,7 @@ fn apiRedraw(on_ui: Ui) void {
 
 /// What a plugin passed to add_element.
 const Template = struct {
-    desc: h.WoyElementDesc,
+    desc: h.HeliElementDesc,
     plugin: usize,
     /// Whether where it first showed up is in the log.
     placed: bool = false,
@@ -643,7 +643,7 @@ fn makeInstance(_: Ui, ctx: usize, key: u64) ?element.AnyElement {
     return element.any(Instance, el);
 }
 
-fn addElement(on_ui: Ui, where: [*c]const u8, desc: [*c]const h.WoyElementDesc) ?*h.WoyElement {
+fn addElement(on_ui: Ui, where: [*c]const u8, desc: [*c]const h.HeliElementDesc) ?*h.HeliElement {
     const plugin = calling orelse return null;
     if (template_count == templates.len or desc == null) return null;
     const t = &templates[template_count];
@@ -673,7 +673,7 @@ fn addElement(on_ui: Ui, where: [*c]const u8, desc: [*c]const h.WoyElementDesc) 
     return @ptrCast(t);
 }
 
-fn apiHovered(_: Ui, e: ?*h.WoyElement) c_int {
+fn apiHovered(_: Ui, e: ?*h.HeliElement) c_int {
     const el: *Instance = @ptrCast(@alignCast(e orelse return 0));
     return @intFromBool(el.hitbox != 0 and input.hovered(el.hitbox));
 }
@@ -693,7 +693,7 @@ const Target = struct {
 
 var over: ?Target = null;
 
-var tip: h.WoyTooltip = undefined;
+var tip: h.HeliTooltip = undefined;
 /// A hash of the tooltip last seen by `mouse`: a new one needs a redraw.
 var tip_seen: u64 = 0;
 
@@ -769,8 +769,8 @@ fn loadLibrary(on_ui: Ui, name: []const u8) void {
         log.info("plugins: could not load {s}", .{name});
         return;
     };
-    const entry: *const fn () callconv(.c) [*c]const h.WoyPlugin = @ptrCast(library.symbol("woycord_plugin") orelse {
-        log.info("plugins: {s} has no woycord_plugin export", .{name});
+    const entry: *const fn () callconv(.c) [*c]const h.HeliPlugin = @ptrCast(library.symbol("helicord_plugin") orelse {
+        log.info("plugins: {s} has no helicord_plugin export", .{name});
         return;
     });
     const p = entry() orelse return;
@@ -781,7 +781,7 @@ test "bundled plugins carry their metadata" {
     const bundled = @import("bundled_plugins").list;
     try std.testing.expect(bundled.len > 0);
     for (bundled) |b| {
-        try std.testing.expectEqual(@as(u32, h.WOYCORD_API_VERSION), b.plugin.api_version);
+        try std.testing.expectEqual(@as(u32, h.HELICORD_API_VERSION), b.plugin.api_version);
         try std.testing.expect(b.plugin.name != null and b.plugin.description != null);
         try std.testing.expect(b.plugin.authors != null and b.plugin.authors[0].name != null);
     }

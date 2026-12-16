@@ -6,7 +6,7 @@
     uv run tools/workspace.py                 what's here and what's missing
     uv run tools/workspace.py setup PART...   get it; `setup all` for everything
 
-Building and testing Woycord needs none of it, only Zig and Visual Studio 2022 Build Tools:
+Building and testing Helicord needs none of it, only Zig and Visual Studio 2022 Build Tools:
 `zig build` fetches frida-gum by itself.
 """
 
@@ -106,7 +106,7 @@ def get_rust():
 
 
 PARTS = {
-    "zig": ("build and test Woycord", has_zig, get_zig),
+    "zig": ("build and test Helicord", has_zig, get_zig),
     "discord": ("make build files for new versions", has_discord, get_discord),
     "refs": ("port plugins, read GPUI", has_refs, get_refs),
     "wx": ("the installer window and releases (Visual Studio 2022)", has_wx, get_wx),

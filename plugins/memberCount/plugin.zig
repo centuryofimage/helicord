@@ -6,7 +6,7 @@
 //
 // Copyright (c) 2022 Vendicated and contributors
 // Original authors: V, Commandtechno, Apexo
-// Woycord port: bep
+// Helicord port: bep
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -21,19 +21,19 @@
 // Not ported yet: the counts in the server tooltip.
 
 const std = @import("std");
-const woy = @import("woycord");
+const heli = @import("helicord");
 const devs = @import("devs");
 
-pub const plugin: woy.Plugin = .{
-    .api_version = woy.api_version,
+pub const plugin: heli.Plugin = .{
+    .api_version = heli.api_version,
     .name = "MemberCount",
     .description = "Shows the number of online members, total members, and users in voice channels on the server, above the member list.",
-    .authors = woy.authors(&.{ devs.Ven, devs.Commandtechno, devs.Apexo, devs.bep }),
-    .tags = woy.tags(&.{ "Servers", "Utility" }),
-    .options = woy.options(&.{
-        woy.boolOption("voiceActivity", "Show voice activity with the member count", true),
+    .authors = heli.authors(&.{ devs.Ven, devs.Commandtechno, devs.Apexo, devs.bep }),
+    .tags = heli.tags(&.{ "Servers", "Utility" }),
+    .options = heli.options(&.{
+        heli.boolOption("voiceActivity", "Show voice activity with the member count", true),
     }),
-    .events = woy.events(&.{ "GUILD_MEMBER_LIST_UPDATE", "READY_SUPPLEMENTAL", "VOICE_STATE_UPDATE", "PASSIVE_UPDATE_V2" }),
+    .events = heli.events(&.{ "GUILD_MEMBER_LIST_UPDATE", "READY_SUPPLEMENTAL", "VOICE_STATE_UPDATE", "PASSIVE_UPDATE_V2" }),
     .event = &event,
     // Voice states only come in full once, at login.
     .events_when_off = 1,
@@ -51,8 +51,8 @@ var voice: std.AutoHashMapUnmanaged([2]u64, void) = .empty;
 
 const VoiceState = struct { user_id: []const u8, channel_id: ?[]const u8 = null, guild_id: ?[]const u8 = null };
 
-fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn event(raw: heli.ApiPtr, e: [*c]const heli.Event) callconv(.c) void {
+    const api = heli.Api.of(raw);
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     const changed = handle(arena.allocator(), e) catch return;
@@ -60,42 +60,42 @@ fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
 }
 
 /// Returns the server whose numbers changed, or 0.
-fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !u64 {
-    if (woy.isEvent(e, "GUILD_MEMBER_LIST_UPDATE")) {
+fn handle(arena: std.mem.Allocator, e: [*c]const heli.Event) !u64 {
+    if (heli.isEvent(e, "GUILD_MEMBER_LIST_UPDATE")) {
         const List = struct { guild_id: []const u8, member_count: u32, groups: []const struct { id: []const u8, count: u32 } };
-        const list = woy.payload(List, arena, e) orelse return 0;
+        const list = heli.payload(List, arena, e) orelse return 0;
         // The list's own groups, so it's who can see this channel, as in Vencord.
         var online: u32 = 0;
         for (list.groups) |g| if (!std.mem.eql(u8, g.id, "offline")) {
             online += g.count;
         };
-        const guild = woy.id(list.guild_id);
+        const guild = heli.id(list.guild_id);
         try counts.put(gpa, guild, .{ .online = online, .total = list.member_count });
         return guild;
     }
-    if (woy.isEvent(e, "VOICE_STATE_UPDATE")) {
-        const s = woy.payload(VoiceState, arena, e) orelse return 0;
-        const guild = woy.id(s.guild_id orelse return 0);
+    if (heli.isEvent(e, "VOICE_STATE_UPDATE")) {
+        const s = heli.payload(VoiceState, arena, e) orelse return 0;
+        const guild = heli.id(s.guild_id orelse return 0);
         try setVoice(guild, s);
         return guild;
     }
-    if (woy.isEvent(e, "PASSIVE_UPDATE_V2")) {
+    if (heli.isEvent(e, "PASSIVE_UPDATE_V2")) {
         const Passive = struct { guild_id: []const u8, updated_voice_states: []const VoiceState = &.{}, removed_voice_states: []const []const u8 = &.{} };
-        const p = woy.payload(Passive, arena, e) orelse return 0;
-        const guild = woy.id(p.guild_id);
+        const p = heli.payload(Passive, arena, e) orelse return 0;
+        const guild = heli.id(p.guild_id);
         for (p.updated_voice_states) |s| try setVoice(guild, s);
-        for (p.removed_voice_states) |user| _ = voice.remove(.{ guild, woy.id(user) });
+        for (p.removed_voice_states) |user| _ = voice.remove(.{ guild, heli.id(user) });
         return guild;
     }
     const Ready = struct { guilds: []const struct { id: []const u8, voice_states: []const VoiceState = &.{} } };
-    const r = woy.payload(Ready, arena, e) orelse return 0;
+    const r = heli.payload(Ready, arena, e) orelse return 0;
     voice.clearRetainingCapacity();
-    for (r.guilds) |g| for (g.voice_states) |s| try setVoice(woy.id(g.id), s);
+    for (r.guilds) |g| for (g.voice_states) |s| try setVoice(heli.id(g.id), s);
     return 0;
 }
 
 fn setVoice(guild: u64, s: VoiceState) !void {
-    const key = .{ guild, woy.id(s.user_id) };
+    const key = .{ guild, heli.id(s.user_id) };
     if (s.channel_id != null) try voice.put(gpa, key, {}) else _ = voice.remove(key);
 }
 
@@ -114,8 +114,8 @@ const voice_icon = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 3
 const width = 264;
 const height = 34;
 
-fn measure(_: ?*anyopaque, raw: woy.ApiPtr, _: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
-    if (!counts.contains(woy.Api.of(raw).currentGuild())) return 0;
+fn measure(_: ?*anyopaque, raw: heli.ApiPtr, _: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
+    if (!counts.contains(heli.Api.of(raw).currentGuild())) return 0;
     w.* = width;
     h.* = height;
     return 1;
@@ -124,7 +124,7 @@ fn measure(_: ?*anyopaque, raw: woy.ApiPtr, _: u64, w: [*c]f32, h: [*c]f32) call
 const Part = struct { kind: enum { online, total, voice }, n: u32, buf: [24]u8 = undefined, text: [*:0]const u8 = "", x: f32 = 0, w: f32 = 0 };
 
 /// The counts shown and where, for drawing and for the tooltips.
-fn arrange(api: woy.Api, parts: *[3]Part) []Part {
+fn arrange(api: heli.Api, parts: *[3]Part) []Part {
     const guild = api.currentGuild();
     const c = counts.get(guild) orelse return &.{};
     const in_voice = if (api.optionBool("voiceActivity")) inVoice(guild) else 0;
@@ -145,8 +145,8 @@ fn arrange(api: woy.Api, parts: *[3]Part) []Part {
     return shown;
 }
 
-fn draw(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn draw(_: ?*anyopaque, raw: heli.ApiPtr, _: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
+    const api = heli.Api.of(raw);
     var parts: [3]Part = undefined;
     for (arrange(api, &parts)) |p| {
         const muted = api.themeColor(.text_muted);
@@ -160,16 +160,16 @@ fn draw(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, d: ?*woy.Draw) callco
     }
 }
 
-fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, tip: [*c]woy.Tooltip) callconv(.c) c_int {
+fn tooltip(_: ?*anyopaque, raw: heli.ApiPtr, _: ?*heli.Element, tip: [*c]heli.Tooltip) callconv(.c) c_int {
     var parts: [3]Part = undefined;
-    for (arrange(woy.Api.of(raw), &parts)) |p| {
+    for (arrange(heli.Api.of(raw), &parts)) |p| {
         if (tip[0].x < p.x or tip[0].x >= p.x + p.w) continue;
         tip[0].about_x = p.x;
         tip[0].about_w = p.w;
         switch (p.kind) {
-            .online => woy.setTooltip(tip, "{s} online in this channel", .{p.text}),
-            .total => woy.setTooltip(tip, "{s} total server members", .{p.text}),
-            .voice => woy.setTooltip(tip, "{s} members in voice", .{p.text}),
+            .online => heli.setTooltip(tip, "{s} online in this channel", .{p.text}),
+            .total => heli.setTooltip(tip, "{s} total server members", .{p.text}),
+            .voice => heli.setTooltip(tip, "{s} members in voice", .{p.text}),
         }
         return 1;
     }
@@ -193,12 +193,12 @@ fn grouped(buf: *[24]u8, n: u32) [*:0]const u8 {
     return @ptrCast(buf);
 }
 
-fn start(raw: woy.ApiPtr) callconv(.c) c_int {
-    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip };
-    return if (woy.Api.of(raw).addElement("member_list", &desc) != null) 0 else 1;
+fn start(raw: heli.ApiPtr) callconv(.c) c_int {
+    const desc: heli.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip };
+    return if (heli.Api.of(raw).addElement("member_list", &desc) != null) 0 else 1;
 }
 
-fn testEvent(name: [*:0]const u8, json: [:0]const u8) woy.Event {
+fn testEvent(name: [*:0]const u8, json: [:0]const u8) heli.Event {
     return .{ .name = name, .json = json.ptr, .json_len = json.len, .sequence = 1 };
 }
 

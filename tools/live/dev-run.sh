@@ -8,5 +8,5 @@ zig build || exit 1
 pwsh -NoProfile -Command 'Get-Process Discord -ErrorAction Ignore | Where-Object Path -like "*\Discord\phoenix-*" | Stop-Process -Force' </dev/null
 sleep 3
 # A named home, so it leaves the Start menu alone.
-WOYCORD_HOME="$APPDATA\\woycord" zig-out/bin/woycord-install.exe install >/dev/null || exit 1
-WOYCORD_DEV=1 exec "$APPDATA/woycord/woycord-launcher.exe" > local/dumps/dev-run.log 2>&1
+HELICORD_HOME="$APPDATA\\helicord" zig-out/bin/helicord-install.exe install >/dev/null || exit 1
+HELICORD_DEV=1 exec "$APPDATA/helicord/helicord-launcher.exe" > local/dumps/dev-run.log 2>&1

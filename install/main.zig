@@ -1,4 +1,4 @@
-//! woycord-install: the command line over setup.zig. woycord-setup
+//! helicord-install: the command line over setup.zig. helicord-setup
 //! (install/gui) is the same thing with a window.
 
 const std = @import("std");
@@ -6,23 +6,23 @@ const setup = @import("setup.zig");
 const Io = std.Io;
 
 const usage =
-    \\usage: woycord-install <command> [options]
+    \\usage: helicord-install <command> [options]
     \\
     \\  status       what's installed, and whether this Discord build is supported
-    \\  install      install Woycord, or replace the installed version
+    \\  install      install Helicord, or replace the installed version
     \\  uninstall    remove it; settings, logs and plugins stay
     \\  check        see whether there's a newer version
     \\  update       download and install it
     \\
     \\  --purge              uninstall: remove settings, logs and plugins too
     \\  --from <url|path>    check, update: the release's .json file
-    \\  --home <dir>         where Woycord goes (%APPDATA%\woycord, ~/.local/share/woycord)
+    \\  --home <dir>         where Helicord goes (%APPDATA%\helicord, ~/.local/share/helicord)
     \\  --payload <dir>      the release folder (where this exe is)
     \\  --start-menu <dir>   where the shortcut goes
     \\  --discord <dir>      where Discord is (%LOCALAPPDATA%\Discord; searched for on Linux)
     \\
-    \\WOYCORD_HOME, WOYCORD_PAYLOAD, WOYCORD_START_MENU, WOYCORD_DISCORD and
-    \\WOYCORD_UPDATE_URL do the same. With another home, the shortcut is only
+    \\HELICORD_HOME, HELICORD_PAYLOAD, HELICORD_START_MENU, HELICORD_DISCORD and
+    \\HELICORD_UPDATE_URL do the same. With another home, the shortcut is only
     \\made if its folder is given too.
     \\
 ;
@@ -50,11 +50,11 @@ fn run(gpa: std.mem.Allocator, io: Io, env: *std.process.Environ.Map, args: []co
 
     // An option is the same as its variable, so the rules are in one place.
     const options = [_]struct { []const u8, []const u8 }{
-        .{ "--from", "WOYCORD_UPDATE_URL" },
-        .{ "--home", "WOYCORD_HOME" },
-        .{ "--payload", "WOYCORD_PAYLOAD" },
-        .{ "--start-menu", "WOYCORD_START_MENU" },
-        .{ "--discord", "WOYCORD_DISCORD" },
+        .{ "--from", "HELICORD_UPDATE_URL" },
+        .{ "--home", "HELICORD_HOME" },
+        .{ "--payload", "HELICORD_PAYLOAD" },
+        .{ "--start-menu", "HELICORD_START_MENU" },
+        .{ "--discord", "HELICORD_DISCORD" },
     };
     var purge = false;
     var i: usize = 2;
@@ -97,7 +97,7 @@ fn run(gpa: std.mem.Allocator, io: Io, env: *std.process.Environ.Map, args: []co
         if (st.phoenix.len == 0)
             try out.print("{s}\n", .{try s.notFound()})
         else if (!st.phoenix[0].supported)
-            try out.print("Discord {s} isn't supported yet, so it will start without Woycord.\n", .{st.phoenix[0].version});
+            try out.print("Discord {s} isn't supported yet, so it will start without Helicord.\n", .{st.phoenix[0].version});
     }
     return code;
 }

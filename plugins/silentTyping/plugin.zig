@@ -5,7 +5,7 @@
 //
 // Copyright (c) 2022 Vendicated and contributors
 // Original authors: V, rini, Im_Banana
-// Woycord port: bep
+// Helicord port: bep
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -21,32 +21,32 @@
 // /silenttype command.
 
 const std = @import("std");
-const woy = @import("woycord");
+const heli = @import("helicord");
 const devs = @import("devs");
 
-pub const plugin: woy.Plugin = .{
-    .api_version = woy.api_version,
+pub const plugin: heli.Plugin = .{
+    .api_version = heli.api_version,
     .name = "SilentTyping",
     .description = "Hide that you are typing",
-    .authors = woy.authors(&.{ devs.Ven, devs.Rini, devs.ImBanana, devs.bep }),
-    .tags = woy.tags(&.{ "Chat", "Privacy" }),
-    .options = woy.options(&.{
-        woy.boolOption("showIcon", "Show an icon for toggling the plugin", false),
-        woy.boolOption("isEnabled", "Toggle functionality", true),
-        woy.stringOption("showTypingIn", "Comma-separated list of channel IDs to always show typing in", ""),
+    .authors = heli.authors(&.{ devs.Ven, devs.Rini, devs.ImBanana, devs.bep }),
+    .tags = heli.tags(&.{ "Chat", "Privacy" }),
+    .options = heli.options(&.{
+        heli.boolOption("showIcon", "Show an icon for toggling the plugin", false),
+        heli.boolOption("isEnabled", "Toggle functionality", true),
+        heli.stringOption("showTypingIn", "Comma-separated list of channel IDs to always show typing in", ""),
     }),
     .typing = &typing,
     .start = &start,
 };
 
-fn typing(raw: woy.ApiPtr, channel: u64) callconv(.c) c_int {
-    const api = woy.Api.of(raw);
+fn typing(raw: heli.ApiPtr, channel: u64) callconv(.c) c_int {
+    const api = heli.Api.of(raw);
     return @intFromBool(api.optionBool("isEnabled") and !lists(api.optionString("showTypingIn"), channel));
 }
 
 fn lists(ids: []const u8, channel: u64) bool {
     var it = std.mem.tokenizeAny(u8, ids, ", ");
-    while (it.next()) |s| if (channel != 0 and woy.id(s) == channel) return true;
+    while (it.next()) |s| if (channel != 0 and heli.id(s) == channel) return true;
     return false;
 }
 
@@ -62,14 +62,14 @@ const slash = head ++ "<path d=\"m21.178 1.707 1.414 1.414L4.121 21.593l-1.414-1
 const size = 32;
 const icon_size = 24;
 
-fn measure(_: ?*anyopaque, raw: woy.ApiPtr, _: u64, width: [*c]f32, height: [*c]f32) callconv(.c) c_int {
+fn measure(_: ?*anyopaque, raw: heli.ApiPtr, _: u64, width: [*c]f32, height: [*c]f32) callconv(.c) c_int {
     width.* = size;
     height.* = size;
-    return @intFromBool(woy.Api.of(raw).optionBool("showIcon"));
+    return @intFromBool(heli.Api.of(raw).optionBool("showIcon"));
 }
 
-fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn draw(_: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
+    const api = heli.Api.of(raw);
     const hover = api.hovered(self);
     if (hover) api.rect(d, 0, 0, size, size, api.themeColor(.hover_bg), 8);
     const color = api.themeColor(if (hover) .icon_hover else .icon);
@@ -80,21 +80,21 @@ fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) cal
     } else api.svg(d, at, at, icon_size, icon_size, icon, color);
 }
 
-fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element, tip: [*c]woy.Tooltip) callconv(.c) c_int {
-    woy.setTooltip(tip, "{s} Silent Typing", .{if (woy.Api.of(raw).optionBool("isEnabled")) "Disable" else "Enable"});
+fn tooltip(_: ?*anyopaque, raw: heli.ApiPtr, _: ?*heli.Element, tip: [*c]heli.Tooltip) callconv(.c) c_int {
+    heli.setTooltip(tip, "{s} Silent Typing", .{if (heli.Api.of(raw).optionBool("isEnabled")) "Disable" else "Enable"});
     return 1;
 }
 
-fn click(_: ?*anyopaque, raw: woy.ApiPtr, _: ?*woy.Element) callconv(.c) void {
-    const api = woy.Api.of(raw);
+fn click(_: ?*anyopaque, raw: heli.ApiPtr, _: ?*heli.Element) callconv(.c) void {
+    const api = heli.Api.of(raw);
     api.setOptionBool("isEnabled", !api.optionBool("isEnabled"));
     api.redraw();
 }
 
-fn start(raw: woy.ApiPtr) callconv(.c) c_int {
-    const button: woy.ElementDesc = .{ .measure = &measure, .draw = &draw, .click = &click, .tooltip = &tooltip };
+fn start(raw: heli.ApiPtr) callconv(.c) c_int {
+    const button: heli.ElementDesc = .{ .measure = &measure, .draw = &draw, .click = &click, .tooltip = &tooltip };
     // Typing is hidden with or without the button.
-    if (woy.Api.of(raw).addElement("composer_buttons", &button) == null) woy.Api.of(raw).log("no place for the button");
+    if (heli.Api.of(raw).addElement("composer_buttons", &button) == null) heli.Api.of(raw).log("no place for the button");
     return 0;
 }
 

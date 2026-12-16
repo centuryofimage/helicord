@@ -2,10 +2,10 @@
 //! dev runs only (tools/live/reload.sh). Every restart is another login to
 //! Discord's gateway, and they add up while working on a plugin.
 //!
-//! The script copies the new library to `woycord-reload-<n>.dll` (or .so) beside
+//! The script copies the new library to `helicord-reload-<n>.dll` (or .so) beside
 //! this one and writes that name to `reload.txt`. Between two frames, on the
 //! UI thread, this core loads it, takes out its own hooks and patches, and
-//! calls the new one's `woycord_reload` with what can't be had a second time.
+//! calls the new one's `helicord_reload` with what can't be had a second time.
 //!
 //! The old library is never unloaded: GPUI can still hold elements of ours from
 //! the last frame, and a worker thread may be on its way out of a hook.
@@ -55,7 +55,7 @@ pub fn check(on_ui: thread.Ui) bool {
     files.remove(request_file);
     const name = std.mem.trim(u8, text, " \r\n");
     // Only our own copies, from our own folder.
-    if (!std.mem.startsWith(u8, name, "woycord-reload-") or !std.mem.endsWith(u8, name, os.library_suffix) or std.mem.indexOfAny(u8, name, "/\\:") != null) {
+    if (!std.mem.startsWith(u8, name, "helicord-reload-") or !std.mem.endsWith(u8, name, os.library_suffix) or std.mem.indexOfAny(u8, name, "/\\:") != null) {
         log.info("reload: {s} doesn't name a copy of the core", .{request_file});
         return false;
     }
@@ -64,8 +64,8 @@ pub fn check(on_ui: thread.Ui) bool {
         log.info("reload: could not load {s}", .{name});
         return false;
     };
-    const next: ReloadFn = @ptrCast(@alignCast(library.symbol("woycord_reload") orelse {
-        log.info("reload: {s} has no woycord_reload", .{name});
+    const next: ReloadFn = @ptrCast(@alignCast(library.symbol("helicord_reload") orelse {
+        log.info("reload: {s} has no helicord_reload", .{name});
         library.close();
         return false;
     }));
@@ -82,7 +82,7 @@ pub fn check(on_ui: thread.Ui) bool {
         .events = past.ptr,
         .event_count = past.len,
     });
-    if (rc != 0) log.info("reload: the new core failed ({d}); woycord is off until Discord restarts", .{rc});
+    if (rc != 0) log.info("reload: the new core failed ({d}); helicord is off until Discord restarts", .{rc});
     events.forgetPast(on_ui);
     return true;
 }

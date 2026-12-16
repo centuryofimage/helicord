@@ -1,4 +1,4 @@
-//! woycord-launcher: starts Discord Phoenix with woycord loaded.
+//! helicord-launcher: starts Discord Phoenix with helicord loaded.
 //!
 //! Point a shortcut at this exe instead of Discord's. It finds Discord,
 //! compares its identity (build_id.zig) with the build files, and on a match
@@ -7,10 +7,10 @@
 //! because no build file matches. Arguments are passed through, and what
 //! happened goes to launcher.log next to this exe.
 //!
-//! With WOYCORD_WAIT_PID set, it first waits for that process to exit: the
+//! With HELICORD_WAIT_PID set, it first waits for that process to exit: the
 //! core's "Restart Discord" button starts the launcher that way.
 //!
-//! Dev mode: with WOYCORD_DEV set, Discord shares this process's stdout and
+//! Dev mode: with HELICORD_DEV set, Discord shares this process's stdout and
 //! stderr (Rust panics, and the core's log lines), the launcher's own log
 //! lines go to stderr too, and it waits for Discord to exit and reports how.
 //! Discord's own logging takes DISCORD_DESKTOP_LOG (a filter like RUST_LOG)
@@ -33,7 +33,7 @@ const Dir = std.Io.Dir;
 const platform = switch (builtin.os.tag) {
     .windows => @import("windows.zig"),
     .linux => @import("linux.zig"),
-    else => @compileError("woycord-launcher: not ported to this system"),
+    else => @compileError("helicord-launcher: not ported to this system"),
 };
 
 pub const Discord = struct {
@@ -63,15 +63,15 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     log_io = io;
 
-    dev = init.environ_map.get("WOYCORD_DEV") != null;
+    dev = init.environ_map.get("HELICORD_DEV") != null;
     const here = try std.process.executableDirPathAlloc(io, gpa);
     openLog(io, gpa, here) catch {};
     defer if (log_file) |f| f.close(io);
 
-    // "Restart Discord" on the Woycord page starts us and then exits.
-    if (init.environ_map.get("WOYCORD_WAIT_PID")) |pid| {
+    // "Restart Discord" on the Helicord page starts us and then exits.
+    if (init.environ_map.get("HELICORD_WAIT_PID")) |pid| {
         if (std.fmt.parseInt(u32, pid, 10)) |n| platform.waitForPid(io, n) else |_| {}
-        _ = init.environ_map.swapRemove("WOYCORD_WAIT_PID");
+        _ = init.environ_map.swapRemove("HELICORD_WAIT_PID");
     }
 
     const discord = platform.find(io, gpa, init.environ_map, here) catch |err| return log("Discord not found: {t}", .{err});
@@ -82,11 +82,11 @@ pub fn main(init: std.process.Init) !void {
     const matched = if (id) |i| findBuild(io, gpa, here, i) else null;
 
     if (matched) |b| {
-        log("woycord {s}, {s}: build {s} matched", .{ version, exe, b.versionStr() });
+        log("helicord {s}, {s}: build {s} matched", .{ version, exe, b.versionStr() });
     } else if (id) |i| {
-        log("{s}: no build file matches ({f}), starting Discord without woycord", .{ exe, i });
+        log("{s}: no build file matches ({f}), starting Discord without helicord", .{ exe, i });
     } else {
-        log("{s}: could not read its headers, starting Discord without woycord", .{exe});
+        log("{s}: could not read its headers, starting Discord without helicord", .{exe});
     }
     const core = if (matched != null) try std.fs.path.join(gpa, &.{ here, platform.core_name }) else null;
     var child = try platform.launch(init, discord, core);
@@ -108,9 +108,9 @@ fn sayUnsupported(io: Io, gpa: std.mem.Allocator, here: []const u8, version_: ?[
         if (std.mem.eql(u8, std.mem.trim(u8, known, " \r\n"), discord)) return;
     } else |_| {}
     const answer = try os.ask(io, gpa, .{
-        .title = "Woycord",
-        .heading = if (version_) |v| try std.fmt.allocPrint(gpa, "Woycord doesn't support Discord {s} yet", .{v}) else "Woycord doesn't support this version of Discord yet",
-        .text = "Discord will run without it until you install a version of Woycord that does.",
+        .title = "Helicord",
+        .heading = if (version_) |v| try std.fmt.allocPrint(gpa, "Helicord doesn't support Discord {s} yet", .{v}) else "Helicord doesn't support this version of Discord yet",
+        .text = "Discord will run without it until you install a version of Helicord that does.",
         .other = "Don't show again",
     });
     if (answer == .other) try Dir.cwd().writeFile(io, .{ .sub_path = path, .data = discord });

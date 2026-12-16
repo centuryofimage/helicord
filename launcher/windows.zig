@@ -1,5 +1,5 @@
 //! Windows: start Discord suspended, load the core with LoadLibraryW on a
-//! remote thread, run `woycord_init` on another, then resume Discord. The same
+//! remote thread, run `helicord_init` on another, then resume Discord. The same
 //! thing `frida --spawn` does. Phoenix only loads its imports from System32
 //! (DependentLoadFlags 0x800), so a DLL next to the exe is never picked up.
 
@@ -59,8 +59,8 @@ const INFINITE: DWORD = 0xffffffff;
 const remote_timeout_ms = 30_000;
 
 /// Start Discord, passing our own arguments through. With `dll`, load
-/// it and run its `woycord_init` before Discord's main thread starts. If that
-/// fails, Discord still starts, without woycord.
+/// it and run its `helicord_init` before Discord's main thread starts. If that
+/// fails, Discord still starts, without helicord.
 pub fn launch(init: std.process.Init, discord: root.Discord, dll: ?[]const u8) !Child {
     const io = init.io;
     const gpa = init.arena.allocator();
@@ -71,15 +71,15 @@ pub fn launch(init: std.process.Init, discord: root.Discord, dll: ?[]const u8) !
     const path = dll orelse return child;
     log("started Discord suspended (pid {d})", .{pi.pid});
     if (loadCore(io, gpa, pi.process, path)) {
-        log("woycord loaded and initialized", .{});
+        log("helicord loaded and initialized", .{});
     } else |err| {
-        log("woycord not loaded ({t}), Discord continues without it", .{err});
+        log("helicord not loaded ({t}), Discord continues without it", .{err});
     }
     if (ResumeThread(pi.thread) == std.math.maxInt(DWORD)) log("ResumeThread failed: {d}", .{GetLastError()});
     return child;
 }
 
-pub const core_name = "woycord.dll";
+pub const core_name = "helicord.dll";
 
 /// The newest %LOCALAPPDATA%\Discord\phoenix-<version>\Discord.exe.
 pub fn find(io: Io, gpa: std.mem.Allocator, env: *const std.process.Environ.Map, _: []const u8) !root.Discord {
@@ -125,7 +125,7 @@ extern "kernel32" fn SetEnvironmentVariableW(name: [*:0]const WCHAR, value: ?[*:
 /// Wait up to 30 s for `pid` to exit, and keep the variable that asked for
 /// it away from Discord.
 pub fn waitForPid(_: Io, pid: u32) void {
-    _ = SetEnvironmentVariableW(L("WOYCORD_WAIT_PID"), null);
+    _ = SetEnvironmentVariableW(L("HELICORD_WAIT_PID"), null);
     const h = OpenProcess(0x00100000, .FALSE, pid) orelse return; // SYNCHRONIZE
     defer _ = CloseHandle(h);
     if (WaitForSingleObject(h, 30_000) != WAIT_OBJECT_0) log("process {d} still running after 30 s, starting anyway", .{pid});
@@ -198,13 +198,13 @@ fn argsAfterProgram(line: []const WCHAR) []const WCHAR {
 }
 
 fn loadCore(io: Io, gpa: std.mem.Allocator, process: HANDLE, dll: []const u8) !void {
-    // Find woycord_init in the file first, so a broken dll never gets loaded.
+    // Find helicord_init in the file first, so a broken dll never gets loaded.
     const bytes = Dir.cwd().readFileAlloc(io, dll, gpa, .limited(64 << 20)) catch |err| {
         log("could not read {s}: {t}", .{ dll, err });
         return error.NoCore;
     };
     var img = pe.Image.parse(gpa, bytes, false) catch return error.BadCore;
-    const init_rva = img.exportRva("woycord_init") orelse return error.NoInitExport;
+    const init_rva = img.exportRva("helicord_init") orelse return error.NoInitExport;
 
     // kernel32 is mapped at the same address in every process of this boot.
     const kernel32 = GetModuleHandleW(L("kernel32.dll")) orelse return error.NoKernel32;
@@ -223,7 +223,7 @@ fn loadCore(io: Io, gpa: std.mem.Allocator, process: HANDLE, dll: []const u8) !v
     const init_fn: *const anyopaque = @ptrFromInt(@intFromPtr(base) + init_rva);
     const code = try runRemote(process, init_fn, null);
     if (code != 0) {
-        log("woycord_init returned {d}", .{code});
+        log("helicord_init returned {d}", .{code});
         return error.InitFailed;
     }
 }

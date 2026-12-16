@@ -1,7 +1,7 @@
 # User settings tree (build 2.0.101321)
 
 The settings sidebar and pages are described by static data in `.rdata`, not built in code. The core
-uses that to add a Woycord page to the "Experience" section, after Phoenix
+uses that to add a Helicord page to the "Experience" section, after Phoenix
 (`core/ui/settings_page.zig`). The frida scripts that tried it first are deleted; they're in git at
 `c1f9be8`, under `tools/live/`.
 
@@ -43,7 +43,7 @@ tables keyed by the same `*_sidebar_item` strings (at `0x151d5dd80` and `0x154d6
 
 This was the first plan for adding a tab. The sidebar turned out to come from a separate section
 table (see "How the sidebar is built"), so a tree entry only matters for settings search and panel
-layout. Kept for when we want woycord's settings to be searchable.
+layout. Kept for when we want helicord's settings to be searchable.
 
 1. Build a new 12-entry child array: the 11 originals plus our sidebar item after `phoenix`.
 2. Our sidebar item is a copy of `phoenix_sidebar_item` with our own key, label and children
@@ -211,19 +211,19 @@ What's left is to **claim a page that exists but stays hidden for normal users**
 fits. It has a registry-backed body (section-host arm 13 goes through `get::<P>` for slot TypeId
 `0x1515ffff0`), no panel key, and the visibility check filters it out. Candidates if 13 ever becomes
 visible: 25 (in "Other", hidden, no panel) or the Staff Only pages for non-staff accounts. Only one
-page can be claimed this way, so woycord gets a single page, with plugin sections inside it.
+page can be claimed this way, so helicord gets a single page, with plugin sections inside it.
 
 What the core does:
 
 1. **Placement (data):** points the Experience slice at our copy with 13 moved to the end, after
    Phoenix.
 2. **Visibility (hook):** makes `0x14037cef8` return true for page 13.
-3. **Label (hook):** replaces the page -> label function `0x1483260a5`, which returns "Woycord" for 13.
+3. **Label (hook):** replaces the page -> label function `0x1483260a5`, which returns "Helicord" for 13.
 4. **Body (hook):** replaces page 13's renderer `0x1403217a0` with one that returns our own element.
    The registry's getter stays as it is.
 
 Not done: the row's icon (perhaps the table at `0x151652638`), and the settings tree, which is only
-needed if woycord's settings should show up in settings search. Page -> key returns no key for 13.
+needed if helicord's settings should show up in settings search. Page -> key returns no key for 13.
 
 The renderer is `fn(out *AnyElement, rdx, r8, r9)`; ours ignores all but the first
 (`docs/ui-components.md`, "Page renderer"). Discord calls it indirectly, so it must be a valid

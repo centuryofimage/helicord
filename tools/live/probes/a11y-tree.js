@@ -1,14 +1,14 @@
-// Feed Phoenix's per-frame accessibility updates into the woycord core and
+// Feed Phoenix's per-frame accessibility updates into the helicord core and
 // print the element tree it keeps.
 //
 //   zig build -Doptimize=ReleaseSafe
 //   uv run --project tools/live tools/live/run.py tools/live/probes/a11y-tree.js \
-//       --param dll=C:/path/to/zig-out/bin/woycord.dll --seconds 30
+//       --param dll=C:/path/to/zig-out/bin/helicord.dll --seconds 30
 //
 // The tree is printed every `every` seconds (default 10) and at the end. Labels
 // are included, and those are people's names and messages: test account only.
 // Windows can't unload the DLL from under Discord, so each run loads a copy named
-// woycord-live-<time>.dll;
+// helicord-live-<time>.dll;
 // that keeps zig-out writable for the next build. Delete the copies once
 // Discord has exited.
 
@@ -34,14 +34,14 @@ function dumpText(label) {
 
 rpc.exports = {
   init(params) {
-    if (!params.dll) throw new Error("pass --param dll=<path to woycord.dll>");
+    if (!params.dll) throw new Error("pass --param dll=<path to helicord.dll>");
     const copy = params.dll.replace(/\.dll$/i, `-live-${Date.now()}.dll`);
     File.writeAllBytes(copy, File.readAllBytes(params.dll));
     const mod = Module.load(copy);
     core = {
-      onUpdate: new NativeFunction(mod.getExportByName("woy_a11y_on_update"), "void", ["pointer"]),
-      dump: new NativeFunction(mod.getExportByName("woy_a11y_dump"), "size_t", ["pointer", "size_t"]),
-      stats: new NativeFunction(mod.getExportByName("woy_a11y_stats"), "void", ["pointer", "pointer"]),
+      onUpdate: new NativeFunction(mod.getExportByName("heli_a11y_on_update"), "void", ["pointer"]),
+      dump: new NativeFunction(mod.getExportByName("heli_a11y_dump"), "size_t", ["pointer", "size_t"]),
+      stats: new NativeFunction(mod.getExportByName("heli_a11y_stats"), "void", ["pointer", "pointer"]),
     };
     let first = true;
     hook = Interceptor.attach(SEND_UPDATE, {
