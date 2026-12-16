@@ -49,6 +49,8 @@ else:
 BINARIES = [SETUP, INSTALL, LAUNCHER, CORE]
 # Ours are well below this, and Discord.exe is 500 MB.
 MAX_FILE = 24 << 20
+# What build.zig and wx.py build for.
+GLIBC = (2, 31)
 
 
 def run(*cmd: str | Path, **kw) -> subprocess.CompletedProcess:
@@ -115,6 +117,18 @@ def check(folder: Path, files: dict[str, Path]) -> None:
         for needle in needles:
             if needle in low:
                 sys.exit(f"{rel} contains a path or name from this machine")
+
+
+def check_glibc() -> None:
+    """Nothing wants a newer glibc than we say. GLib and GTK have no versions to look at: for them it
+    matters what system this runs on (docs/release.md)."""
+    for binary in BINARIES:
+        info = subprocess.run(["readelf", "--version-info", built(binary)], check=True, capture_output=True, text=True).stdout
+        needs = info.partition("Version needs section")[2]
+        newest = max((tuple(map(int, v.split("."))) for v in re.findall(r"Name: GLIBC_([\d.]+)", needs)), default=None)
+        print(f"{binary}: " + ("glibc " + ".".join(map(str, newest)) if newest else "needs no glibc"))
+        if newest and newest > GLIBC:
+            sys.exit(f"{binary} needs a newer glibc than {'.'.join(map(str, GLIBC))}")
 
 
 def make_archive(folder: Path, out: Path, when: int) -> None:
@@ -204,6 +218,8 @@ def main() -> None:
     run("zig", "build", "test", *ZIG_FLAGS)
     run("zig", "build", "install", "setup", *ZIG_FLAGS, "--prefix", BUILD)
     keep_symbols(DIST / f"{name}-symbols")
+    if not WINDOWS:
+        check_glibc()
 
     build_files = builds()
     text = (ROOT / "tools/release" / README).read_text(encoding="utf-8")

@@ -47,8 +47,12 @@ It has to run on Linux, because the window needs GTK 3's headers and libraries:
 `~/helicord-src`, and copies the result to `local/dist/`.
 
 The launcher and the command line are static (musl) and need nothing. The window needs GTK 3, and
-like the core it's built for glibc 2.31: Zig compiles wxWidgets too, so the machine it's
-built on doesn't matter.
+like the core it's built for glibc 2.31, whatever the machine it's built on has: Zig brings its own
+list of what each glibc version contains. `release.py` checks the result.
+
+GTK and GLib are different: the window takes their headers and libraries from the machine, and newer
+headers can call functions that older systems don't have. So a release to publish comes from CI, which
+builds in a `debian:12` container. One made on a newer system is fine for trying things there.
 
 ### On GitHub
 

@@ -24,15 +24,28 @@ jobs:
         include:
           # 2022: tools/release/wx.py and the core's MSVC libraries want Visual Studio 2022.
           - { os: windows-2022, name: windows-x64 }
-          - { os: ubuntu-24.04, name: linux-x64 }
+          # The installer window gets GTK's and GLib's headers from the system, so an old one: what's
+          # built on Debian 12 runs on anything newer. Zig takes care of glibc by itself.
+          - { os: ubuntu-26.04, name: linux-x64, container: "debian:12" }
     runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
     timeout-minutes: 45
     env:
       PYTHONUTF8: 1
     steps:
+      # Before the checkout: the container has no git.
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates git xz-utils python3 binutils cmake ninja-build libgtk-3-dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The container's user isn't the one the folder belongs to, and release.py asks git things.
+      - name: Let git read the checkout
+        if: runner.os == 'Linux'
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       # The version comes from build.zig.zon.
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -42,15 +55,11 @@ jobs:
       - name: Formatting
         run: zig fmt --check build.zig api core install launcher os plugins tools
 
-      - name: GTK headers
-        if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libgtk-3-dev cmake ninja-build
-
-      # Only this folder: nothing of Discord's may ever get into a cache (AGENTS.md, hard rule 1).
+      # Only this folder: nothing of Discord's may ever get into a cache
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: local/deps/wxwidgets
-          key: wx-${{ matrix.os }}-${{ hashFiles('tools/release/wx.py', 'build.zig.zon') }}
+          key: wx-${{ matrix.container || matrix.os }}-${{ hashFiles('tools/release/wx.py', 'build.zig.zon') }}
 
       # Runs the tests in debug and release mode first.
       - name: Test and make the release
