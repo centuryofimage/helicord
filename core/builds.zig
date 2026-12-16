@@ -145,6 +145,8 @@ pub const Build = struct {
         server_list: Slot = .{},
         /// A message in the chat.
         message: Slot = .{},
+        /// After the author's name and the time, in the first message of a group.
+        message_name: Slot = .{},
         /// Above a message's text, under its author.
         message_text: Slot = .{},
         /// The buttons right of the message box: gift, GIF, stickers.
@@ -354,6 +356,9 @@ test "parse a build file" {
         \\at = "first"
         \\[slots.message]
         \\selector = "#a-*"
+        \\at = "last"
+        \\[slots.message_name]
+        \\selector = "#m > 0"
         \\at = "last"
         \\[slots.message_text]
         \\selector = "#a-*"

@@ -96,7 +96,8 @@ pub const Base = struct {
 
 /// The `AnyElement` for one of our elements. `T` has `base: Base` as its
 /// first field and `size(*T) [2]f32` (a negative width: as wide as the parent) and `draw(*T, *Painter)`. With
-/// `overlay(*T) bool` true, it covers its parent instead of having a size.
+/// `overlay(*T) bool` true, it covers its parent instead of having a size; with
+/// `beside(*T) bool` true, it's off the parent's right edge and as tall as it.
 pub fn any(comptime T: type, el: *T) AnyElement {
     comptime std.debug.assert(@offsetOf(T, "base") == 0);
     return .{ .valid = &valid, .data = el, .vtable = &Vtable(T).table };
@@ -118,7 +119,16 @@ fn Vtable(comptime T: type) type {
             // The template is `flex: 1`; ours keep the size they ask for.
             std.mem.writeInt(u32, style[style_flex_basis..][0..4], length_auto, .little);
             @memset(style[style_flex_grow..][0..8], 0);
-            if (@hasDecl(T, "overlay") and el.overlay()) {
+            if (@hasDecl(T, "beside") and el.beside()) {
+                // Absolute: top, right, bottom and left are 0, auto, 0, 100%.
+                style[style_position] = 1;
+                @memset(style[style_inset..][0..32], 0);
+                std.mem.writeInt(u32, style[style_inset + 8 ..][0..4], length_auto, .little);
+                writeLength(&style, style_inset + 24, 1);
+                std.mem.writeInt(u32, style[style_inset + 24 ..][0..4], length_fraction, .little);
+                @memset(style[style_size + 8 ..][0..8], 0);
+                std.mem.writeInt(u32, style[style_size + 8 ..][0..4], length_auto, .little);
+            } else if (@hasDecl(T, "overlay") and el.overlay()) {
                 // Absolute, 0 from each side: covers the parent, takes no space.
                 style[style_position] = 1;
                 @memset(style[style_inset..][0..32], 0);

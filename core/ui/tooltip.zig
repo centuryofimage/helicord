@@ -21,7 +21,7 @@ var ask: *const fn (at: [2]f32) ?Tip = undefined;
 pub fn start(on_ui: thread.Ui, current: *const fn (at: [2]f32) ?Tip) void {
     ask = current;
     const slot = slots.get("window") orelse return;
-    _ = watch.add(on_ui, .{ .selector = slot.selector, .add = .{ .element = element.any(Bubble, &bubble) }, .prepend = slot.first });
+    _ = watch.add(on_ui, .{ .selector = slot.selector, .add = .{ .element = element.any(Bubble, &bubble) }, .prepend = slot.place == .first });
 }
 
 const pad_x = 12;

@@ -565,6 +565,8 @@ const Template = struct {
     plugin: usize,
     /// Whether where it first showed up is in the log.
     placed: bool = false,
+    /// From its slot (slots.Place).
+    beside: bool = false,
     selector: [128]u8 = undefined,
     steps: [16]watch.Step = undefined,
 };
@@ -585,6 +587,10 @@ const Instance = struct {
 
     pub fn size(self: *Instance) [2]f32 {
         return .{ self.width, self.height };
+    }
+
+    pub fn beside(self: *Instance) bool {
+        return self.of.beside;
     }
 
     pub fn overlay(self: *Instance) bool {
@@ -654,7 +660,8 @@ fn addElement(on_ui: Ui, where: [*c]const u8, desc: [*c]const h.WoyElementDesc) 
             return null;
         };
         sel = slot.selector;
-        first = slot.first;
+        first = slot.place == .first;
+        t.beside = slot.place == .beside;
     }
     _ = watch.add(on_ui, .{ .selector = sel, .add = .{ .keyed = .{ .ctx = template_count, .make = &makeInstance } }, .prepend = first }) orelse return null;
     template_count += 1;

@@ -150,10 +150,7 @@ fn explain(w: *std.Io.Writer, v: Verdict, millis: bool) !void {
     if (v.kotlin) try w.writeAll(" " ++ suspected ++ ".");
 }
 
-/// Between the avatar column and the text, where every message has room.
-/// Vencord puts it before the name, which only the first of a group has.
-const icon_x = 58;
-const icon_y = 7;
+const icon_x = 6;
 const icon_size = 12;
 
 fn bars(comptime paths: []const u8) [*:0]const u8 {
@@ -169,26 +166,29 @@ fn verdict(api: woy.Api, message: u64) ?Verdict {
     return judge(d.ms, .of(api));
 }
 
-fn measure(_: ?*anyopaque, raw: woy.ApiPtr, message: u64, _: [*c]f32, _: [*c]f32) callconv(.c) c_int {
-    return @intFromBool(verdict(.of(raw), message) != null);
+fn measure(_: ?*anyopaque, raw: woy.ApiPtr, message: u64, w: [*c]f32, h: [*c]f32) callconv(.c) c_int {
+    if (verdict(.of(raw), message) == null) return 0;
+    w.* = icon_x + icon_size;
+    h.* = icon_size;
+    return 1;
 }
 
 fn draw(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, d: ?*woy.Draw) callconv(.c) void {
     const api = woy.Api.of(raw);
     const v = verdict(api, api.elementKey(self)) orelse return;
+    const y = (api.elementSize(self)[1] - icon_size) / 2;
     const muted = api.themeColor(.offline);
-    api.svg(d, icon_x, icon_y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2 ++ bar_3), muted);
+    api.svg(d, icon_x, y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2 ++ bar_3), muted);
     switch (v.look) {
         .muted => {},
-        .danger => api.svg(d, icon_x, icon_y, icon_size, icon_size, comptime bars(bar_1), api.themeColor(.danger)),
-        .warning => api.svg(d, icon_x, icon_y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2), api.themeColor(.idle)),
-        .kotlin => api.svg(d, icon_x, icon_y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2), api.themeColor(.online)),
+        .danger => api.svg(d, icon_x, y, icon_size, icon_size, comptime bars(bar_1), api.themeColor(.danger)),
+        .warning => api.svg(d, icon_x, y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2), api.themeColor(.idle)),
+        .kotlin => api.svg(d, icon_x, y, icon_size, icon_size, comptime bars(bar_1 ++ bar_2), api.themeColor(.online)),
     }
 }
 
 fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, tip: [*c]woy.Tooltip) callconv(.c) c_int {
     const t = &tip[0];
-    if (t.x < icon_x - 2 or t.x > icon_x + icon_size + 2 or t.y < icon_y - 2 or t.y > icon_y + icon_size + 2) return 0;
     const api = woy.Api.of(raw);
     const v = verdict(api, api.elementKey(self)) orelse return 0;
     var buf: [256]u8 = undefined;
@@ -196,15 +196,13 @@ fn tooltip(_: ?*anyopaque, raw: woy.ApiPtr, self: ?*woy.Element, tip: [*c]woy.To
     explain(&w, v, api.optionBool("showMillis")) catch return 0;
     woy.setTooltip(tip, "{s}", .{w.buffered()});
     t.about_x = icon_x;
-    t.about_y = icon_y;
     t.about_w = icon_size;
-    t.about_h = icon_size;
     return 1;
 }
 
 fn start(raw: woy.ApiPtr) callconv(.c) c_int {
-    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip, .overlay = 1 };
-    return if (woy.Api.of(raw).addElement("message", &desc) != null) 0 else 1;
+    const desc: woy.ElementDesc = .{ .draw = &draw, .measure = &measure, .tooltip = &tooltip };
+    return if (woy.Api.of(raw).addElement("message_name", &desc) != null) 0 else 1;
 }
 
 test "latency" {

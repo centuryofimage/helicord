@@ -312,6 +312,7 @@ fn readId(children: usize) ?[]const u8 {
 /// Discord id.
 fn ownKey(id: ?[]const u8, number: ?u64) ?u64 {
     if (id) |s| if (numberAtEnd(s)) |n| return n;
+    if (id) |s| if (std.mem.eql(u8, s, hashed_id)) return null;
     const n = number orelse return null;
     return if (isSnowflake(n)) n else null;
 }
@@ -322,6 +323,7 @@ test "an id in the name beats a hash that looks like one" {
     try std.testing.expectEqual(1582466799268528256, ownKey("sidebar-channel", 1582466799268528256).?);
     try std.testing.expectEqual(null, ownKey("sidebar-channel", 11836232271126238461));
     try std.testing.expectEqual(null, ownKey(null, null));
+    try std.testing.expectEqual(null, ownKey("el", 1582466799268528256));
 }
 
 /// `channel-actions-<channel>`: rows of text channels have the id only there.
@@ -357,6 +359,8 @@ const guild_id = "channel-list-box";
 const dm_avatar_id = "dm-avatar";
 /// A row that always has a number: a channel in the list.
 const numbered_id = "sidebar-channel";
+/// What elements without a name of their own are called. Their number is always a hash.
+const hashed_id = "el";
 const message_prefix = "chat-messages-";
 
 fn note(id: []const u8, key: u64) void {

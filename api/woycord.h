@@ -138,6 +138,9 @@ struct WoyApi {
      *     "voice_panel"      under the channel's name while in voice
      *     "server_list"      above the server list
      *     "message"          a message in the chat; key: message id
+     *     "message_name"     after the author's name and the time, which only
+     *                        the first of a group of messages has. As tall as
+     *                        that line and takes no room; key: message id
      *     "message_text"     above a message's text; key: message id
      *     "composer_buttons" the buttons right of the message box, 32 by 32
      *

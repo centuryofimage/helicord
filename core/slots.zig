@@ -10,9 +10,13 @@ const log = @import("log.zig");
 
 pub const Slot = struct {
     selector: watch.Selector,
-    /// Ours go before Discord's children instead of after.
-    first: bool,
+    place: Place,
 };
+
+/// Where ours go: after Discord's children, before them, or off the right
+/// edge, where they take no room. The last is for lines whose parts GPUI lays
+/// out itself, which stack anything added to them.
+pub const Place = enum { last, first, beside };
 
 const names = @typeInfo(@FieldType(builds.Build, "slots")).@"struct".field_names;
 
@@ -22,14 +26,11 @@ var steps: [names.len][16]watch.Step = undefined;
 pub fn init(b: *const builds.Build) void {
     inline for (names, 0..) |name, i| {
         const s = @field(b.slots, name);
-        const first = std.mem.eql(u8, s.at, "first");
-        if (!first and !std.mem.eql(u8, s.at, "last")) {
-            log.info("slots: {s}: at = \"{s}\" is not first or last, slot off", .{ name, s.at });
-        } else if (watch.Selector.parseRuntime(s.selector, &steps[i])) |sel| {
-            table[i] = .{ .selector = sel, .first = first };
-        } else {
-            log.info("slots: {s}: bad selector \"{s}\", slot off", .{ name, s.selector });
-        }
+        if (std.meta.stringToEnum(Place, s.at)) |place| {
+            if (watch.Selector.parseRuntime(s.selector, &steps[i])) |sel| {
+                table[i] = .{ .selector = sel, .place = place };
+            } else log.info("slots: {s}: bad selector \"{s}\", slot off", .{ name, s.selector });
+        } else log.info("slots: {s}: at = \"{s}\" is not first, last or beside, slot off", .{ name, s.at });
     }
 }
 
@@ -45,7 +46,7 @@ test "every slot in the shipped build files parses" {
             const s = @field(b.slots, name);
             var buf: [16]watch.Step = undefined;
             try std.testing.expect(watch.Selector.parseRuntime(s.selector, &buf) != null);
-            try std.testing.expect(std.mem.eql(u8, s.at, "first") or std.mem.eql(u8, s.at, "last"));
+            try std.testing.expect(std.meta.stringToEnum(Place, s.at) != null);
         }
     }
 }

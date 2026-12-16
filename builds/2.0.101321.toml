@@ -204,6 +204,10 @@ at = "last"
 selector = "#chat-messages-*"
 at = "last"
 
+[slots.message_name]
+selector = "#chat-messages-* > 0 > #el > #el > 0 > #el"
+at = "beside"
+
 [slots.message_text]
 selector = "#message-content-*"
 at = "first"
