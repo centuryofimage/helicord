@@ -30,6 +30,7 @@ const slots = @import("slots.zig");
 const outgoing = @import("outgoing.zig");
 const events = @import("events.zig");
 const reload = @import("reload.zig");
+const ui_thread = @import("ui_thread.zig");
 
 pub const version = @import("version").string;
 
@@ -71,6 +72,9 @@ export fn woycord_reload(from: *const reload.Handover) callconv(.winapi) u32 {
     user_settings.adopt(from.client);
     const rc = start();
     if (rc != 0) return rc;
+    // Plugins set timers when they get events, and timers need our window.
+    // This runs on the UI thread, from the old core's timer.
+    ui_thread.ensure();
     if (from.events) |list| events.replay(list[0..from.event_count]);
     log.info("reload: done, {d} events replayed", .{from.event_count});
     // Every view again, so nothing of the old core's is left on screen.

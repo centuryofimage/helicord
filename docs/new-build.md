@@ -27,7 +27,13 @@ matters more than it looks.
 
 Of the 26 addresses the core uses, 23 were found and marked sure. The 3 left were all on the
 settings page: Discord recompiled that crate differently, with more inlined. One offset had moved
-(`user_settings.own_user`). Not run live yet.
+(`user_settings.own_user`).
+
+Run live on 2026-12-15, and every address worked: the Woycord page and its switches, the version
+line, buttons and tooltips, the member list, typing dots, deleted and edited messages, hiding
+typing, changing a sent message, the activity setting, and the call timer. The one thing that
+looked broken, typing dots missing on a channel, was an old bug of ours (`ownKey` in
+`core/watch.zig`).
 
 ## Other platforms
 

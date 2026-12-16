@@ -164,11 +164,12 @@ const Hooks = struct {
             defer p.div_children += 1;
             break :blk p.div_children;
         } else 0;
-        const key = (if (children != 0) readNumber(children) else null) orelse (if (id) |s| numberAtEnd(s) else null) orelse if (parent) |p| p.key else 0;
+        const number = if (children != 0) rawNumber(children) else null;
+        const key = ownKey(id, number) orelse if (parent) |p| p.key else 0;
         stack[depth] = .{ .id = id, .index = index, .key = key };
         if (id) |s| note(s, key);
         depth += 1;
-        inspect.divEnter(id, index, if (children != 0) rawNumber(children) else null);
+        inspect.divEnter(id, index, number);
 
         if (children == 0) return;
         for (rules()) |*r| {
@@ -271,10 +272,21 @@ fn readId(children: usize) ?[]const u8 {
         readShared(inter + element_id_off + 0x10);
 }
 
-/// The number in the Div's element_id, if it's a Discord id.
-fn readNumber(children: usize) ?u64 {
-    const n = rawNumber(children) orelse return null;
+/// The Discord id a Div is for. The one written in its id comes first: the
+/// number in the element_id can be a hash, and one hash in eight looks like a
+/// Discord id.
+fn ownKey(id: ?[]const u8, number: ?u64) ?u64 {
+    if (id) |s| if (numberAtEnd(s)) |n| return n;
+    const n = number orelse return null;
     return if (isSnowflake(n)) n else null;
+}
+
+test "an id in the name beats a hash that looks like one" {
+    // A text channel's row on 2.0.101652.
+    try std.testing.expectEqual(1582469034685759538, ownKey("channel-actions-1582469034685759538", 2196200089896870147).?);
+    try std.testing.expectEqual(1582466799268528256, ownKey("sidebar-channel", 1582466799268528256).?);
+    try std.testing.expectEqual(null, ownKey("sidebar-channel", 11836232271126238461));
+    try std.testing.expectEqual(null, ownKey(null, null));
 }
 
 /// `channel-actions-<channel>`: rows of text channels have the id only there.
