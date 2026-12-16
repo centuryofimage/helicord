@@ -7,4 +7,4 @@ ported: profile badges, icons in messages, your own sessions and `colorMobileInd
 The DM list is our addition.
 
 Uses: the `member_name` and `dm_name` slots; READY_SUPPLEMENTAL, PRESENCE_UPDATE,
-GUILD_MEMBER_LIST_UPDATE, CHANNEL_CREATE.
+GUILD_MEMBER_LIST_UPDATE.

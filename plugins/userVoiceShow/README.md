@@ -8,4 +8,4 @@ messages, profiles, the friends list, the tooltip, clicking, and the locked spea
 channels you can't see get an icon too, which Vencord avoids.
 
 Uses: the `member_name` and `dm_name` slots; READY_SUPPLEMENTAL, VOICE_STATE_UPDATE,
-PASSIVE_UPDATE_V2, CHANNEL_CREATE.
+PASSIVE_UPDATE_V2.

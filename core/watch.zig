@@ -129,6 +129,32 @@ const Frame = struct {
     key: u64 = 0,
 };
 
+/// Who each DM is with, by channel, as the DM list shows them: the login event
+/// that has this isn't JSON, and READY_SUPPLEMENTAL may come without.
+var dm_users: std.AutoHashMapUnmanaged(u64, u64) = .empty;
+
+pub fn dmUser(_: Ui, channel: u64) ?u64 {
+    return dm_users.get(channel);
+}
+
+fn noteDm(channel: u64, user: u64) void {
+    // A row without a user's number inherits the channel's.
+    if (channel == 0 or user == channel) return;
+    dm_users.put(std.heap.smp_allocator, channel, user) catch {};
+}
+
+test "who a DM is with" {
+    const on_ui = thread.forTest();
+    defer thread.started();
+    defer dm_users.clearAndFree(std.heap.smp_allocator);
+    noteDm(90, 1);
+    noteDm(91, 91);
+    noteDm(0, 2);
+    try std.testing.expectEqual(1, dmUser(on_ui, 90));
+    try std.testing.expectEqual(null, dmUser(on_ui, 91));
+    try std.testing.expectEqual(null, dmUser(on_ui, 0));
+}
+
 /// The server and channel last laid out, from ids Discord gives their lists.
 pub var current_guild: u64 = 0;
 pub var current_channel: u64 = 0;
@@ -176,6 +202,7 @@ const Hooks = struct {
         const key = ownKey(id, number) orelse if (parent) |p| p.key else 0;
         stack[depth] = .{ .id = id, .index = index, .key = key };
         if (id) |s| note(s, key);
+        if (id) |s| if (parent) |p| if (std.mem.eql(u8, s, dm_avatar_id)) noteDm(p.key, key);
         depth += 1;
         inspect.divEnter(on_ui, id, index, number);
 
@@ -326,6 +353,8 @@ fn isSnowflake(n: u64) bool {
 }
 
 const guild_id = "channel-list-box";
+/// In a DM's row: the avatar, numbered with the user. The row itself has the channel.
+const dm_avatar_id = "dm-avatar";
 /// A row that always has a number: a channel in the list.
 const numbered_id = "sidebar-channel";
 const message_prefix = "chat-messages-";

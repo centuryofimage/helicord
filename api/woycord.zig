@@ -227,6 +227,12 @@ pub const Api = struct {
         return a.raw.current_user.?();
     }
 
+    /// The other user in a DM, if its row has been on screen.
+    pub fn dmUser(a: Api, channel: u64) ?u64 {
+        const user = a.raw.dm_user.?(channel);
+        return if (user == 0) null else user;
+    }
+
     /// A clock that only goes forward.
     pub fn nowMs(a: Api) u64 {
         return a.raw.now_ms.?();

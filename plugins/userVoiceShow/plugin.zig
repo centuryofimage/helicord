@@ -35,7 +35,7 @@ pub const plugin: woy.Plugin = .{
     .options = woy.options(&.{
         woy.boolOption("showInMemberList", "Show a user's Voice Channel indicator in the member and DMs list", true),
     }),
-    .events = woy.events(&.{ "READY_SUPPLEMENTAL", "VOICE_STATE_UPDATE", "PASSIVE_UPDATE_V2", "CHANNEL_CREATE" }),
+    .events = woy.events(&.{ "READY_SUPPLEMENTAL", "VOICE_STATE_UPDATE", "PASSIVE_UPDATE_V2" }),
     .event = &event,
     // Voice states only come in full once, at login.
     .events_when_off = 1,
@@ -48,8 +48,6 @@ const Voice = enum { open, muted, deaf };
 /// By (server, user): someone can be in voice in two servers with two clients.
 /// Calls in DMs are server 0.
 var states: std.AutoHashMapUnmanaged([2]u64, Voice) = .empty;
-/// Who a DM is with, by channel: rows in the DM list carry the channel's id.
-var dms: std.AutoHashMapUnmanaged(u64, u64) = .empty;
 
 const State = struct {
     user_id: []const u8,
@@ -60,7 +58,6 @@ const State = struct {
     self_mute: bool = false,
     self_deaf: bool = false,
 };
-const Channel = struct { id: []const u8, type: u32, recipients: []const struct { id: []const u8 } = &.{} };
 
 fn event(raw: woy.ApiPtr, e: [*c]const woy.Event) callconv(.c) void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
@@ -73,10 +70,6 @@ fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
         const s = woy.payload(State, arena, e) orelse return false;
         return set(if (s.guild_id) |g| woy.id(g) else 0, s);
     }
-    if (woy.isEvent(e, "CHANNEL_CREATE")) {
-        try setDm(woy.payload(Channel, arena, e) orelse return false);
-        return false;
-    }
     if (woy.isEvent(e, "PASSIVE_UPDATE_V2")) {
         const Passive = struct { guild_id: []const u8, updated_voice_states: []const State = &.{}, removed_voice_states: []const []const u8 = &.{} };
         const p = woy.payload(Passive, arena, e) orelse return false;
@@ -86,18 +79,13 @@ fn handle(arena: std.mem.Allocator, e: [*c]const woy.Event) !bool {
         for (p.removed_voice_states) |user| changed = states.remove(.{ guild, woy.id(user) }) or changed;
         return changed;
     }
-    const Ready = struct { guilds: []const struct { id: []const u8, voice_states: []const State = &.{} }, lazy_private_channels: []const Channel = &.{} };
+    const Ready = struct { guilds: []const struct { id: []const u8, voice_states: []const State = &.{} } };
     const r = woy.payload(Ready, arena, e) orelse return false;
     states.clearRetainingCapacity();
     for (r.guilds) |g| for (g.voice_states) |s| {
         _ = try set(woy.id(g.id), s);
     };
-    for (r.lazy_private_channels) |c| try setDm(c);
     return true;
-}
-
-fn setDm(c: Channel) !void {
-    if (c.type == 1 and c.recipients.len == 1) try dms.put(gpa, woy.id(c.id), woy.id(c.recipients[0].id));
 }
 
 fn set(guild: u64, s: State) !bool {
@@ -127,7 +115,7 @@ fn iconOf(v: Voice) [*:0]const u8 {
 
 fn lookup(place: ?*anyopaque, api: woy.Api, key: u64) ?Voice {
     const where: [*:0]const u8 = @ptrCast(place.?);
-    return find(api.currentGuild(), if (where[0] == 'd') dms.get(key) orelse return null else key);
+    return find(api.currentGuild(), if (where[0] == 'd') api.dmUser(key) orelse return null else key);
 }
 
 const size = 16;
@@ -165,11 +153,11 @@ test "voice states" {
     };
     const a = arena.allocator();
     _ = try handle(a, &T.ev("READY_SUPPLEMENTAL",
-        \\{"guilds":[{"id":"7","voice_states":[{"user_id":"1","channel_id":"50","self_mute":true}]},{"id":"8"}],"lazy_private_channels":[{"id":"90","type":1,"recipients":[{"id":"1"}]}]}
+        \\{"guilds":[{"id":"7","voice_states":[{"user_id":"1","channel_id":"50","self_mute":true}]},{"id":"8"}]}
     ));
     try std.testing.expectEqual(Voice.muted, find(7, 1).?);
-    // Seen from another server, or a DM.
-    try std.testing.expectEqual(Voice.muted, find(8, dms.get(90).?).?);
+    // Seen from another server.
+    try std.testing.expectEqual(Voice.muted, find(8, 1).?);
     try std.testing.expect(try handle(a, &T.ev("VOICE_STATE_UPDATE",
         \\{"user_id":"1","channel_id":"50","guild_id":"7","self_mute":true,"self_deaf":true}
     )));

@@ -61,8 +61,7 @@ writing user settings by kind") and add a line.
 `events` lists gateway event names and `event` gets them, on the UI thread, with the payload as
 JSON (`woy.payload(T, arena, e)` parses the fields you name). READY never comes: its payload isn't
 JSON. `edit_event` can change a payload in place before Discord sees it (MessageLogger does).
-READY_SUPPLEMENTAL, right after it, has friends' presences, DM channels with their
-recipients, and voice states. That only comes once per login, so a plugin that keeps a cache sets
+READY_SUPPLEMENTAL, right after it, has friends' presences and voice states. That only comes once per login, so a plugin that keeps a cache sets
 `events_when_off`, or it would be empty when someone turns the plugin on later.
 
 Payloads hold other people's messages. Don't log them.
@@ -81,8 +80,8 @@ there. `draw` gets the same key from `api.elementKey(self)`.
 
 Key pitfalls, both seen live:
 
-- The DM list's rows carry the **channel** id. Map it to a user with READY_SUPPLEMENTAL's
-  `lazy_private_channels` and CHANNEL_CREATE.
+- The DM list's rows carry the **channel** id. `api.dmUser(channel)` gives the user, read
+  from the row's avatar. READY_SUPPLEMENTAL's `lazy_private_channels` was empty when tried live.
 - GPUI lists keep the height they first measured for an item. An element that makes an item taller
   has to take its space from the first frame, or the next item overlaps it. Adding to the side is
   safe.

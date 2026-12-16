@@ -296,6 +296,7 @@ const on_ui_thread = struct {
     pub const set_timer = setTimer;
     pub const current_guild = currentGuild;
     pub const current_channel = currentChannel;
+    pub const dm_user = dmUser;
 };
 
 const on_any_thread = struct {
@@ -493,6 +494,10 @@ fn currentGuild(_: Ui) u64 {
 
 fn currentChannel(_: Ui) u64 {
     return watch.current_channel;
+}
+
+fn dmUser(on_ui: Ui, channel: u64) u64 {
+    return watch.dmUser(on_ui, channel) orelse 0;
 }
 
 fn apiSvg(_: Ui, d: ?*h.WoyDraw, x: f32, y: f32, w: f32, hh: f32, source: [*c]const u8, c: h.WoyColor) void {

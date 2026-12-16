@@ -214,6 +214,10 @@ struct WoyApi {
     /* Change one of the plugin's own BOOL, INT or SELECT options, as if on its
      * page. Saved right away. Not from measure or draw. */
     void (*set_option_int)(const char *key, int value);
+
+    /* The other user in a DM, by its channel id, which is what rows in the DM
+     * list carry. 0 for groups, and until the row has been on screen. */
+    uint64_t (*dm_user)(uint64_t channel);
 };
 
 /* An author, as Equicord lists them (Devs in src/utils/constants.ts). */
