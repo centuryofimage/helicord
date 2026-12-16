@@ -176,7 +176,7 @@ def try_out(archive: Path, name: str) -> None:
                 z.extractall(t)
         else:
             with tarfile.open(archive) as z:
-                z.extractall(t, filter="data")
+                z.extractall(t)
         exe = t / name / INSTALL
         places = ["--home", t / "home", "--start-menu", t / "menu", "--discord", t / "no-discord"]
         run(exe, "install", *places)
