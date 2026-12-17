@@ -26,6 +26,21 @@ value = 0x258
 [links.trusted_domain]
 va = 0x15ccc617
 
+[links.may_open]
+va = 0x14cdbd60
+
+[gateway.command_json]
+va = 0x17551d30
+
+[badge.total]
+va = 0x11ce4c86
+
+[badge.tray_icon]
+va = 0x1207c553
+
+[clipboard.read_primary]
+va = 0x13131490
+
 [sound.play]
 va = 0x12097d96
 
@@ -176,6 +191,10 @@ selector = "#dm-name-box"
 at = "last"
 
 [slots.channel_row]
+selector = "#sidebar-channel"
+at = "last"
+
+[slots.channel]
 selector = "#sidebar-channel"
 at = "last"
 

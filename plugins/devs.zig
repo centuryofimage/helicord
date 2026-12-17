@@ -40,3 +40,5 @@ pub const CatNoir: Author = .{ .name = "CatNoir", .discord_id = 2603710163483361
 pub const philipbry: Author = .{ .name = "philipbry", .discord_id = 554994003318276106 };
 pub const zt: Author = .{ .name = "zt", .discord_id = 289556910426816513 };
 pub const Trwy: Author = .{ .name = "trey", .discord_id = 354427199023218689 };
+pub const surgedevs: Author = .{ .name = "Chloe", .discord_id = 1084592643784331324 };
+pub const Darxoon: Author = .{ .name = "Darxoon", .discord_id = 409745838898937866 };

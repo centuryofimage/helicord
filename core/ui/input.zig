@@ -17,6 +17,7 @@
 //! with GPUI's event structs.
 
 const std = @import("std");
+const os = @import("os");
 const builds = @import("../builds.zig");
 const hook = @import("../hook.zig");
 const log = @import("../log.zig");
@@ -44,6 +45,9 @@ var tag_key: u32 = 0;
 /// Last cursor position, logical pixels in the window.
 pub var mouse: [2]f32 = .{ -1, -1 };
 
+/// When a button that isn't the left one last went down (os.now).
+pub var other_pressed: u64 = 0;
+
 /// Left button down and up, and moves.
 pub const Kind = enum { move, down, up };
 
@@ -54,6 +58,9 @@ pub const Listener = struct {
     mouse: *const fn (on_ui: Ui, kind: Kind, at: [2]f32) bool,
     /// A key press. `taken` says ours used it, and then Discord doesn't see it.
     key: ?*const fn (on_ui: Ui, k: Key) KeyResult = null,
+    /// The left button went down, and Discord doesn't know yet. True takes it:
+    /// Discord then sees a press outside the window.
+    press: ?*const fn (on_ui: Ui) bool = null,
 };
 pub const KeyResult = struct { taken: bool = false, changed: bool = false };
 
@@ -228,11 +235,19 @@ const Hooks = struct {
         } else if (tag == tag_move) {
             current = .{ .kind = .move, .at = readPos(event, pos_move) };
         } else if (tag == tag_down or tag == tag_up) {
-            if (@as(*const u8, @ptrFromInt(event + button_off)).* != button_left) return;
+            if (@as(*const u8, @ptrFromInt(event + button_off)).* != button_left) {
+                if (tag == tag_down) other_pressed = os.now();
+                return;
+            }
             current = .{ .kind = if (tag == tag_down) .down else .up, .at = readPos(event, pos_button) };
             if (tag == tag_down) {
                 const m: [*]const u8 = @ptrFromInt(event);
                 current.inspect = m[control_off] != 0 and m[shift_off] != 0;
+                for (listeners[0..listener_count]) |l| if ((l.press orelse continue)(on_ui)) {
+                    const p: *align(4) [2]f32 = @ptrFromInt(event + pos_button);
+                    p.* = .{ -10, -10 };
+                    break;
+                };
             }
         }
     }

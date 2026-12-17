@@ -478,6 +478,110 @@ pub fn show(path: [:0]const u8) bool {
     return ShellExecuteW(null, L("open"), w.of(path) orelse return false, null, null, SW_SHOWNORMAL) > 32;
 }
 
+extern "advapi32" fn RegGetValueW(key: usize, subkey: Str, value: Str, flags: u32, kind: ?*u32, data: ?*anyopaque, len: ?*u32) callconv(.winapi) i32;
+
+pub fn openUrl(url: [:0]const u8) bool {
+    const HKEY_CLASSES_ROOT: usize = @bitCast(@as(isize, @as(i32, @bitCast(@as(u32, 0x80000000)))));
+    const RRF_RT_ANY = 0xffff;
+    var scheme: [64:0]u8 = undefined;
+    const len = std.mem.indexOfScalar(u8, url, ':') orelse return false;
+    if (len == 0 or len >= scheme.len) return false;
+    @memcpy(scheme[0..len], url[0..len]);
+    scheme[len] = 0;
+    var w: Wide = undefined;
+    // Every registered scheme has this value, empty.
+    if (RegGetValueW(HKEY_CLASSES_ROOT, w.of(scheme[0..len :0]) orelse return false, L("URL Protocol"), RRF_RT_ANY, null, null, null) != 0) return false;
+    return show(url);
+}
+
+const Guid = extern struct { a: u32, b: u16, c: u16, d: [8]u8 };
+extern "ole32" fn CoInitializeEx(reserved: ?*anyopaque, flags: u32) callconv(.winapi) i32;
+extern "ole32" fn CoUninitialize() callconv(.winapi) void;
+extern "ole32" fn CoCreateInstance(class: *const Guid, outer: ?*anyopaque, context: u32, interface: *const Guid, out: *?*anyopaque) callconv(.winapi) i32;
+
+/// SAPI 5.
+pub const Speaker = struct {
+    voice: *Voice,
+
+    /// ISpVoice, with the methods we call at their places (sapi.h).
+    const Voice = extern struct {
+        methods: *const extern struct {
+            _0: [2]usize,
+            release: *const fn (*Voice) callconv(.winapi) u32,
+            _3: [17]usize,
+            speak: *const fn (*Voice, text: [*:0]const u16, flags: u32, stream: ?*u32) callconv(.winapi) i32,
+            _21: [7]usize,
+            set_rate: *const fn (*Voice, i32) callconv(.winapi) i32,
+            _29: usize,
+            set_volume: *const fn (*Voice, u16) callconv(.winapi) i32,
+        },
+    };
+    const class: Guid = .{ .a = 0x96749377, .b = 0x3391, .c = 0x11d2, .d = .{ 0x9e, 0xe3, 0x00, 0xc0, 0x4f, 0x79, 0x73, 0x96 } };
+    const interface: Guid = .{ .a = 0x6c44df74, .b = 0x72b9, .c = 0x4992, .d = .{ 0xa1, 0xec, 0xef, 0x99, 0x6e, 0x04, 0x22, 0xd4 } };
+
+    pub fn open() ?Speaker {
+        const COINIT_MULTITHREADED = 0;
+        const CLSCTX_INPROC_SERVER = 1;
+        if (CoInitializeEx(null, COINIT_MULTITHREADED) < 0) return null;
+        var out: ?*anyopaque = null;
+        if (CoCreateInstance(&class, null, CLSCTX_INPROC_SERVER, &interface, &out) >= 0) if (out) |voice|
+            return .{ .voice = @ptrCast(@alignCast(voice)) };
+        CoUninitialize();
+        return null;
+    }
+
+    /// Returns once it's been said.
+    pub fn say(s: Speaker, speech: os.Speech) bool {
+        const SPF_IS_XML = 8;
+        var utf8: [4096]u8 = undefined;
+        var wide: [4096:0]u16 = undefined;
+        const text = markup(&utf8, speech) orelse return false;
+        const len = std.unicode.utf8ToUtf16Le(&wide, text) catch return false;
+        wide[len] = 0;
+        _ = s.voice.methods.set_rate(s.voice, @trunc(speech.speed() * 10));
+        _ = s.voice.methods.set_volume(s.voice, @trunc(std.math.clamp(speech.volume, 0, 1) * 100));
+        return s.voice.methods.speak(s.voice, &wide, SPF_IS_XML, null) >= 0;
+    }
+
+    /// SAPI's XML picks a voice by name, and its default if there's none.
+    fn markup(buf: []u8, speech: os.Speech) ?[]const u8 {
+        var w: std.Io.Writer = .fixed(buf);
+        write(&w, speech) catch return null;
+        return w.buffered();
+    }
+
+    fn write(w: *std.Io.Writer, speech: os.Speech) !void {
+        if (speech.voice.len == 0) return escape(w, speech.text);
+        try w.writeAll("<voice optional=\"Name=");
+        try escape(w, speech.voice);
+        try w.writeAll("\">");
+        try escape(w, speech.text);
+        try w.writeAll("</voice>");
+    }
+
+    fn escape(w: *std.Io.Writer, s: []const u8) !void {
+        for (s) |c| switch (c) {
+            '<' => try w.writeAll("&lt;"),
+            '>' => try w.writeAll("&gt;"),
+            '&' => try w.writeAll("&amp;"),
+            '"' => try w.writeAll("&quot;"),
+            else => try w.writeByte(c),
+        };
+    }
+
+    pub fn close(s: Speaker) void {
+        _ = s.voice.methods.release(s.voice);
+        CoUninitialize();
+    }
+};
+
+test "speech markup" {
+    var buf: [200]u8 = undefined;
+    try std.testing.expectEqualStrings("a &lt;b&gt; &amp; c", Speaker.markup(&buf, .{ .text = "a <b> & c" }).?);
+    try std.testing.expectEqualStrings("<voice optional=\"Name=Zira\">hi</voice>", Speaker.markup(&buf, .{ .text = "hi", .voice = "Zira" }).?);
+    try std.testing.expectEqual(null, Speaker.markup(buf[0..3], .{ .text = "hello" }));
+}
+
 pub fn processId() u32 {
     return GetCurrentProcessId();
 }

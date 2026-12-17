@@ -9,6 +9,7 @@ pub const api_version = c.HELICORD_API_VERSION;
 pub const Plugin = c.HeliPlugin;
 pub const Author = c.HeliAuthor;
 pub const ElementDesc = c.HeliElementDesc;
+pub const MenuItem = c.HeliMenuItem;
 pub const Element = c.HeliElement;
 pub const Draw = c.HeliDraw;
 pub const Color = c.HeliColor;
@@ -264,6 +265,21 @@ pub const Api = struct {
 
     pub fn localOffset(a: Api, at: i64) i64 {
         return a.raw.local_offset.?(at);
+    }
+
+    /// Add an item to a context menu, while the plugin is on.
+    pub fn addMenuItem(a: Api, item: MenuItem) bool {
+        return a.raw.add_menu_item.?(&item) == 0;
+    }
+
+    /// Open a link in the app for its scheme, if there is one.
+    pub fn openUrl(a: Api, url: [*:0]const u8) bool {
+        return a.raw.open_url.?(url) == 0;
+    }
+
+    /// Say something with the system's voices. An empty voice is the default.
+    pub fn say(a: Api, what: [*:0]const u8, voice: [*:0]const u8, volume: f32, rate: f32) bool {
+        return a.raw.say.?(what, voice, volume, rate) == 0;
     }
 
     pub fn currentGuild(a: Api) u64 {

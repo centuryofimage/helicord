@@ -25,6 +25,8 @@ const views = @import("ui/views.zig");
 const config = @import("config.zig");
 const events = @import("events.zig");
 const embeds = @import("embeds.zig");
+const speech = @import("speech.zig");
+const menus = @import("menus.zig");
 const ui_thread = @import("ui_thread.zig");
 const thread = @import("thread.zig");
 const Ui = thread.Ui;
@@ -298,6 +300,43 @@ pub fn trustsLink(url: []const u8) bool {
     return false;
 }
 
+/// Whether a plugin opened a link instead of Discord, on any thread.
+pub fn opensLink(url: []const u8) bool {
+    for (list[0..count], 0..) |*p, i| {
+        const f = (p.raw orelse continue).opens_link orelse continue;
+        if (!p.isOn() or p.failed) continue;
+        editing = i;
+        defer editing = null;
+        if (f(url.ptr, url.len) != 0) return true;
+    }
+    return false;
+}
+
+/// Whether a plugin wants Discord not to do something, on any thread.
+pub fn blocks(what: [:0]const u8) bool {
+    for (list[0..count], 0..) |*p, i| {
+        const f = (p.raw orelse continue).blocks orelse continue;
+        if (!p.isOn() or p.failed) continue;
+        editing = i;
+        defer editing = null;
+        if (f(what.ptr) != 0) return true;
+    }
+    return false;
+}
+
+/// On a worker thread. Returns the new length.
+pub fn editCommand(room: []u8, before: usize) usize {
+    var len = before;
+    for (list[0..count], 0..) |*p, i| {
+        const f = (p.raw orelse continue).edit_command orelse continue;
+        if (!p.isOn() or p.failed or len == 0) continue;
+        editing = i;
+        defer editing = null;
+        len = @min(room.len, f(room.ptr, len, room.len));
+    }
+    return len;
+}
+
 /// One of Discord's sounds is about to play, on any thread. False to not play it.
 pub fn sound(name: []const u8, volume: *f32) bool {
     for (list[0..count], 0..) |*p, i| {
@@ -365,6 +404,7 @@ const api: h.HeliApi = blk: {
 /// the check that gets it.
 const on_ui_thread = struct {
     pub const add_element = addElement;
+    pub const add_menu_item = addMenuItem;
     pub const hide = apiHide;
     pub const hovered = apiHovered;
     pub const rect = apiRect;
@@ -393,6 +433,8 @@ const on_any_thread = struct {
     pub const now_ms = nowMs;
     pub const unix_time = unixTime;
     pub const local_offset = localOffset;
+    pub const open_url = openUrl;
+    pub const say = apiSay;
 };
 
 /// What a call from the wrong thread returns, where 0 would mean something.
@@ -401,6 +443,7 @@ const refusal = struct {
     pub const set_user_setting = -1;
     pub const set_timer = -1;
     pub const hide = -1;
+    pub const add_menu_item = -1;
     pub const option_string = "";
 };
 
@@ -583,6 +626,16 @@ fn unixTime() callconv(.c) i64 {
     return os.unixTime();
 }
 
+fn openUrl(url: [*c]const u8) callconv(.c) c_int {
+    return if (os.openUrl(std.mem.span(url))) 0 else -1;
+}
+
+fn apiSay(what: [*c]const u8, voice: [*c]const u8, volume: f32, rate: f32) callconv(.c) c_int {
+    // A plugin with events_when_off would have to keep track of it itself.
+    if (if (thread.current() != null) calling else editing) |i| if (!list[i].isOn()) return -1;
+    return if (speech.say(.{ .text = std.mem.span(what), .voice = std.mem.span(voice), .volume = volume, .rate = rate })) 0 else -1;
+}
+
 fn localOffset(at: i64) callconv(.c) i64 {
     return os.localOffset(at);
 }
@@ -736,6 +789,49 @@ fn makeInstance(_: Ui, ctx: usize, key: u64) ?element.AnyElement {
     ring_used = @max(ring_used, ring_next, @intFromBool(ring_next == 0) * ring.len);
     el.* = .{ .of = t, .key = key, .width = w, .height = hh };
     return element.any(Instance, el);
+}
+
+const MenuItem = struct { item: h.HeliMenuItem, plugin: usize };
+var menu_items: [32]MenuItem = undefined;
+var menu_item_count: usize = 0;
+
+fn addMenuItem(on_ui: Ui, item: [*c]const h.HeliMenuItem) c_int {
+    const plugin = calling orelse return -1;
+    if (item == null or menu_item_count == menu_items.len) return -1;
+    const i = item.*;
+    const menu = std.mem.span(i.menu);
+    const kind = std.meta.stringToEnum(menus.Kind, menu) orelse {
+        log.info("plugins: {s}: no menu \"{s}\"", .{ list[plugin].name, menu });
+        return -1;
+    };
+    menu_items[menu_item_count] = .{ .item = i, .plugin = plugin };
+    if (!menus.add(on_ui, .{
+        .kind = kind,
+        .label = std.mem.span(i.label),
+        .icon = if (i.icon) |s| std.mem.span(s) else "",
+        .ctx = menu_item_count,
+        .shown = &menuItemShown,
+        .click = &menuItemClicked,
+    })) return -1;
+    menu_item_count += 1;
+    return 0;
+}
+
+fn menuItemShown(_: Ui, ctx: usize, key: u64) bool {
+    const m = &menu_items[ctx];
+    if (!list[m.plugin].on or list[m.plugin].failed) return false;
+    const f = m.item.shown orelse return true;
+    calling = m.plugin;
+    defer calling = null;
+    return f(m.item.user, &api, key) != 0;
+}
+
+fn menuItemClicked(_: Ui, ctx: usize, key: u64) void {
+    const m = &menu_items[ctx];
+    const f = m.item.click orelse return;
+    calling = m.plugin;
+    defer calling = null;
+    f(m.item.user, &api, key);
 }
 
 const HiddenFn = *const fn (user: ?*anyopaque, a: [*c]const h.HeliApi, key: u64) callconv(.c) c_int;

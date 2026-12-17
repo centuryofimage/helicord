@@ -425,6 +425,67 @@ pub fn show(path: [:0]const u8) bool {
     return spawn(&.{ "xdg-open", path }) != null;
 }
 
+pub fn openUrl(url: [:0]const u8) bool {
+    if (!hasApp(url)) return false;
+    return show(url);
+}
+
+/// GIO knows what xdg-open would pick. Without it, hope for the best.
+fn hasApp(url: []const u8) bool {
+    var scheme: [64:0]u8 = undefined;
+    const len = std.mem.indexOfScalar(u8, url, ':') orelse return false;
+    if (len == 0 or len >= scheme.len) return false;
+    @memcpy(scheme[0..len], url[0..len]);
+    scheme[len] = 0;
+    const gio = Library.open("libgio-2.0.so.0") orelse return true;
+    const find: *const fn ([*:0]const u8) callconv(.c) ?*anyopaque = @ptrCast(@alignCast(gio.symbol("g_app_info_get_default_for_uri_scheme") orelse return true));
+    const unref: *const fn (*anyopaque) callconv(.c) void = @ptrCast(@alignCast(gio.symbol("g_object_unref") orelse return true));
+    unref(find(&scheme) orelse return false);
+    return true;
+}
+
+/// speech-dispatcher, which starts itself when asked. Loaded when needed: not
+/// everyone has it. It queues what it gets, also after we disconnect.
+pub const Speaker = struct {
+    connection: *anyopaque,
+    f: Functions,
+
+    const Functions = struct {
+        spd_open: *const fn (client: [*:0]const u8, connection: ?[*:0]const u8, user: ?[*:0]const u8, mode: c_int) callconv(.c) ?*anyopaque,
+        spd_close: *const fn (*anyopaque) callconv(.c) void,
+        spd_say: *const fn (*anyopaque, priority: c_int, text: [*:0]const u8) callconv(.c) c_int,
+        spd_set_volume: *const fn (*anyopaque, c_int) callconv(.c) c_int,
+        spd_set_voice_rate: *const fn (*anyopaque, c_int) callconv(.c) c_int,
+        spd_set_synthesis_voice: *const fn (*anyopaque, [*:0]const u8) callconv(.c) c_int,
+    };
+
+    pub fn open() ?Speaker {
+        const library = Library.open("libspeechd.so.2") orelse return null;
+        var f: Functions = undefined;
+        inline for (@typeInfo(Functions).@"struct".field_names) |name|
+            @field(f, name) = @ptrCast(@alignCast(library.symbol(name) orelse return null));
+        const SPD_MODE_SINGLE = 0;
+        return .{ .connection = f.spd_open("helicord", null, null, SPD_MODE_SINGLE) orelse return null, .f = f };
+    }
+
+    pub fn say(s: Speaker, speech: os.Speech) bool {
+        // Waits for what's being said and doesn't cut it off.
+        const SPD_MESSAGE = 2;
+        var text: [1024]u8 = undefined;
+        var voice: [128]u8 = undefined;
+        if (speech.voice.len != 0) if (std.fmt.bufPrintSentinel(&voice, "{s}", .{speech.voice}, 0)) |name| {
+            _ = s.f.spd_set_synthesis_voice(s.connection, name);
+        } else |_| {};
+        _ = s.f.spd_set_volume(s.connection, @trunc(std.math.clamp(speech.volume, 0, 1) * 200 - 100));
+        _ = s.f.spd_set_voice_rate(s.connection, @trunc(speech.speed() * 100));
+        return s.f.spd_say(s.connection, SPD_MESSAGE, std.fmt.bufPrintSentinel(&text, "{s}", .{speech.text}, 0) catch return false) >= 0;
+    }
+
+    pub fn close(s: Speaker) void {
+        s.f.spd_close(s.connection);
+    }
+};
+
 pub fn processId() u32 {
     return @intCast(c.getpid());
 }

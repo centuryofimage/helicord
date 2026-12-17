@@ -133,6 +133,17 @@ pub const Build = struct {
     } = .{},
     links: struct {
         trusted_domain: Addr = .{},
+        may_open: Addr = .{},
+    } = .{},
+    gateway: struct {
+        command_json: Addr = .{},
+    } = .{},
+    badge: struct {
+        total: Addr = .{},
+        tray_icon: Addr = .{},
+    } = .{},
+    clipboard: struct {
+        read_primary: Addr = .{},
     } = .{},
     sound: struct {
         play: Addr = .{},
@@ -164,6 +175,7 @@ pub const Build = struct {
         channel_row: Slot = .{},
         /// The same for text channels.
         text_channel_row: Slot = .{},
+        channel: Slot = .{},
         /// Above the server list, under the home button.
         server_list: Slot = .{},
         /// A message in the chat.
@@ -383,6 +395,16 @@ test "parse a build file" {
         \\va = 24
         \\[links.trusted_domain]
         \\va = 32
+        \\[links.may_open]
+        \\va = 33
+        \\[gateway.command_json]
+        \\va = 34
+        \\[badge.total]
+        \\va = 35
+        \\[badge.tray_icon]
+        \\va = 36
+        \\[clipboard.read_primary]
+        \\va = 37
         \\[sound.play]
         \\va = 31
         \\[events.decode]
@@ -405,6 +427,9 @@ test "parse a build file" {
         \\at = "last"
         \\[slots.dm_name]
         \\selector = "#a"
+        \\at = "last"
+        \\[slots.channel]
+        \\selector = "#sidebar-channel"
         \\at = "last"
         \\[slots.text_channel_row]
         \\selector = "#a-*"

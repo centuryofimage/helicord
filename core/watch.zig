@@ -130,7 +130,41 @@ const Frame = struct {
     div_children: u32 = 0,
     /// Its own number, or the nearest one above it; 0 if none.
     key: u64 = 0,
+    number: ?u64 = null,
 };
+
+/// Context menus (menus.zig).
+pub const Menu = struct {
+    /// A row of menu `number` is being laid out, inside the Div numbered `parent`.
+    row: *const fn (on_ui: Ui, number: u64, item: []const u8, parent: u64) void,
+    /// The `i`th element to add to the Div with this number.
+    fill: *const fn (on_ui: Ui, parent: u64, i: usize) ?AnyElement,
+    /// Whether one may be about to show up, which makes it worth looking for.
+    expected: *const fn (on_ui: Ui) bool,
+};
+var menu: ?Menu = null;
+
+pub fn onMenu(_: Ui, m: Menu) void {
+    menu = m;
+}
+
+/// `cm<number>-root-<item>`.
+fn menuRow(id: []const u8) ?struct { u64, []const u8 } {
+    if (!std.mem.startsWith(u8, id, "cm")) return null;
+    const dash = std.mem.indexOfScalar(u8, id, '-') orelse return null;
+    const root = "-root-";
+    if (!std.mem.startsWith(u8, id[dash..], root)) return null;
+    return .{ std.fmt.parseInt(u64, id[2..dash], 10) catch return null, id[dash + root.len ..] };
+}
+
+test menuRow {
+    const n, const item = menuRow("cm7-root-mark-unread").?;
+    try std.testing.expectEqual(7, n);
+    try std.testing.expectEqualStrings("mark-unread", item);
+    try std.testing.expectEqual(null, menuRow("cm-root-x"));
+    try std.testing.expectEqual(null, menuRow("cm7-sub-x"));
+    try std.testing.expectEqual(null, menuRow("cmd"));
+}
 
 /// Who each DM is with, by channel, as the DM list shows them: the login event
 /// that has this isn't JSON, and READY_SUPPLEMENTAL may come without.
@@ -207,13 +241,24 @@ const Hooks = struct {
         ids.saw(id != null);
         if (id) |s| if (std.mem.eql(u8, s, numbered_id)) numbers.saw(number != null);
         const key = ownKey(id, number) orelse if (parent) |p| p.key else 0;
-        stack[depth] = .{ .id = id, .index = index, .key = key };
+        stack[depth] = .{ .id = id, .index = index, .key = key, .number = number };
         if (id) |s| note(s, key);
         if (id) |s| if (parent) |p| if (std.mem.eql(u8, s, dm_avatar_id)) noteDm(p.key, key);
         depth += 1;
         inspect.divEnter(on_ui, id, index, number);
 
         if (children == 0) return;
+        if (menu) |m| {
+            if (id) |s| if (menuRow(s)) |row| if (parent) |p| if (p.number) |n| m.row(on_ui, row[0], row[1], n);
+            if (number) |n| {
+                if (m.expected(on_ui)) if (id) |s| if (std.mem.eql(u8, s, hashed_id)) findMenu(on_ui, m, children, n);
+                var i: usize = 0;
+                while (m.fill(on_ui, n, i)) |e| : (i += 1) {
+                    var any = e;
+                    push_child(@ptrFromInt(children), &any);
+                }
+            }
+        }
         for (rules()) |*r| {
             if (!r.enabled or !matches(r.selector, stack[0..depth])) continue;
             append(on_ui, env, children, r, key);
@@ -230,6 +275,37 @@ const Hooks = struct {
         inspect.divLeave(c.cpu().rax);
     }
 };
+
+/// Discord places a menu by the size it has in its first frame, so ours have to
+/// be in that one. The rows are components there, without ids, but the Div
+/// each will turn into is already built, a little after it in GPUI's arena.
+fn findMenu(on_ui: Ui, m: Menu, children: usize, parent: u64) void {
+    const items, _ = childList(children) orelse return;
+    if (items.len < 3) return;
+    var found = false;
+    for (items, 0..) |e, i| {
+        // Menus start with a few things that aren't rows.
+        if (!found and i == 6) return;
+        const row = rowAfter(@intFromPtr(e.data)) orelse continue;
+        found = true;
+        m.row(on_ui, row[0], row[1], parent);
+    }
+}
+
+/// 0x1eb8 was the farthest on 2.0.101652.
+const row_distance = 0x2000;
+
+fn rowAfter(data: usize) ?struct { u64, []const u8 } {
+    if (data % 8 != 0 or !mem.readable(data, row_distance)) return null;
+    var at: usize = data + interactivity_off;
+    while (at < data + row_distance) : (at += 8) {
+        // Most words aren't pointers: skip those before asking about them.
+        const word = @as(*const usize, @ptrFromInt(at - interactivity_off)).*;
+        if (word < 1 << 16 or word >= 1 << 47 or word % 8 != 0) continue;
+        if (menuRow(readId(at) orelse continue)) |row| return row;
+    }
+    return null;
+}
 
 /// `name`, or `name-*` for ids that end in numbers, like
 /// `chat-messages-<channel>-<message>`.

@@ -216,6 +216,37 @@ kind = "fn"
 find = "calls:find.trusted_links & calledby:find.link_check & !size:0x90"
 how = "trusted_domain(&client, url, url_len) -> bool: whether a link opens without 'Leaving Discord'. One of two functions that load the list kept under 'libdiscord.masked_link.trusted'; the shorter one is about protocols (steam://)"
 
+[links.may_open]
+kind = "fn"
+find = "text:refused to hand a link to the OS handler"
+how = "may_open(url, url_len) -> bool: whether a link's scheme may go to the system (mana-foundation/external_url.rs). Everything that opens one asks it right before, and does nothing when it says no"
+
+[find.gateway_data]
+find = "file:gateway/src/commands.rs"
+
+[gateway.command_json]
+kind = "fn"
+find = "calls:find.gateway_data"
+how = "command_json(&out, &command): a gateway command as a String of JSON, {\"op\":3,\"d\":{...}}. IDENTIFY goes through it too, with the token"
+
+[find.count_visible]
+find = "text:count-visible"
+
+[badge.total]
+kind = "fn"
+find = "calledby:find.count_visible & size:0x90 & !size:0x80"
+how = "total(&counts) -> (kind, count): adds up a Vec of (u32 kind, u32 count), where kind 1 is unread without a count, and frees it; returns 0, 1 or 2 for nothing, a dot or a number. Saturating add, then `mov eax, 2; cmove`. On Linux the function that says 'count-visible' (Unity's launcher) calls it; on Windows look for the same code, 0x148a09f80 on 2.0.101652. Inlined on 2.0.101321"
+
+[badge.tray_icon]
+kind = "fn"
+find = "text:tray-unread.png"
+how = "icon(&out, state, _, _): the tray's picture; state is an index into tray, tray-unread, tray-connected, tray-speaking, tray-muted, tray-deafened"
+
+[clipboard.read_primary]
+kind = "fn"
+find = "text:X11: Failed to read from clipboard (primary)"
+how = "Linux only. LinuxPlatform's read_from_primary(&out, &self) -> Option<ClipboardItem>, for X11 and Wayland both; None is -1 in the first word, which it also writes when there's no client"
+
 [find.voice_sound]
 find = "text:voice sound: off"
 
@@ -515,6 +546,9 @@ how = "the name's box in a DM list row; element_id dm-name-box carries the chann
 
 [slots.channel_row]
 how = "a voice channel's row in the channel list; its element_id number is the channel id. Text channels use text_channel_row"
+
+[slots.channel]
+how = "the whole row of a channel in the channel list; its element_id has the channel id"
 
 [slots.text_channel_row]
 how = "the buttons at the right end of a text channel's row, zero wide unless the row is hovered or selected; the author_id ends with the channel id, which nothing else in the row has"

@@ -54,8 +54,8 @@ pub const plugin: heli.Plugin = .{
 
 const gpa = std.heap.smp_allocator;
 
-/// The messages we kept. UI thread only.
-var kept: std.AutoHashMapUnmanaged(u64, void) = .empty;
+/// The messages we kept, and whether they're marked. UI thread only.
+var kept: std.AutoHashMapUnmanaged(u64, bool) = .empty;
 
 /// The latest messages by one kind of author, oldest overwritten first.
 /// Atomic because `edit` reads them on Discord's threads. A message from
@@ -200,6 +200,16 @@ const History = struct {
         return false;
     }
 
+    /// What it said before doesn't matter any more.
+    fn forgetEdits(self: *History, message: u64) void {
+        const m = self.messages.getPtr(message) orelse return;
+        for (m.before.items) |*v| {
+            gpa.free(v.text);
+            v.lines.deinit(gpa);
+        }
+        m.before.clearRetainingCapacity();
+    }
+
     fn forget(self: *History, message: u64) void {
         var m = (self.messages.fetchRemove(message) orelse return).value;
         gpa.free(m.now);
@@ -317,7 +327,7 @@ fn again(_: ?*anyopaque, raw: heli.ApiPtr) callconv(.c) void {
 }
 
 fn keep(s: []const u8) !void {
-    if (keeps(heli.id(s))) try kept.put(gpa, heli.id(s), {});
+    if (keeps(heli.id(s))) try kept.put(gpa, heli.id(s), true);
 }
 
 fn edit(name: [*c]const u8, name_len: usize, json: [*c]u8, json_len: usize) callconv(.c) void {
@@ -354,7 +364,7 @@ fn hideId(json: []u8) void {
 }
 
 fn measure(_: ?*anyopaque, _: heli.ApiPtr, message: u64, _: [*c]f32, _: [*c]f32) callconv(.c) c_int {
-    return @intFromBool(kept.contains(message));
+    return @intFromBool(kept.get(message) orelse false);
 }
 
 fn draw(_: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
@@ -365,11 +375,33 @@ fn draw(_: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, d: ?*heli.Draw) 
     api.rect(d, 0, 0, 3, size[1], red | 0xff, 0);
 }
 
+fn isKept(_: ?*anyopaque, _: heli.ApiPtr, message: u64) callconv(.c) c_int {
+    return @intFromBool(kept.contains(message));
+}
+
+fn toggleMark(_: ?*anyopaque, raw: heli.ApiPtr, message: u64) callconv(.c) void {
+    const marked = kept.getPtr(message) orelse return;
+    marked.* = !marked.*;
+    heli.Api.of(raw).redraw();
+}
+
+fn hasEdits(_: ?*anyopaque, _: heli.ApiPtr, message: u64) callconv(.c) c_int {
+    const m = history.messages.getPtr(message) orelse return 0;
+    return @intFromBool(m.before.items.len != 0);
+}
+
+fn removeHistory(_: ?*anyopaque, raw: heli.ApiPtr, message: u64) callconv(.c) void {
+    history.forgetEdits(message);
+    heli.Api.of(raw).redraw();
+}
+
 fn start(raw: heli.ApiPtr) callconv(.c) c_int {
     refresh(.of(raw));
     const desc: heli.ElementDesc = .{ .draw = &draw, .measure = &measure, .overlay = 1 };
     const edits: heli.ElementDesc = .{ .draw = &drawEdits, .measure = &measureEdits };
     const api = heli.Api.of(raw);
+    _ = api.addMenuItem(.{ .menu = "message", .label = "Toggle Deleted Highlight", .shown = &isKept, .click = &toggleMark });
+    _ = api.addMenuItem(.{ .menu = "message", .label = "Remove Message History", .shown = &hasEdits, .click = &removeHistory });
     // Either works without the other.
     const deleted = api.addElement("message", &desc);
     return if (api.addElement("message_text", &edits) != null or deleted != null) 0 else 1;

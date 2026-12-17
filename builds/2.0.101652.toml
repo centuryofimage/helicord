@@ -36,6 +36,22 @@ value = 0x258
 [links.trusted_domain]
 va = 0x1509ba5a8
 
+[links.may_open]
+va = 0x14d85a880
+
+[gateway.command_json]
+va = 0x14e8abc30
+
+[badge.total]
+va = 0x148a09f80
+
+[badge.tray_icon]
+va = 0x148c2f408
+
+# Linux only.
+[clipboard.read_primary]
+va = 0
+
 [sound.play]
 va = 0x148c3a9f4
 
@@ -213,6 +229,10 @@ selector = "#dm-name-box"
 at = "last"
 
 [slots.channel_row]
+selector = "#sidebar-channel"
+at = "last"
+
+[slots.channel]
 selector = "#sidebar-channel"
 at = "last"
 

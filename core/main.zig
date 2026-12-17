@@ -35,6 +35,7 @@ const notice = @import("ui/notice.zig");
 const slots = @import("slots.zig");
 const links = @import("links.zig");
 const outgoing = @import("outgoing.zig");
+const blocks = @import("blocks.zig");
 const sounds = @import("sounds.zig");
 const events = @import("events.zig");
 const reload = @import("reload.zig");
@@ -161,9 +162,10 @@ fn start(on_ui: thread.Ui) u32 {
     plugins.startAll(on_ui);
     if (ui) notice.start(on_ui);
     if (b.events.dispatch_apply.known()) events.start(b, &at, &plugins.wantsEvent, &plugins.editsEvent, &plugins.editEvent, &plugins.deliverEvent) catch log.info("events: could not hook events.dispatch_apply, plugins get no gateway events", .{});
-    outgoing.start(b, &at, .{ .hides_typing = &plugins.hidesTyping, .composing = &plugins.composing, .edit_message = &plugins.editMessage, .edit_flags = &plugins.editFlags });
+    outgoing.start(b, &at, .{ .hides_typing = &plugins.hidesTyping, .composing = &plugins.composing, .edit_message = &plugins.editMessage, .edit_flags = &plugins.editFlags, .edit_command = &plugins.editCommand });
     sounds.start(b, &at, &plugins.sound);
-    links.start(b, &at, &plugins.trustsLink);
+    links.start(b, &at, .{ .trusts = &plugins.trustsLink, .opens = &plugins.opensLink });
+    blocks.start(b, &at, &plugins.blocks);
     if (!ui) return 0;
     // Last: rules are only added before the watcher runs.
     watch.start(b, &at) catch {

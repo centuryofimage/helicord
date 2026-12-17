@@ -103,6 +103,36 @@ pub const exeBase = impl.exeBase;
 
 /// Show a file or folder in whatever the user opens those with.
 pub const show = impl.show;
+/// Open a link in the app registered for its scheme. False if there is none:
+/// the system would show an error or a search in a store instead.
+/// macOS: LSCopyDefaultApplicationURLForURL, then NSWorkspace openURL.
+pub const openUrl = impl.openUrl;
+
+/// The system's own voices, which is also what a browser's speechSynthesis
+/// uses. Open, use and close it on one thread: `say` can wait until it's said.
+/// macOS: AVSpeechSynthesizer.
+pub const Speaker = impl.Speaker;
+pub const Speech = struct {
+    text: []const u8,
+    /// As the system names it; empty or unknown for its default.
+    voice: []const u8 = "",
+    /// 0 to 1.
+    volume: f32 = 1,
+    /// 1 is normal, 2 twice as fast.
+    rate: f32 = 1,
+
+    /// The speed on a scale that goes from -1, a third of normal, to 1, three
+    /// times normal. Chromium maps speechSynthesis's rate like this.
+    pub fn speed(s: Speech) f32 {
+        return std.math.clamp(@log(@max(s.rate, 0.01)) / @log(3.0), -1, 1);
+    }
+};
+
+test "speech speed" {
+    try std.testing.expectEqual(0, (Speech{ .text = "" }).speed());
+    try std.testing.expectApproxEqAbs(1, (Speech{ .text = "", .rate = 3 }).speed(), 0.001);
+    try std.testing.expectEqual(-1, (Speech{ .text = "", .rate = 0 }).speed());
+}
 pub const processId = impl.processId;
 /// Start a program that outlives us.
 pub const start = impl.start;

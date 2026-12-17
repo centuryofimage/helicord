@@ -118,6 +118,22 @@ typedef struct HeliOption {
     const char *const *choices; /* SELECT; ends with NULL */
 } HeliOption;
 
+/* An item in one of Discord's context menus, under its own. */
+typedef struct HeliMenuItem {
+    /* What was right-clicked:
+     *     "message"  a message; key: message id
+     *     "channel"  a channel in the channel list; key: channel id
+     *     "user"     someone in the member list; key: user id */
+    const char *menu;
+    const char *label;
+    const char *icon; /* an SVG document as for api->svg, or NULL */
+    void *user;       /* handed back to the callbacks */
+    /* Optional. Return 0 to leave the item out. Called for every frame. */
+    int (*shown)(void *user, const HeliApi *api, uint64_t key);
+    /* The menu closes by itself. */
+    void (*click)(void *user, const HeliApi *api, uint64_t key);
+} HeliMenuItem;
+
 struct HeliApi {
     uint32_t version; /* HELICORD_API_VERSION the core was built with */
     uint32_t size;    /* sizeof(HeliApi) on the core's side */
@@ -245,6 +261,22 @@ struct HeliApi {
      * that at a given moment. From any thread. */
     int64_t (*unix_time)(void);
     int64_t (*local_offset)(int64_t at);
+
+    /* Open a link in the app for its scheme, such as "steam://...". 0 if there
+     * is one, -1 if not. From any thread. */
+    int (*open_url)(const char *url);
+
+    /* Say something with the system's voices (SAPI, speech-dispatcher), after
+     * what's still being said. `voice` is one of their names, "" for the
+     * default. Volume 0 to 1; rate 1 is normal, 2 twice as fast. At most 400
+     * bytes. 0 if it's queued, -1 also while the plugin is off. From any
+     * thread. */
+    int (*say)(const char *text, const char *voice, float volume, float rate);
+
+    /* Add an item to a context menu. From start(); it shows while the plugin is
+     * on. The strings must stay valid. 0 on success, -1 if this build doesn't
+     * have that menu. */
+    int (*add_menu_item)(const HeliMenuItem *item);
 };
 
 /* An author, as Equicord lists them (Devs in src/utils/constants.ts). */
@@ -320,6 +352,25 @@ typedef struct HeliPlugin {
      * open it without the "Leaving Discord" dialog. `url` isn't
      * NUL-terminated. The same threads and limits as edit_event. */
     int (*trusts_link)(const char *url, size_t len);
+    /* Discord is about to open a link in the browser. Return nonzero if you
+     * opened it (api->open_url), and it won't. `url` isn't NUL-terminated. The
+     * same threads as edit_event. */
+    int (*opens_link)(const char *url, size_t len);
+    /* Return nonzero to keep Discord from doing one of these:
+     *
+     *     "badge"          show on its taskbar and tray icons that there's
+     *                      something unread. Asked when that changes
+     *     "primary_paste"  paste what's selected with the middle mouse button,
+     *                      on Linux
+     *
+     * The same threads and limits as edit_event. */
+    int (*blocks)(const char *what);
+    /* Change a command Discord sends to the gateway, in place, like
+     * edit_message: {"op":3,"d":{...}}, such as your presence (op 3) or voice
+     * state (op 4). Sent as it was if it's no longer valid JSON. The ones with
+     * your token (IDENTIFY, RESUME) aren't shown. The same threads and limits as
+     * edit_event. */
+    size_t (*edit_command)(char *json, size_t len, size_t room);
 } HeliPlugin;
 
 #ifdef _WIN32
