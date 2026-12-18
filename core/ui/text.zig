@@ -60,6 +60,8 @@ pub const Face = struct {
 };
 
 pub var body: Face = .{ .size = 14, .weight = 400, .line_height = 18, .fallback = &font.small };
+/// Context menus' rows.
+pub var menu: Face = .{ .size = 14, .weight = 500, .line_height = 18, .fallback = &font.small };
 pub var strong: Face = .{ .size = 14, .weight = 600, .line_height = 18, .fallback = &font.small };
 pub var title: Face = .{ .size = 20, .weight = 700, .line_height = 26, .fallback = &font.large };
 

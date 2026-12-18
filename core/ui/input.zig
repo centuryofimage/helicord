@@ -58,9 +58,9 @@ pub const Listener = struct {
     mouse: *const fn (on_ui: Ui, kind: Kind, at: [2]f32) bool,
     /// A key press. `taken` says ours used it, and then Discord doesn't see it.
     key: ?*const fn (on_ui: Ui, k: Key) KeyResult = null,
-    /// The left button went down, and Discord doesn't know yet. True takes it:
-    /// Discord then sees a press outside the window.
-    press: ?*const fn (on_ui: Ui) bool = null,
+    /// The left button went down, and Discord doesn't know yet. A position
+    /// (window coordinates) takes it: Discord gets a press there instead.
+    press: ?*const fn (on_ui: Ui) ?[2]f32 = null,
 };
 pub const KeyResult = struct { taken: bool = false, changed: bool = false };
 
@@ -243,9 +243,9 @@ const Hooks = struct {
             if (tag == tag_down) {
                 const m: [*]const u8 = @ptrFromInt(event);
                 current.inspect = m[control_off] != 0 and m[shift_off] != 0;
-                for (listeners[0..listener_count]) |l| if ((l.press orelse continue)(on_ui)) {
+                for (listeners[0..listener_count]) |l| if ((l.press orelse continue)(on_ui)) |instead| {
                     const p: *align(4) [2]f32 = @ptrFromInt(event + pos_button);
-                    p.* = .{ -10, -10 };
+                    p.* = instead;
                     break;
                 };
             }

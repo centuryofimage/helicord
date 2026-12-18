@@ -29,6 +29,7 @@ pub const Item = struct {
     label: []const u8,
     /// SVG, or empty.
     icon: []const u8,
+    danger: bool = false,
     /// For `shown` and `click`.
     ctx: usize,
     shown: *const fn (on_ui: Ui, ctx: usize, key: u64) bool,
@@ -48,6 +49,10 @@ pub fn add(on_ui: Ui, item: Item) bool {
             .user => "member_name",
         }) orelse return false;
         _ = watch.add(on_ui, .{ .selector = slot.selector, .add = .{ .keyed = .{ .ctx = @backingInt(item.kind), .make = &makeCover } } }) orelse return false;
+        // A text channel's row has its id only in the buttons at its end.
+        if (item.kind == .channel) if (slots.get("text_channel_row")) |s| {
+            _ = watch.add(on_ui, .{ .selector = s.selector, .add = .{ .keyed = .{ .ctx = @as(usize, @backingInt(item.kind)) | holder, .make = &makeCover } } });
+        };
         covered[@backingInt(item.kind)] = true;
     }
     if (item_count == 0) {
@@ -65,9 +70,14 @@ const Target = struct { kind: Kind, key: u64 };
 
 var covered: [3]bool = @splat(false);
 
+/// In a cover's ctx: it only holds the key of the row it's in.
+const holder = 0x10;
+
 const Cover = struct {
     base: element.Base = .{},
+    /// The key is 0 when the row doesn't have one, as text channels' rows.
     target: Target,
+    holder: bool,
     hitbox: u64 = 0,
 
     pub fn size(_: *Cover) [2]f32 {
@@ -77,6 +87,7 @@ const Cover = struct {
         return true;
     }
     pub fn prepared(c: *Cover, window: *anyopaque) void {
+        if (c.holder) return;
         const b = c.base.bounds;
         c.hitbox = input.insertHitbox(window, .{ b.x, b.y, b.w, b.h });
     }
@@ -90,18 +101,36 @@ var covers_used: usize = 0;
 var next_cover: usize = 0;
 
 fn makeCover(_: Ui, ctx: usize, key: u64) ?element.AnyElement {
-    if (key == 0) return null;
+    const is_holder = ctx & holder != 0;
+    if (key == 0 and (is_holder or ctx != @backingInt(Kind.channel))) return null;
     const c = &covers[next_cover];
     next_cover = (next_cover + 1) % covers.len;
     covers_used = @max(covers_used, next_cover, @intFromBool(next_cover == 0) * covers.len);
-    c.* = .{ .target = .{ .kind = @fromBackingInt(@as(@typeInfo(Kind).@"enum".tag_type, @intCast(ctx))), .key = key } };
+    const kind: Kind = @fromBackingInt(@as(@typeInfo(Kind).@"enum".tag_type, @intCast(ctx & ~@as(usize, holder))));
+    c.* = .{ .target = .{ .kind = kind, .key = key }, .holder = is_holder };
     return element.any(Cover, c);
+}
+
+/// The newest first: older ones may be from frames before, with bounds that
+/// have moved since.
+fn newest(i: usize) *Cover {
+    return &covers[(next_cover + covers.len - 1 - i) % covers.len];
 }
 
 fn underCursor() ?Target {
     const ids = input.hoveredIds();
-    for (covers[0..covers_used]) |*c| {
-        if (c.hitbox != 0 and std.mem.indexOfScalar(u64, ids, c.hitbox) != null) return c.target;
+    const row = for (0..covers_used) |i| {
+        const c = newest(i);
+        if (c.hitbox != 0 and std.mem.indexOfScalar(u64, ids, c.hitbox) != null) break c;
+    } else return null;
+    if (row.target.key != 0) return row.target;
+    const r = row.base.bounds;
+    for (0..covers_used) |i| {
+        const c = newest(i);
+        const b = c.base.bounds;
+        const middle = b.y + b.h / 2;
+        // The buttons can be past the row's right end, in a wider Div around it.
+        if (c.holder and c.target.kind == row.target.kind and middle >= r.y and middle < r.y + r.h and b.x >= r.x) return c.target;
     }
     return null;
 }
@@ -170,7 +199,10 @@ const Row = struct {
     key: u64,
     hitbox: u64 = 0,
 
-    const height = 34;
+    const height = 36;
+    /// Like Discord's lines between groups.
+    const divider: u32 = 0xffffff1f;
+    const white: u32 = 0xffffffff;
     const line_height = 17;
 
     pub fn size(r: *Row) [2]f32 {
@@ -184,11 +216,15 @@ const Row = struct {
 
     pub fn draw(r: *Row, p: *element.Painter) void {
         const w = r.base.bounds.w;
-        const item = r.item orelse return p.rect(0, line_height / 2, w, 1, theme.hsla(theme.hover_bg), 0);
-        if (input.hovered(r.hitbox)) p.rect(0, 0, w, height, theme.hsla(theme.hover_bg), 4);
-        const color = theme.hsla(theme.text);
-        if (item.icon.len != 0) p.svg(8, (height - 18) / 2, 18, 18, item.icon, theme.hsla(theme.icon));
-        ui_text.body.draw(p, if (item.icon.len != 0) 36 else 8, (height - 18) / 2, item.label, color);
+        const item = r.item orelse return p.rect(8, line_height / 2, w - 16, 1, theme.hsla(divider), 0);
+        const hovered = input.hovered(r.hitbox);
+        // Discord's red rows turn white on red when hovered.
+        if (hovered) p.rect(0, 0, w, height, theme.hsla(if (item.danger) theme.danger else theme.hover_bg), 4);
+        const color = theme.hsla(if (item.danger and !hovered) theme.danger else if (item.danger) white else theme.icon_hover);
+        if (item.icon.len != 0) p.svg(9, (height - 18) / 2, 18, 18, item.icon, color);
+        // Where Discord's labels start, with an icon and without, so that ours
+        // line up with theirs.
+        ui_text.menu.draw(p, if (item.icon.len != 0) 36 else 8, (height - 18) / 2, item.label, color);
     }
 };
 
@@ -209,13 +245,19 @@ fn underMouse() ?*Row {
 var over: ?*const Item = null;
 var pressed: ?struct { item: *const Item, key: u64 } = null;
 
-/// Before Discord gets it. A press on one of our rows is ours; to Discord it
-/// looks like one beside the menu, which closes it.
-fn press(_: Ui) bool {
-    const r = underMouse() orelse return false;
+/// Before Discord gets it. A press on one of our rows is ours; Discord gets
+/// one just beside the menu instead, which closes it as a click anywhere
+/// outside does.
+fn press(_: Ui) ?[2]f32 {
+    const r = underMouse() orelse return null;
     pressed = .{ .item = r.item.?, .key = r.key };
-    return true;
+    const b = r.base.bounds;
+    const left = b.x - menu_padding - 4;
+    return .{ if (left > 0) left else b.x + b.w + menu_padding + 4, b.y + b.h / 2 };
 }
+
+/// Between the menu's edge and its rows.
+const menu_padding = 9;
 
 fn mouse(on_ui: Ui, kind: input.Kind, _: [2]f32) bool {
     if (kind == .down) if (pressed) |p| {

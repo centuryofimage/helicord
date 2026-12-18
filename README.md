@@ -34,7 +34,10 @@ install it, or make that automatic.
  - MemberCount
  - MessageLatency
  - MessageLogger
+ - NoMiddleClickPaste
+ - NoSystemBadge
  - NotificationVolume
+ - OpenInApp
  - PlatformIndicators
  - SendTimestamps
  - ServerListIndicators
@@ -44,6 +47,7 @@ install it, or make that automatic.
  - TypingIndicator
  - Unindent
  - UserVoiceShow
+ - VcNarrator
 
 ## Building
 

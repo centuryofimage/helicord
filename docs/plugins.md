@@ -103,7 +103,45 @@ soundboard and embedded players don't go through it.
 ## Links you click
 
 `trusts_link` is asked before Discord shows its "Leaving Discord" dialog (`core/links.zig`,
-AlwaysTrust).
+AlwaysTrust). `opens_link` is asked before a link opens and can open it itself, usually with
+`api.openUrl`, which returns false when no app handles the link's scheme (OpenInApp).
+
+## Commands Discord sends
+
+`edit_command` gets each command Discord sends on the gateway, as JSON (`{"op":3,"d":{...}}`), on
+Discord's threads, and can change it in place up to `room` bytes (`core/outgoing.zig`). IDENTIFY,
+RESUME and anything with a token never come here. Nothing uses it yet; CustomRPC and
+IgnoreActivities could.
+
+## Things Discord does on its own
+
+`blocks` is asked whether to stop one of a short list of things: `"badge"`, the unread count on the
+taskbar and tray icons (NoSystemBadge), and `"primary_paste"`, pasting the selection with the middle
+button on Linux (NoMiddleClickPaste). `core/blocks.zig` has the hooks.
+
+## Speech
+
+`api.say(text, voice, volume, rate)` speaks with the system's voices (SAPI on Windows,
+speech-dispatcher on Linux, `os.Speaker`), on a thread of its own, queued behind what's still being
+said. It does nothing for a plugin that's off (VcNarrator).
+
+## Context menus
+
+`add_menu_item`, from `start`, puts an item under Discord's own in the menu for a message, a
+channel in the channel list, or someone in the member list. `shown` decides per menu (MessageLogger
+only offers "Remove Message History" for messages that have one), `click` gets the same key as the
+slot of that name. `danger` makes it red, like Discord's Delete Message. The menu closes by itself
+afterwards.
+
+How it works (`core/menus.zig`): a menu is a Div of rows called `cm<n>-root-<item>`, and Discord
+places it by the size it has in its first frame. Right after a right click, the watcher looks
+through the children of each Div being laid out for those ids; the rows are components there, but
+the Div each turns into is already built a little further on in GPUI's arena. What was clicked
+comes from invisible elements over messages, channels and members: GPUI's hit test is still the
+previous frame's when the menu is built. A text channel's row has no id of its own; the core takes it
+from the buttons at the row's end (`text_channel_row`), which are at the same height. A press on our row reaches Discord as one just beside the
+menu, which closes it. The message and channel menus have been tried live, the member list's not yet. A message's menu is told from the
+author's or a picture's by its `mark-unread` and `copy-link` rows.
 
 ## Elements in lists
 

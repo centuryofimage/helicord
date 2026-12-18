@@ -54,8 +54,15 @@ pub const plugin: heli.Plugin = .{
 
 const gpa = std.heap.smp_allocator;
 
-/// The messages we kept, and whether they're marked. UI thread only.
-var kept: std.AutoHashMapUnmanaged(u64, bool) = .empty;
+/// A deleted message we kept. UI thread only.
+const Kept = struct {
+    channel: u64,
+    /// The red overlay; "Toggle Deleted Highlight" turns it off.
+    highlight: bool = true,
+    /// "Clear Message History": hidden as if it had gone.
+    cleared: bool = false,
+};
+var kept: std.AutoHashMapUnmanaged(u64, Kept) = .empty;
 
 /// The latest messages by one kind of author, oldest overwritten first.
 /// Atomic because `edit` reads them on Discord's threads. A message from
@@ -108,7 +115,7 @@ fn handle(arena: std.mem.Allocator, e: [*c]const heli.Event, me: u64) !bool {
         const m = heli.payload(Message, arena, e) orelse return false;
         if (m.author.bot) bots.add(heli.id(m.id));
         if (me != 0 and heli.id(m.author.id) == me) mine.add(heli.id(m.id));
-        _ = try history.saw(heli.id(m.id), try readable(arena, m), false);
+        _ = try history.saw(heli.id(m.id), heli.id(m.channel_id), try readable(arena, m), false);
         return false;
     }
     if (heli.isEvent(e, "MESSAGE_UPDATE")) {
@@ -116,18 +123,19 @@ fn handle(arena: std.mem.Allocator, e: [*c]const heli.Event, me: u64) !bool {
         const m = heli.payload(Message, arena, e) orelse return false;
         const ignored = (m.author.bot and bots.ignore.load(.monotonic)) or
             (me != 0 and heli.id(m.author.id) == me and mine.ignore.load(.monotonic));
-        return history.saw(heli.id(m.id), try readable(arena, m), log_edits and !ignored);
+        return history.saw(heli.id(m.id), heli.id(m.channel_id), try readable(arena, m), log_edits and !ignored);
     }
-    const D = struct { id: ?[]const u8 = null, ids: []const []const u8 = &.{} };
+    const D = struct { id: ?[]const u8 = null, ids: []const []const u8 = &.{}, channel_id: []const u8 = "" };
     const d = heli.payload(D, arena, e) orelse return false;
     const before = kept.count();
-    if (d.id) |s| try keep(s);
-    for (d.ids) |s| try keep(s);
+    const channel = heli.id(d.channel_id);
+    if (d.id) |s| try keep(s, channel);
+    for (d.ids) |s| try keep(s, channel);
     return kept.count() != before;
 }
 
 const User = struct { id: []const u8, username: []const u8 = "", global_name: ?[]const u8 = null, bot: bool = false };
-const Message = struct { id: []const u8, author: User, content: []const u8, mentions: []const User = &.{} };
+const Message = struct { id: []const u8, channel_id: []const u8 = "", author: User, content: []const u8, mentions: []const User = &.{} };
 
 /// The text with mentions as names and custom emoji as :name:. Other markup
 /// stays as it was typed.
@@ -172,7 +180,7 @@ const History = struct {
         lines: std.ArrayList([2]u32) = .empty,
         width: f32 = 0,
     };
-    const Entry = struct { now: []const u8, before: std.ArrayList(Version) = .empty };
+    const Entry = struct { now: []const u8, channel: u64, before: std.ArrayList(Version) = .empty };
 
     messages: std.AutoHashMapUnmanaged(u64, Entry) = .empty,
     /// The ids in `messages`, oldest overwritten first.
@@ -180,7 +188,7 @@ const History = struct {
     next: usize = 0,
 
     /// The message says `text` now. True if that added a version to show.
-    fn saw(self: *History, message: u64, text: []const u8, log: bool) !bool {
+    fn saw(self: *History, message: u64, channel: u64, text: []const u8, log: bool) !bool {
         if (self.messages.getPtr(message)) |m| {
             if (std.mem.eql(u8, m.now, text)) return false;
             const now = try gpa.dupe(u8, text);
@@ -193,7 +201,7 @@ const History = struct {
         }
         const now = try gpa.dupe(u8, text);
         errdefer gpa.free(now);
-        try self.messages.put(gpa, message, .{ .now = now });
+        try self.messages.put(gpa, message, .{ .now = now, .channel = channel });
         self.forget(self.order[self.next]);
         self.order[self.next] = message;
         self.next = (self.next + 1) % self.order.len;
@@ -326,8 +334,8 @@ fn again(_: ?*anyopaque, raw: heli.ApiPtr) callconv(.c) void {
     heli.Api.of(raw).redraw();
 }
 
-fn keep(s: []const u8) !void {
-    if (keeps(heli.id(s))) try kept.put(gpa, heli.id(s), true);
+fn keep(s: []const u8, channel: u64) !void {
+    if (keeps(heli.id(s))) try kept.put(gpa, heli.id(s), .{ .channel = channel });
 }
 
 fn edit(name: [*c]const u8, name_len: usize, json: [*c]u8, json_len: usize) callconv(.c) void {
@@ -364,7 +372,8 @@ fn hideId(json: []u8) void {
 }
 
 fn measure(_: ?*anyopaque, _: heli.ApiPtr, message: u64, _: [*c]f32, _: [*c]f32) callconv(.c) c_int {
-    return @intFromBool(kept.get(message) orelse false);
+    const k = kept.get(message) orelse return 0;
+    return @intFromBool(k.highlight and !k.cleared);
 }
 
 fn draw(_: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, d: ?*heli.Draw) callconv(.c) void {
@@ -375,33 +384,75 @@ fn draw(_: ?*anyopaque, raw: heli.ApiPtr, self: ?*heli.Element, d: ?*heli.Draw) 
     api.rect(d, 0, 0, 3, size[1], red | 0xff, 0);
 }
 
-fn isKept(_: ?*anyopaque, _: heli.ApiPtr, message: u64) callconv(.c) c_int {
-    return @intFromBool(kept.contains(message));
+fn isDeleted(_: ?*anyopaque, _: heli.ApiPtr, message: u64) callconv(.c) c_int {
+    const k = kept.get(message) orelse return 0;
+    return @intFromBool(!k.cleared);
 }
 
-fn toggleMark(_: ?*anyopaque, raw: heli.ApiPtr, message: u64) callconv(.c) void {
-    const marked = kept.getPtr(message) orelse return;
-    marked.* = !marked.*;
+fn toggleHighlight(_: ?*anyopaque, raw: heli.ApiPtr, message: u64) callconv(.c) void {
+    const k = kept.getPtr(message) orelse return;
+    k.highlight = !k.highlight;
     heli.Api.of(raw).redraw();
 }
 
-fn hasEdits(_: ?*anyopaque, _: heli.ApiPtr, message: u64) callconv(.c) c_int {
-    const m = history.messages.getPtr(message) orelse return 0;
-    return @intFromBool(m.before.items.len != 0);
+/// Earlier versions, or it was deleted, as Vencord's doesMessageHaveHistory.
+fn hasHistory(message: u64) bool {
+    if (kept.get(message)) |k| if (!k.cleared) return true;
+    const m = history.messages.getPtr(message) orelse return false;
+    return m.before.items.len != 0;
 }
 
-fn removeHistory(_: ?*anyopaque, raw: heli.ApiPtr, message: u64) callconv(.c) void {
+fn messageHasHistory(_: ?*anyopaque, _: heli.ApiPtr, message: u64) callconv(.c) c_int {
+    return @intFromBool(hasHistory(message));
+}
+
+/// Its earlier versions go, and a deleted message goes from the chat.
+fn clear(message: u64) void {
     history.forgetEdits(message);
+    if (kept.getPtr(message)) |k| k.cleared = true;
+}
+
+fn clearMessage(_: ?*anyopaque, raw: heli.ApiPtr, message: u64) callconv(.c) void {
+    clear(message);
     heli.Api.of(raw).redraw();
 }
+
+fn channelHasHistory(_: ?*anyopaque, _: heli.ApiPtr, channel: u64) callconv(.c) c_int {
+    var deleted = kept.iterator();
+    while (deleted.next()) |e| if (e.value_ptr.channel == channel and !e.value_ptr.cleared) return 1;
+    var changed = history.messages.iterator();
+    while (changed.next()) |e| if (e.value_ptr.channel == channel and e.value_ptr.before.items.len != 0) return 1;
+    return 0;
+}
+
+fn clearChannel(_: ?*anyopaque, raw: heli.ApiPtr, channel: u64) callconv(.c) void {
+    var deleted = kept.iterator();
+    while (deleted.next()) |e| if (e.value_ptr.channel == channel) {
+        e.value_ptr.cleared = true;
+    };
+    var changed = history.messages.iterator();
+    while (changed.next()) |e| if (e.value_ptr.channel == channel) history.forgetEdits(e.key_ptr.*);
+    heli.Api.of(raw).redraw();
+}
+
+fn isCleared(_: ?*anyopaque, _: heli.ApiPtr, message: u64) callconv(.c) c_int {
+    const k = kept.get(message) orelse return 0;
+    return @intFromBool(k.cleared);
+}
+
+// Vencord's EyeIcon and HistoryIcon.
+const eye = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill-rule=\"evenodd\" d=\"M22.89 11.7c.07.2.07.4 0 .6C22.27 13.9 19.1 21 12 21c-7.11 0-10.27-7.11-10.89-8.7a.83.83 0 0 1 0-.6C1.73 10.1 4.9 3 12 3c7.11 0 10.27 7.11 10.89 8.7Zm-4.5-3.62A15.11 15.11 0 0 1 20.85 12c-.38.88-1.18 2.47-2.46 3.92C16.87 17.62 14.8 19 12 19c-2.8 0-4.87-1.38-6.39-3.08A15.11 15.11 0 0 1 3.15 12c.38-.88 1.18-2.47 2.46-3.92C7.13 6.38 9.2 5 12 5c2.8 0 4.87 1.38 6.39 3.08ZM15.56 11.77c.2-.1.44.02.44.23a4 4 0 1 1-4-4c.21 0 .33.25.23.44a2.5 2.5 0 0 0 3.32 3.32Z\"/></svg>";
+const clock = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#000\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.63606 18.3639C9.15077 21.8786 14.8493 21.8786 18.364 18.3639C21.8787 14.8492 21.8787 9.1507 18.364 5.63598C14.8493 2.12126 9.15077 2.12126 5.63606 5.63598C3.87757 7.39447 2.99889 9.6996 3.00002 12.0044L3 13.9999\"/><path d=\"M1 11.9999L3 13.9999L5 11.9999\"/><path d=\"M11 7.99994L11 12.9999L16 12.9999\"/></svg>";
 
 fn start(raw: heli.ApiPtr) callconv(.c) c_int {
     refresh(.of(raw));
     const desc: heli.ElementDesc = .{ .draw = &draw, .measure = &measure, .overlay = 1 };
     const edits: heli.ElementDesc = .{ .draw = &drawEdits, .measure = &measureEdits };
     const api = heli.Api.of(raw);
-    _ = api.addMenuItem(.{ .menu = "message", .label = "Toggle Deleted Highlight", .shown = &isKept, .click = &toggleMark });
-    _ = api.addMenuItem(.{ .menu = "message", .label = "Remove Message History", .shown = &hasEdits, .click = &removeHistory });
+    _ = api.addMenuItem(.{ .menu = "message", .label = "Toggle Deleted Highlight", .icon = eye, .shown = &isDeleted, .click = &toggleHighlight });
+    _ = api.addMenuItem(.{ .menu = "message", .label = "Clear Message History", .icon = clock, .danger = 1, .shown = &messageHasHistory, .click = &clearMessage });
+    _ = api.addMenuItem(.{ .menu = "channel", .label = "Clear Message Log", .danger = 1, .shown = &channelHasHistory, .click = &clearChannel });
+    _ = api.hide("message", &isCleared, null);
     // Either works without the other.
     const deleted = api.addElement("message", &desc);
     return if (api.addElement("message_text", &edits) != null or deleted != null) 0 else 1;
@@ -436,6 +487,9 @@ test "bots are ignored" {
     try std.testing.expect(!try handle(a, &T.ev("MESSAGE_DELETE", "{\"id\":\"777\"}"), 9));
     try std.testing.expect(try handle(a, &T.ev("MESSAGE_DELETE", "{\"id\":\"778\"}"), 9));
     try std.testing.expect(kept.contains(778));
+    try std.testing.expect(hasHistory(778));
+    clear(778);
+    try std.testing.expect(!hasHistory(778));
 
     // Yours only with the option on.
     _ = try handle(a, &T.ev("MESSAGE_CREATE", "{\"id\":\"900\",\"content\":\"x\",\"author\":{\"id\":\"9\"}}"), 9);

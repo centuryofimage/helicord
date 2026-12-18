@@ -127,6 +127,7 @@ typedef struct HeliMenuItem {
     const char *menu;
     const char *label;
     const char *icon; /* an SVG document as for api->svg, or NULL */
+    int danger;       /* red, like Discord's Delete Message */
     void *user;       /* handed back to the callbacks */
     /* Optional. Return 0 to leave the item out. Called for every frame. */
     int (*shown)(void *user, const HeliApi *api, uint64_t key);
@@ -151,6 +152,8 @@ struct HeliApi {
      *     "channel_row"      the right end of a voice channel in the channel
      *                        list; key: channel id
      *     "text_channel_row" the same for text channels
+     *     "channel"          a channel's whole row in the channel list;
+     *                        key: channel id
      *     "voice_panel"      under the channel's name while in voice
      *     "server_list"      above the server list
      *     "message"          a message in the chat; key: message id

@@ -78,16 +78,40 @@ What it doesn't cover yet:
   calls a fixed list of functions directly, so it has no registry we could add
   to. Next: find where local events are created (`ops-*` crates, `client/ops/*`)
   and whether they share one entry point.
-- **Reading state** (the stores). `state-core` selectors and
-  `client/diagnostics/stores.rs` are the leads. For many plugins the event
-  stream plus their own cache is enough, the way many Vencord plugins only
-  listen to Flux.
+- **Reading state** (the stores). For many plugins the event stream plus their
+  own cache is enough, the way many Vencord plugins only listen to Flux. What
+  a first look on 2.0.101652 found:
+  - The UI reads through typed selectors, memoized views over the state, each
+    named in the exe: `libdiscord_state::people::User`, `people::Member`,
+    `people::Roles`, `selectors::ChannelPermissions`, `GuildPermissions`, about
+    260 in all. Views hold them as
+    `Model<libdiscord::selector_router::Of<libdiscord_state::people::User>>`;
+    the router looks a selector up by its params ("a client selector's own
+    params, inserted once", `client_selectors.rs:368`). Calling one means
+    building its params, which are Rust values with no stable layout.
+  - Underneath is one `State` behind a lock (`client/state_access.rs`, with
+    `cache_lock.rs`, which panics when locks are taken in the wrong order).
+    The core already reads it for user settings: `user_settings.state_read`
+    gives `&State`, `own_user` was found by scanning State for a known id.
+  - So the likely path for names and channels is the same as `own_user`: from
+    `&State`, find the users and channels maps by scanning for the test bot's
+    id next to its name, then record the offsets per build with a `find` line.
+    Reads must happen on the UI thread under the read guard, and must not hold
+    it across a call back into Discord.
+  - `client/diagnostics/stores.rs` (function `0x14c578210`) only writes a
+    diagnostics section; it lists no stores by name.
 - **Changing events** works when the length stays the same: plugins' `edit_event`
   gets the raw JSON in place, on Discord's worker threads. It's called from a
   hook on `events.decode`, which turns the JSON into typed changes;
   dispatch_apply is too late, the chat goes by those. Dropping an event isn't
   possible, but pointing it at an id that doesn't exist has the same effect
   (MessageLogger). Longer JSON would need the buffer's ownership rules.
+
+## Commands going out
+
+What Discord sends on the gateway is JSON too, even though it can decode ETF (READY isn't JSON). The
+whole command (`{"op":3,"d":{"status":"invisible",...}}`) passes through `gateway.command_json`
+before it's sent, which `core/outgoing.zig` hooks for plugins' `edit_command`.
 
 ## What plugins get
 

@@ -809,6 +809,7 @@ fn addMenuItem(on_ui: Ui, item: [*c]const h.HeliMenuItem) c_int {
         .kind = kind,
         .label = std.mem.span(i.label),
         .icon = if (i.icon) |s| std.mem.span(s) else "",
+        .danger = i.danger != 0,
         .ctx = menu_item_count,
         .shown = &menuItemShown,
         .click = &menuItemClicked,

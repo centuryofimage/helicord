@@ -18,8 +18,11 @@ each port. Vencord commit: `7d6d15f2`, checked out in `local/ref/vencord`; Equic
 | HideQuests | Equicord (Questify) | the Quests row above the DM list, the quest above the user panel | the badge on profiles, promotions in the friends and member lists, the sponsored banner; everything else Questify does | both seen live on Linux |
 | MemberCount | Vencord | online, total and voice counts above the member list, tooltips | counts in the server tooltip | seen live, unit tests |
 | MessageLatency | Vencord | icon and tooltip on late messages, clock ahead, old Android clients, `ignoreSelf` | the icon is after the name and time, not before them | seen live, `ignoreSelf` too; unit tests; looks checked by hand |
-| MessageLogger | Vencord | deleted messages stay, with a red overlay; earlier versions of edited messages above the text; `logDeletes`, `logEdits`, `ignoreBots`, `ignoreSelf` | deleted attachments, red text style, collapsing, the history window and edit times, markdown in old versions, the other ignore options, menu items to clear the log. Edits only for messages that arrived while Discord was running: others have no known earlier text. Your own deletions always go: the client removes them itself | single and bulk deletions and edits by the test bot, with `ignoreBots` off; `ignoreSelf` only in unit tests; checked by hand |
+| MessageLogger | Vencord | deleted messages stay, with a red overlay; earlier versions of edited messages above the text; `logDeletes`, `logEdits`, `ignoreBots`, `ignoreSelf` | deleted attachments, red text style, collapsing, the history window and edit times, markdown in old versions, the other ignore options, the "Clear Message Log" item for users. Discord's rows that make no sense for a deleted message (pin, delete, ...) stay. Clearing a deleted message hides it, where Vencord removes it from Discord's store. Edits only for messages that arrived while Discord was running: others have no known earlier text. Your own deletions always go: the client removes them itself | single and bulk deletions and edits by the test bot, with `ignoreBots` off; "Toggle Deleted Highlight", "Clear Message History" (edited and deleted) and the channel's "Clear Message Log" clicked live on Linux; `ignoreSelf` only in unit tests; checked by hand |
+| NoMiddleClickPaste | Vencord | Linux: the middle button doesn't paste the selection | | Linux: a middle click pasted nothing with the plugin, the selection without it |
+| NoSystemBadge | Vencord | no unread count on the taskbar and tray icons | on 2.0.101321 only the tray icon (no taskbar entry found); changes with the next message, not when turned on | Linux: the count Discord sent went from 232 to 0 and hidden, the tray icon stayed plain. Not on Windows yet |
 | NotificationVolume | Vencord | a separate volume for Discord's sounds; 0 doesn't play them | | Linux: the volume sent to the sound thread at 100, 25 and 0, for mute, unmute and a mention. Ringing not tried |
+| OpenInApp | Vencord | Spotify, Steam, Epic Games, Tidal and Apple Music links open in their apps, each an option; the browser when the app is missing | short links (`spotify.link`, `s.team`), profile connections | Linux: Spotify and Steam links went to stand-in apps once each, not the browser. A missing app only checked on Windows, outside Discord |
 | PlatformIndicators | Vencord | icons in the member list and (ours) the DM list, in status colors, tooltips | profile badges, icons in messages, your own sessions, `colorMobileIndicator` | seen live, unit tests; looks checked by hand |
 | SendTimestamps | Vencord | `` `23:30` `` becomes a timestamp when you send it | the button and its dialog to pick a date | seen live on Linux, unit tests |
 | ServerListIndicators | Vencord | online friends, servers, or both under the home button | servers you've asked to join; a new mode needs a resize or restart to lay out | seen live, unit tests |
@@ -29,6 +32,7 @@ each port. Vencord commit: `7d6d15f2`, checked out in `local/ref/vencord`; Equic
 | TypingIndicator | Vencord | dots on a channel's row, tooltip with names | avatars, `includeMutedChannels`, blocked and ignored users, threads | dots and tooltip seen live on a text channel, with the test bot typing; voice channel rows only in unit tests |
 | Unindent | Vencord | removes the shared indentation from code blocks you send | | seen live on Linux, unit tests |
 | UserVoiceShow | Vencord | speaker, muted and deafened icons in the member and DM lists | messages, profiles, friends list, tooltip, click to open or join, locked speaker. People in channels you can't see get an icon too; Vencord hides those | seen live in both lists, unit tests; looks checked by hand in the member list |
+| VcNarrator | Vencord | joins, leaves and moves in your voice channel, your mute and deafen, through the system's voices; the messages, voice, volume and rate are options | channel names ("your channel" or "another channel"), stage channels aren't skipped, your other clients aren't told apart, the rate is 30-300 % | Linux: "joined", "deafened", "undeafened", "left" reached speech-dispatcher in order. On Windows only `os.Speaker` alone, at volume 0 |
 
 ## What's missing in the core
 
@@ -37,7 +41,9 @@ Most gaps above come down to a few things plugins can't do yet:
 - **Discord's stores**: users' names and avatars, permissions, muted channels, relationships. READY
   has most of it but isn't JSON on 2.0.101321, so plugins only know what later events say.
 - **Profiles and messages**: no slots there yet.
-- **Context menus**: no way to add items.
+- **Context menus**: items at the end of the message, channel and member menus only, not inside
+  submenus or at a chosen place, and Discord's own rows can't be hidden. The member menu hasn't been
+  tried.
 - **Images**: avatars.
 
 ## Looked at, not ported
