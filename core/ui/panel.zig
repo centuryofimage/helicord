@@ -9,6 +9,7 @@
 const std = @import("std");
 const element = @import("element.zig");
 const input = @import("input.zig");
+const views = @import("views.zig");
 const ui = @import("mu.zig");
 const w = @import("widgets.zig");
 const pages = @import("pages.zig");
@@ -36,6 +37,7 @@ pub const Panel = struct {
     }
 
     pub fn prepared(self: *Panel, window: *anyopaque) void {
+        views.note(&seen, @intFromPtr(window));
         const b = self.base.bounds;
         hitbox = input.insertHitbox(window, .{ b.x, b.y, b.w, b.h });
     }
@@ -81,7 +83,10 @@ var hitbox: ?u64 = null;
 /// Whether microui saw the cursor on us in the last event.
 var inside = false;
 
-pub const listener: input.Listener = .{ .mouse = &mouse, .key = &key };
+pub const listener: input.Listener = .{ .mouse = &mouse, .key = &key, .seen = &seen };
+
+/// The view the panel is in: Discord's settings page.
+var seen: views.Seen = .{};
 
 fn mouse(on_ui: Ui, kind: input.Kind, at: [2]f32) bool {
     const now = if (hitbox) |id| input.hovered(id) else false;

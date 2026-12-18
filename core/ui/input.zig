@@ -17,6 +17,7 @@
 //! with GPUI's event structs.
 
 const std = @import("std");
+const views = @import("views.zig");
 const os = @import("os");
 const builds = @import("../builds.zig");
 const hook = @import("../hook.zig");
@@ -61,6 +62,9 @@ pub const Listener = struct {
     /// The left button went down, and Discord doesn't know yet. A position
     /// (window coordinates) takes it: Discord gets a press there instead.
     press: ?*const fn (on_ui: Ui) ?[2]f32 = null,
+    /// The views it draws in. Without them a change redraws the whole window,
+    /// which costs Discord as much as drawing everything anew.
+    seen: ?*views.Seen = null,
 };
 pub const KeyResult = struct { taken: bool = false, changed: bool = false };
 
@@ -97,7 +101,7 @@ fn keyPressed(on_ui: Ui, event: usize) void {
     for (listeners[0..listener_count]) |l| {
         const r = (l.key orelse continue)(on_ui, k);
         taken = taken or r.taken;
-        current.changed = current.changed or r.changed;
+        if (r.changed) changedIn(l);
     }
     if (!taken) return;
     // Cut both strings to nothing rather than dropping the event: GPUI still
@@ -219,7 +223,13 @@ fn readPos(event: usize, off: usize) [2]f32 {
 
 /// The event being dispatched, read on entry (dispatch_event
 /// doesn't nest for mouse events).
-var current: struct { kind: ?Kind = null, at: [2]f32 = .{ 0, 0 }, inspect: bool = false, changed: bool = false } = .{};
+var current: struct { kind: ?Kind = null, at: [2]f32 = .{ 0, 0 }, inspect: bool = false, changed: bool = false, cx: usize = 0 } = .{};
+
+/// What listener `l` draws changed: its views if it knows them, else the window.
+fn changedIn(l: Listener) void {
+    if (l.seen) |s| if (views.redrawIn(current.cx, s)) return;
+    current.changed = true;
+}
 
 const Hooks = struct {
     pub const thread: hook.Thread = .ui;
@@ -228,18 +238,18 @@ const Hooks = struct {
         window = c.arg(0);
         const event = c.arg(1);
         const tag = @as(*const u32, @ptrFromInt(event)).*;
-        current = .{};
+        current = .{ .cx = c.arg(2) };
         tags.saw(tag == tag_move);
         if (tag == tag_key) {
             keyPressed(on_ui, event);
         } else if (tag == tag_move) {
-            current = .{ .kind = .move, .at = readPos(event, pos_move) };
+            current = .{ .kind = .move, .at = readPos(event, pos_move), .cx = c.arg(2) };
         } else if (tag == tag_down or tag == tag_up) {
             if (@as(*const u8, @ptrFromInt(event + button_off)).* != button_left) {
                 if (tag == tag_down) other_pressed = os.now();
                 return;
             }
-            current = .{ .kind = if (tag == tag_down) .down else .up, .at = readPos(event, pos_button) };
+            current = .{ .kind = if (tag == tag_down) .down else .up, .at = readPos(event, pos_button), .cx = c.arg(2) };
             if (tag == tag_down) {
                 const m: [*]const u8 = @ptrFromInt(event);
                 current.inspect = m[control_off] != 0 and m[shift_off] != 0;
@@ -261,8 +271,10 @@ const Hooks = struct {
         };
         mouse = e.at;
         inspect.poll(e.at);
-        var changed = e.inspect and inspect.arm();
-        for (listeners[0..listener_count]) |l| changed = l.mouse(on_ui, kind, e.at) or changed;
+        current.cx = e.cx;
+        for (listeners[0..listener_count]) |l| if (l.mouse(on_ui, kind, e.at)) changedIn(l);
+        const changed = current.changed or (e.inspect and inspect.arm()) or e.changed;
+        current = .{};
         // The event is handled and no frame is being drawn.
         if (changed) refresh_fn(window);
     }

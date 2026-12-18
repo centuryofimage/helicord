@@ -5,6 +5,9 @@
 //! calls it draws the whole window at every step. Discord's own call
 //! `App::notify` with the view they're in, and so do we: while GPUI lays out,
 //! note the view each plugin is asked for elements in, and notify those.
+//! The Helicord page does the same from inside the mouse and key events that
+//! change it (`redrawIn`): redrawing the whole window there made Discord use
+//! three times the CPU while the cursor moved over the plugin cards.
 
 const std = @import("std");
 const builds = @import("../builds.zig");
@@ -87,6 +90,18 @@ pub fn redraw(on_ui: Ui, seen: *Seen) void {
     const free = app != 0 and !flag_check.wrong() and borrowFlag() == 0;
     if (views.many or stack_check.wrong() or !free) return input.redraw(on_ui);
     for (views.views[0..views.len]) |v| notify(app, v.version, v.index);
+}
+
+/// In an event that `cx` is dispatching, as Discord's own handlers notify
+/// with the App they're handed. False when only the whole window will do.
+pub fn redrawIn(cx: usize, seen: *Seen) bool {
+    const views = seen.*;
+    const notify = notify_fn orelse return false;
+    // The App we know from layout: anything else isn't one.
+    if (views.many or views.len == 0 or stack_check.wrong() or cx == 0 or cx != app) return false;
+    seen.* = .{};
+    for (views.views[0..views.len]) |v| notify(cx, v.version, v.index);
+    return true;
 }
 
 test "views are noted once, and too many means all" {
