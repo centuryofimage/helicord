@@ -6,6 +6,18 @@ plugins are ported from [Vencord](https://github.com/Vendicated/Vencord) and
 
 Alpha software
 
+<table>
+  <tr>
+    <td valign="top" width="44%">
+      <img src="docs/images/settings.png" alt="Helicord's page in Discord's settings: a searchable list of plugins, each with a switch and settings" width="100%">
+    </td>
+    <td valign="top">
+      <img src="docs/images/message-logger.png" alt="MessageLogger: an edited message keeps its earlier version, a deleted one stays with a red highlight, and its menu has Toggle Deleted Highlight and Clear Message History" width="100%">
+      <br><sub>MessageLogger keeps edits and deleted messages, and adds its items to the message menu</sub>
+    </td>
+  </tr>
+</table>
+
 ## Install
 
 Get the [latest release](https://github.com/centuryofimage/helicord/releases/latest) 
